@@ -11,6 +11,13 @@ matchups are history but the outcomes are freshly played.
 ./play.sh
 ```
 
+## Checking realism
+
+```sh
+# Simulated league-wide rates beside the real ones (needs data/lahman.sqlite).
+python scripts/league_rates.py 1968 2019
+```
+
 ## Data setup
 
 The app reads a local SQLite database at `data/lahman.sqlite`. Two build

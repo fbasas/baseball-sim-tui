@@ -474,6 +474,7 @@ class GameEngine:
                 current_state.base_state,
                 year=batter_slot.batting_stats.year,
                 park_factor=park_factor,
+                outs=current_state.outs,
             )
             results.append(result)
 
