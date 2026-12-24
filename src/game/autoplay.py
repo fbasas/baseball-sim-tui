@@ -6,8 +6,8 @@ make_substitution seam, and the manager adapter's build_view). Used by the
 end-to-end sanity tests and handy for tuning heuristics from the CLI.
 """
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass, field, replace
+from typing import Callable, Dict, List, Optional, Tuple
 
 from src.game.engine import (
     GameEngine,
@@ -26,6 +26,9 @@ from src.game.positions import Position
 from src.game.state import GameState, InningHalf
 from src.game.substitutions import SubstitutionManager
 from src.game.team import Team
+from src.manager.heuristics import select_reliever
+from src.manager.view import ManagerGameView, PitchingChange
+from src.simulation.engine import AtBatResult
 
 # Hard cap on plate appearances per game — a runaway-extra-innings backstop
 # far above anything a real game produces.
@@ -80,37 +83,98 @@ def _starter_throws(ctx: TeamManagerContext, pitcher_id: str) -> Optional[str]:
     return throws if throws in ("L", "R") else None
 
 
+def _replace_lifted_pitcher(
+    view: ManagerGameView, ctx: TeamManagerContext, pitcher_id: str
+) -> Optional[PitchingChange]:
+    """A new pitcher for one who left the game for a pinch hitter."""
+    selection = select_reliever(view, ctx.card)
+    if selection is not None:
+        pitcher_in, reason = selection
+    elif view.available_pitchers:
+        pitcher_in, reason = view.available_pitchers[0], "last arm available"
+    else:
+        return None  # nobody left: the engine lets him carry on
+    return PitchingChange(
+        pitcher_out=pitcher_id, pitcher_in=pitcher_in,
+        reason=f"pinch-hit for; {reason}",
+    )
+
+
+def _give_slot_to_pitcher(
+    team: Team, slot: int, pitcher_id: str, subs: SubstitutionManager
+) -> None:
+    """Put a new pitcher in the batting order; whoever held the slot is out."""
+    if pitcher_id not in team.batting_stats:
+        return  # no batting record to simulate from; the slot stays as it is
+    subs.removed_players.add(team.lineup.slots[slot].player_id)
+    team.update_lineup_slot(slot, pitcher_id)
+
+
+@dataclass(frozen=True)
+class SimulatedPlay:
+    """One plate appearance, as passed to play_ai_game's ``on_play``."""
+
+    before: GameState
+    after: GameState
+    at_bat: AtBatResult
+    batter_id: str
+    pitcher_id: str
+    rbi: int  # as credited in the box score
+    decisions: List[DecisionEvent]  # manager moves since the previous play
+
+
+PlayListener = Callable[[SimulatedPlay], None]
+
+
 def play_ai_game(
     away_team: Team,
     home_team: Team,
     away_ctx: TeamManagerContext,
     home_ctx: TeamManagerContext,
     rng_seed: Optional[int] = None,
+    *,
+    use_set_lineups: bool = False,
+    away_pitcher_slot: Optional[int] = None,
+    home_pitcher_slot: Optional[int] = None,
+    on_play: Optional[PlayListener] = None,
 ) -> AutoGameResult:
     """Play one complete game with the manager AI running both dugouts.
 
     Mutates the Team lineups (as a real game does); callers replaying the
     same Team objects get fresh AI lineups each call via ai_pregame.
+
+    Args:
+        use_set_lineups: start the lineups already on the teams instead of
+            asking the managers for them (real historical lineups).
+        away_pitcher_slot: batting slot (0-8) held by the away pitcher when
+            pitchers bat; None with a DH. Each new pitcher takes over the slot,
+            and pinch-hitting for the pitcher forces a pitching change.
+        home_pitcher_slot: as above, for the home team.
+        on_play: called after every plate appearance.
     """
     engine = GameEngine(substitution_manager=SubstitutionManager())
     if rng_seed is not None:
         engine.reset_rng(rng_seed)
 
-    # Resolve both starters before either lineup is built, so each side's
-    # lineup can be made platoon-aware against the *opponent's* starting hand
-    # (FRE-178). Starter selection is deterministic, so ai_pregame re-picks the
-    # same arm when it builds the plan.
-    away_starter = resolve_ai_starter(away_team, away_ctx)
-    home_starter = resolve_ai_starter(home_team, home_ctx)
-    away_throws = _starter_throws(away_ctx, away_starter)
-    home_throws = _starter_throws(home_ctx, home_starter)
+    if use_set_lineups:
+        if away_team.lineup is None or home_team.lineup is None:
+            raise ValueError("use_set_lineups requires both teams' lineups")
+    else:
+        # Resolve both starters before either lineup is built, so each side's
+        # lineup can be made platoon-aware against the *opponent's* starting hand
+        # (FRE-178). Starter selection is deterministic, so ai_pregame re-picks the
+        # same arm when it builds the plan.
+        away_starter = resolve_ai_starter(away_team, away_ctx)
+        home_starter = resolve_ai_starter(home_team, home_ctx)
+        away_throws = _starter_throws(away_ctx, away_starter)
+        home_throws = _starter_throws(home_ctx, home_starter)
 
-    away_plan = ai_pregame(away_team, away_ctx, opposing_throws=home_throws)
-    home_plan = ai_pregame(home_team, home_ctx, opposing_throws=away_throws)
+        ai_pregame(away_team, away_ctx, opposing_throws=home_throws)
+        ai_pregame(home_team, home_ctx, opposing_throws=away_throws)
 
     state = GameState(
-        away_pitcher_id=away_plan.starting_pitcher,
-        home_pitcher_id=home_plan.starting_pitcher,
+        away_pitcher_id=away_team.lineup.starting_pitcher_id,
+        home_pitcher_id=home_team.lineup.starting_pitcher_id,
     )
 
     box = BoxScore()
@@ -118,13 +182,14 @@ def play_ai_game(
 
     result = AutoGameResult(
         away_score=0, home_score=0, innings=0,
-        away_starter=away_plan.starting_pitcher,
-        home_starter=home_plan.starting_pitcher,
-        away_batter_starts=list(away_plan.batting_order),
-        home_batter_starts=list(home_plan.batting_order),
+        away_starter=away_team.lineup.starting_pitcher_id,
+        home_starter=home_team.lineup.starting_pitcher_id,
+        away_batter_starts=[slot.player_id for slot in away_team.lineup.slots],
+        home_batter_starts=[slot.player_id for slot in home_team.lineup.slots],
         box_score=box,
     )
     runs_allowed: Dict[str, int] = {}
+    reported = 0  # decisions already passed to on_play
 
     def side_of(is_away: bool) -> Tuple[Team, TeamManagerContext, str]:
         if is_away:
@@ -148,7 +213,19 @@ def play_ai_game(
                 state, team, fielding_is_away, engine.sub_manager, ctx,
                 pitcher_runs_allowed=runs_allowed.get(pitcher_id, 0),
             )
+            if use_set_lineups:
+                # Someone already batting cannot also take the pitcher's slot.
+                view = replace(view, available_pitchers=tuple(
+                    pid for pid in view.available_pitchers if pid not in view.lineup
+                ))
             decision = ctx.manager.decide_defense(view)
+            pitcher_slot = away_pitcher_slot if fielding_is_away else home_pitcher_slot
+            if (
+                decision is None
+                and pitcher_slot is not None
+                and not engine.sub_manager.is_player_available(pitcher_id)
+            ):
+                decision = _replace_lifted_pitcher(view, ctx, pitcher_id)
             if decision is not None:
                 state, _ = engine.make_substitution(
                     state=state, team=team, is_away_team=fielding_is_away,
@@ -161,6 +238,10 @@ def play_ai_game(
                     player_out=decision.pitcher_out,
                     player_in=decision.pitcher_in, reason=decision.reason,
                 ))
+                if pitcher_slot is not None:
+                    _give_slot_to_pitcher(
+                        team, pitcher_slot, decision.pitcher_in, engine.sub_manager
+                    )
 
         batting_is_away = state.half == InningHalf.TOP
         team, ctx, side = side_of(batting_is_away)
@@ -202,6 +283,7 @@ def play_ai_game(
         # Accumulate the at-bat into the box score (batting/pitching lines, team
         # hits, R crediting, errors) — state.half is the batting half here,
         # before the result is applied.
+        rbi_before = box.batting_lines.get(batter_slot.player_id, {}).get("RBI", 0)
         box.record_play(ab, batter_slot.player_id, pitcher_id, state.half)
 
         old_outs = state.outs
@@ -209,6 +291,14 @@ def play_ai_game(
         pitcher_outs[pitcher_id] = (
             pitcher_outs.get(pitcher_id, 0) + (new_state.outs - old_outs)
         )
+
+        if on_play is not None:
+            on_play(SimulatedPlay(
+                state, new_state, ab, batter_slot.player_id, pitcher_id,
+                rbi=box.batting_lines[batter_slot.player_id]["RBI"] - rbi_before,
+                decisions=result.decisions[reported:],
+            ))
+            reported = len(result.decisions)
 
         if new_state.outs >= 3 and not check_game_complete(new_state):
             new_state = transition_half_inning(new_state)

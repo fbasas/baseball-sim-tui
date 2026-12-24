@@ -1,7 +1,7 @@
 """Repository for querying the Lahman Baseball Database."""
 
 import sqlite3
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from src.data import schedule_ingest
 from src.data.retro_team_aliases import resolve_retro_alias
@@ -513,6 +513,51 @@ class LahmanRepository:
         # Final step: committed year-scoped alias table for divergent franchises
         # (read-only; resolves stale, teamIDretro-less DBs with no rebuild).
         return resolve_retro_alias(retro_id, year)
+
+    def get_pitcher_batting_rates(self, year: int) -> Dict[str, float]:
+        """How pitchers hit around ``year``, per plate appearance.
+
+        Pools the season and the four before it, so years when almost no
+        pitcher bats (the universal DH) still rest on a real sample. Keys are
+        the :class:`BattingStats` counting fields; empty if nobody qualifies.
+        """
+        columns = {
+            "at_bats": "AB", "runs": "R", "hits": "H", "doubles": "2B",
+            "triples": "3B", "home_runs": "HR", "rbi": "RBI", "walks": "BB",
+            "strikeouts": "SO", "hit_by_pitch": "HBP", "sacrifice_flies": "SF",
+            "sacrifice_hits": "SH", "gidp": "GIDP",
+        }
+        # Matched up here rather than in SQL: without indexes (the pre-built
+        # Lahman file has none) SQLite takes seconds over the join.
+        years = (year - 4, year)
+        pitched: Dict[tuple, int] = {}
+        for row in self.conn.execute(
+            "SELECT playerID, yearID, teamID, G FROM Pitching "
+            "WHERE yearID BETWEEN ? AND ?", years,
+        ):
+            key = tuple(row)[:3]
+            pitched[key] = pitched.get(key, 0) + int(row["G"] or 0)
+        totals = dict.fromkeys(columns, 0.0)
+        for row in self.conn.execute(
+            "SELECT * FROM Batting WHERE yearID BETWEEN ? AND ?", years
+        ):
+            key = (row["playerID"], row["yearID"], row["teamID"])
+            if pitched.get(key, 0) * 2 > int(row["G"] or 0):
+                for name, column in columns.items():
+                    totals[name] += float(row[column] or 0)
+        appearances = sum(totals[f] for f in (
+            "at_bats", "walks", "hit_by_pitch", "sacrifice_flies", "sacrifice_hits"
+        ))
+        if not appearances:
+            return {}
+        return {f: total / appearances for f, total in totals.items()}
+
+    def retro_to_lahman_player(self, retro_id: str) -> Optional[str]:
+        """Resolve a Retrosheet player id (e.g. ``ruthb101``) to a playerID."""
+        row = self.conn.execute(
+            "SELECT playerID FROM People WHERE retroID = ? LIMIT 1", (retro_id,)
+        ).fetchone()
+        return row["playerID"] if row else None
 
     def close(self) -> None:
         """Close the database connection."""
