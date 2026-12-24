@@ -10,6 +10,7 @@ import io
 import sqlite3
 import sys
 import zipfile
+import zlib
 
 import pytest
 
@@ -410,7 +411,7 @@ class TestStarterWhoNeverFielded:
 
 @pytest.mark.parametrize("error", [
     zipfile.BadZipFile("truncated"), http.client.IncompleteRead(b""),
-    csv.Error("bad row"), TimeoutError("slow"),
+    csv.Error("bad row"), TimeoutError("slow"), zlib.error("damaged"),
 ])
 def test_one_bad_season_does_not_stop_the_run(tmp_path, monkeypatch, capsys, error):
     def download(year):
