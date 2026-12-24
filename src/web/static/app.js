@@ -139,7 +139,7 @@ function teamPicker(title, years, year, teamId, onchange = () => {}) {
 }
 
 const CANNED = "Canned lines, free";
-const AI_COST = "An AI voice costs about 80 cents for a whole game.";
+const AI_COST = "An AI voice costs about a dollar for a whole game.";
 
 /** A menu of announcers, starting on the canned one unless `current` is set. */
 const voiceMenu = (voices, current, props = {}) => h("select", props,

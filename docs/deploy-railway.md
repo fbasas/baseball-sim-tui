@@ -28,7 +28,7 @@ visit after a sleep is slow and can show an error once; reload if it does. Set
 a usage limit in the workspace settings as a hard stop.
 
 The AI announcer is billed separately, by Anthropic, and only if you add a key.
-It also adds about 60 MB of memory while in use. It costs about $0.80 a game, and the app stops at $5 a day unless you set
+It also adds about 60 MB of memory while in use. It costs about $1 a game, and the app stops at $5 a day unless you set
 `ANNOUNCER_DAILY_CAP`. A spending limit on the key itself, in the Claude Console,
 is a hard stop.
 

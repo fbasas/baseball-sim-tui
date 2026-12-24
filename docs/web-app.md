@@ -65,8 +65,9 @@ bases and each player's day so far.
 
 Spending:
 
-- A game played through cost about $0.80 when it was measured (Opus 5.6, one
-  11-inning game). A game played with long pauses costs more, because the model's
+- Expect about $1 a game. One nine-inning, 23-run game played in the web app
+  with one long pause cost $1.03 (Opus 5.6). A quarter of its calls needed a
+  second try, which costs extra. More long pauses cost more, because the model's
   memory of the game expires and must be sent again. After the first pause of
   more than four minutes, the app asks for a longer memory to limit that.
 - A game stops at $1.50, and all games together stop at `ANNOUNCER_DAILY_CAP` a
@@ -80,8 +81,9 @@ Spending:
   after 30 seconds, then after longer waits of up to 10 minutes.
 
 Every call is checked against the result of the play before it is shown. The
-checks are word rules, not proof, so a false detail can still get through. The
-score and box score on the screen always come from the simulator.
+checks are word rules, not proof, so a false detail can still get through.
+Rejected calls and the reasons go to the server's log. The score and box score on
+the screen always come from the simulator.
 
 Games started before this feature can't turn it on.
 

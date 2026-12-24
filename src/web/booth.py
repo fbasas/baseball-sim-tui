@@ -26,7 +26,7 @@ from src.web.store import Store
 
 _log = logging.getLogger(__name__)
 
-GAME_CAP = 1.50   # dollars; a game cost about $0.80 when it was measured
+GAME_CAP = 1.50   # dollars; a nine-inning game with 23 runs cost $1.03
 DAILY_CAP = 5.00  # dollars over all games, unless ANNOUNCER_DAILY_CAP says otherwise
 _WORKERS = 4      # games that can be called at the same moment
 
@@ -155,6 +155,9 @@ class Booth:
             made = announcer.call(call["moment"], backup=call["text"])
             if made.error:
                 _log.warning("Game %s, entry %s: %s", game_id, call["entry"], made.error)
+            for text, problems in zip(made.rejected, made.problems):
+                _log.warning("Game %s, entry %s: rejected %r because %s",
+                             game_id, call["entry"], text, problems)
             state = "over_budget" if made.over_budget else "trouble" if made.error \
                 else "ai" if made.source == "model" else "canned"
             with self._games.session() as db:

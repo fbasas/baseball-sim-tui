@@ -359,7 +359,7 @@ def test_a_model_that_is_down_is_rested_for_every_game(serve, model):
     assert settled(client, second)[-1]["state"] == "ai"
 
 
-def test_a_rejected_call_is_never_shown(serve, model, monkeypatch):
+def test_a_rejected_call_is_logged_and_never_shown(serve, model, monkeypatch, caplog):
     client = serve(model)
     monkeypatch.setattr(checker, "check", lambda *_: ["wrong score"])
     game = new_game(client, voice="storyteller")
@@ -368,6 +368,7 @@ def test_a_rejected_call_is_never_shown(serve, model, monkeypatch):
     assert len(model.asked) == 2  # one retry
     page = client.get(f"/api/games/{game['id']}").text
     assert "Call 1" not in page and "wrong score" not in page
+    assert "Call 1" in caplog.text and "wrong score" in caplog.text
 
 
 def test_a_failing_worker_releases_the_game(serve, model):
