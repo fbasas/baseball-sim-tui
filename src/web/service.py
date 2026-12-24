@@ -3,11 +3,15 @@
 Every method opens its own database connections and loads its teams afresh
 (about 10 ms a team), so requests share no state and may run on any thread. A
 lock keeps two requests from changing the same game at once.
+
+Simulating a season takes seconds, so it happens outside that lock, one season
+at a time; the result is saved only if the season hasn't changed meanwhile.
 """
 
 import threading
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 
 from src.data.lahman import LahmanRepository
 from src.game.manager_adapter import TeamManagerContext, ai_pregame
@@ -16,10 +20,9 @@ from src.game.team import Team
 from src.season.controller import SeasonController
 from src.season.rehydrate import ensure_manager, rehydrate_season_teams
 from src.season.state import LeagueTeam, SeasonState
-from src.web.errors import Conflict, NotFound, WebError
+from src.web.errors import Busy, Conflict, NotFound, WebError
 from src.web.game import (
     WebGame,
-    check_no_shared_starters,
     format_average,
     format_era,
     format_innings,
@@ -33,6 +36,11 @@ from src.web.store import Store, StoreSession, new_id
 TeamPick = Tuple[str, int]  # (team_id, year)
 _LEADERS = 10
 
+# With every slot used, saves come to roughly 200 MB: a game is about 45 KB, and
+# the largest season about 150 KB plus up to 70 games of the user's own.
+MAX_GAMES = 200
+MAX_SEASONS = 50
+
 
 class Service:
     def __init__(self, lahman_path: Path, data_dir: Path) -> None:
@@ -40,6 +48,7 @@ class Service:
         self._roles_dir = Path(data_dir) / "roles"
         self.store = Store(Path(data_dir) / "app.sqlite")
         self._lock = threading.RLock()
+        self._sim_slot = threading.Lock()
 
     def _repo(self) -> LahmanRepository:
         return LahmanRepository(str(self._lahman_path))
@@ -105,16 +114,21 @@ class Service:
     ) -> dict:
         if away == home:
             raise WebError("Pick two different teams.")
-        with self._lock, self._repo() as repo:
+        with self._repo() as repo:
             away_team, away_ctx = self._load(repo, *away)
             home_team, home_ctx = self._load(repo, *home)
             game = WebGame.start(
                 away_team, home_team, away_ctx, home_ctx,
                 user_side=manage, user_starter=starter_id,
             )
-            game_id = new_id()
-            with self.store.session() as db:
-                self._save_game(db, game_id, game)
+        game_id = new_id()
+        with self._lock, self.store.session() as db:
+            if db.count_single_games() >= MAX_GAMES:
+                raise Conflict(
+                    f"There are {MAX_GAMES} saved games already, which is the most "
+                    "this app keeps. Delete some first."
+                )
+            self._save_game(db, game_id, game)
         return self._game_view(game_id, game)
 
     def get_game(self, game_id: str) -> dict:
@@ -200,7 +214,7 @@ class Service:
         manage: Optional[int],
     ) -> dict:
         """Start a round-robin league; ``manage`` indexes ``picks``."""
-        with self._lock, self._repo() as repo:
+        with self._repo() as repo:
             teams: Dict[str, Team] = {}
             contexts: Dict[str, TeamManagerContext] = {}
             league: List[LeagueTeam] = []
@@ -222,7 +236,12 @@ class Service:
             controller = SeasonController(state, teams, contexts)
             season_id = new_id()
             label = name.strip() or f"{len(league)}-team league"
-            with self.store.session() as db:
+            with self._lock, self.store.session() as db:
+                if db.count_seasons() >= MAX_SEASONS:
+                    raise Conflict(
+                        f"There are {MAX_SEASONS} saved leagues already, which is "
+                        "the most this app keeps. Delete some first."
+                    )
                 self._save_season(db, season_id, label, controller)
                 return self._season_view(db, season_id, label, controller)
 
@@ -237,10 +256,6 @@ class Service:
                 raise WebError(
                     f"The {team_label(team)} can't field a lineup: {exc}"
                 ) from exc
-        loaded = list(teams.values())
-        for index, team in enumerate(loaded):
-            for rival in loaded[index + 1:]:
-                check_no_shared_starters(team, rival)
 
     def get_season(self, season_id: str) -> dict:
         with self.store.session() as db, self._repo() as repo:
@@ -249,9 +264,11 @@ class Service:
 
     def sim_season(self, season_id: str, through: str) -> dict:
         """Sim one day, up to the user's next game, or the rest of the season."""
-        with self._lock, self.store.session() as db, self._repo() as repo:
-            self._require_no_open_game(db, season_id)
-            label, controller = self._load_season(db, repo, season_id)
+        with self._simulating(), self._repo() as repo:
+            with self.store.session() as db:
+                self._require_no_open_game(db, season_id)
+                before = db.season_text(season_id)
+                label, controller = self._load_season(db, repo, season_id)
             if controller.is_complete:
                 raise Conflict("This season is over.")
             if through == "day":
@@ -261,26 +278,27 @@ class Service:
                     stop_before_user_game=through == "my_game"
                 ):
                     pass
-            self._save_season(db, season_id, label, controller)
-            return self._season_view(db, season_id, label, controller)
+            with self._lock, self.store.session() as db:
+                self._require_unchanged(db, season_id, before)
+                self._save_season(db, season_id, label, controller)
+                return self._season_view(db, season_id, label, controller)
 
     def play_season_game(self, season_id: str) -> dict:
         """Open the user's next game, or return to the one already open."""
-        with self._lock, self.store.session() as db, self._repo() as repo:
+        with self.store.session() as db:
             open_id = db.open_season_game(season_id)
-            if open_id is not None:
-                doc = db.get_game(open_id)
-                return self._game_view(
-                    open_id, self._load_game(db, repo, doc), doc["season"]
-                )
-            label, controller = self._load_season(db, repo, season_id)
+        if open_id is not None:
+            return self.get_game(open_id)
+        with self._simulating(), self._repo() as repo:
+            with self.store.session() as db:
+                before = db.season_text(season_id)
+                label, controller = self._load_season(db, repo, season_id)
             game = controller.next_user_game()
             if game is None:
                 raise Conflict("Your team has no games left to play.")
             # Everyone else catches up first, so both staffs' rest is right.
             for _ in controller.simulate_ahead(stop_before_user_game=True):
                 pass
-            self._save_season(db, season_id, label, controller)
 
             loaded = {}
             for side, key in (("away", game.away_key), ("home", game.home_key)):
@@ -305,7 +323,10 @@ class Service:
                 "home_key": game.home_key,
             }
             game_id = new_id()
-            self._save_game(db, game_id, played, link)
+            with self._lock, self.store.session() as db:
+                self._require_unchanged(db, season_id, before)
+                self._save_season(db, season_id, label, controller)
+                self._save_game(db, game_id, played, link)
         return self._game_view(game_id, played, link)
 
     def season_team(self, season_id: str, key: str) -> dict:
@@ -343,6 +364,22 @@ class Service:
     def delete_season(self, season_id: str) -> None:
         with self._lock, self.store.session() as db:
             db.delete_season(season_id)
+
+    @contextmanager
+    def _simulating(self) -> Iterator[None]:
+        """Hold the one simulation slot, or refuse at once rather than queue."""
+        if not self._sim_slot.acquire(blocking=False):
+            raise Busy("Another league is being simulated. Try again in a few seconds.")
+        try:
+            yield
+        finally:
+            self._sim_slot.release()
+
+    def _require_unchanged(self, db: StoreSession, season_id: str, before: str) -> None:
+        """Refuse to save over a season that moved on (or a game now open)."""
+        self._require_no_open_game(db, season_id)
+        if db.season_text(season_id) != before:
+            raise Conflict("This league changed in another window. Reload the page.")
 
     def _require_no_open_game(self, db: StoreSession, season_id: str) -> None:
         if db.open_season_game(season_id) is not None:
@@ -412,6 +449,7 @@ class Service:
             "champion": names.get(state.champion),
             "user_team": names.get(state.user_team_key),
             "open_game": db.open_season_game(season_id),
+            "my_games": [g for g in db.season_games(season_id) if g["finished"]],
             "next_game": next_game and {
                 "day": next_game.day,
                 "away": names[next_game.away_key],

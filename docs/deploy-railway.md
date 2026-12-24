@@ -25,7 +25,7 @@ includes $5 of usage. This service should stay inside that:
 
 The service is set to sleep when idle, which lowers this further. The first
 visit after a sleep is slow and can show an error once; reload if it does. Set
-a usage limit in the workspace settings if you want a hard stop.
+a usage limit in the workspace settings as a hard stop.
 
 ## First deployment
 
@@ -44,7 +44,9 @@ a usage limit in the workspace settings if you want a hard stop.
    ```
 
 4. In the service's **Variables**, set `APP_PASSWORD` and deploy the change.
-   Do this before step 5, or anyone with the address can use the app.
+   The first deployment fails without it, on purpose: the app refuses to start
+   on Railway with no password. Wrong guesses are not limited, so use a long
+   random one, for example from `openssl rand -base64 24`.
 5. In **Settings > Networking**, generate a domain. Open it, sign in with any
    user name and the password, and play a game.
 6. In **Settings > Source**, turn on **Wait for CI**, so a push to `main`

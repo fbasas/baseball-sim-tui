@@ -51,6 +51,7 @@ function action(run) {
     busy = true;
     notice.hidden = true;
     const button = event?.submitter ?? event?.currentTarget;
+    const focused = button === document.activeElement;
     if (button instanceof HTMLButtonElement) button.disabled = true;
     try {
       await run(event);
@@ -59,6 +60,8 @@ function action(run) {
     } finally {
       busy = false;
       if (button instanceof HTMLButtonElement) button.disabled = false;
+      // Disabling a button drops the keyboard's place on the page: put it back.
+      if (focused && document.activeElement === document.body) button.focus();
     }
   };
 }
@@ -247,19 +250,32 @@ async function game(id, onLeave) {
 
   // One request at a time, whichever button, key or timer asked for it.
   let pending = Promise.resolve();
+  function show(fresh, whole) {
+    if (whole) {
+      log.length = 0;
+      fill(call);
+    }
+    log.push(...fresh.log);
+    view = fresh;
+    draw(fresh.log);
+    return fresh.log;
+  }
   function change(path, body) {
     const run = pending.then(async () => {
       if (view.finished) return [];
-      const fresh = await api(`games/${id}/${path}`, "POST", body);
-      if (fresh.log_size !== log.length + fresh.log.length) {
-        // Another tab moved this game on: take the whole log again.
-        fresh.log = (await api(`games/${id}`)).log;
-        log.length = 0;
-        fill(call);
+      let fresh;
+      try {
+        fresh = await api(`games/${id}/${path}`, "POST", body);
+      } catch (error) {
+        // Refused, perhaps because another tab moved this game on: catch up.
+        if (!(error instanceof TypeError)) {
+          const now = await api(`games/${id}`).catch(() => null);
+          if (now && now.log_size !== log.length) show(now, true);
+        }
+        throw error;
       }
-      log.push(...fresh.log);
-      view = fresh;
-      draw(fresh.log);
+      if (fresh.log_size === log.length + fresh.log.length) return show(fresh, false);
+      show(await api(`games/${id}`), true); // another tab played some of it
       return fresh.log;
     });
     pending = run.catch(() => {});
@@ -369,12 +385,19 @@ async function game(id, onLeave) {
           team.pitchers, (p) => ({ class: p.active ? null : "out" }))));
   }
 
+  let benchShown = "";
   function drawBench() {
     const { kind, players } = view.options;
     bench.hidden = !kind;
-    if (!kind) return;
-    const choice = h("select", { "aria-label": kind === "pitcher" ? "Reliever" : "Pinch hitter" }, players.map((p) =>
-      option(p.id, kind === "pitcher" ? `${p.name}, ${p.record}, ${p.era} ERA` : `${p.name}, ${p.avg}, ${p.hr} HR`)));
+    // Leave the menu alone while it is still right: the user may be choosing.
+    const wanted = JSON.stringify(view.options);
+    if (!kind || wanted === benchShown) return;
+    benchShown = wanted;
+    const chosen = bench.querySelector("select")?.value;
+    // Nobody is chosen until the user chooses, so no one goes in by accident.
+    const choice = h("select", { required: true, "aria-label": kind === "pitcher" ? "Reliever" : "Pinch hitter" },
+      option("", kind === "pitcher" ? "Choose a reliever" : "Choose a pinch hitter"), players.map((p) =>
+        option(p.id, kind === "pitcher" ? `${p.name}, ${p.record}, ${p.era} ERA` : `${p.name}, ${p.avg}, ${p.hr} HR`, p.id === chosen)));
     fill(bench, choice, h("button", { disabled: players.length === 0 },
       kind === "pitcher" ? "Change pitcher" : "Send up to hit"));
     bench.onsubmit = action(async () => {
@@ -471,7 +494,10 @@ async function season(id) {
             ["", "value", 1]], s.leaders[key].slice(0, 5))))),
         h("h2", {}, "Latest results"),
         table([["Day", (r) => String(r.day + 1)], ["Visitors", "away"], ["", "away_score", 1], ["Home", "home"], ["", "home_score", 1],
-          ["Innings", "innings", 1]], s.results)]);
+          ["Innings", "innings", 1]], s.results)],
+      s.my_games.length > 0 && [
+        h("h2", {}, "Games you played"),
+        h("ul", { class: "list" }, s.my_games.map((g) => h("li", {}, h("a", { href: `#/game/${g.id}` }, g.label))))]);
   }
   draw(await api(`seasons/${id}`));
   return [page];
@@ -496,7 +522,9 @@ async function render() {
     fill(screen, content);
     window.scrollTo(0, 0);
   } catch (error) {
-    if (turn === visit) warn(error);
+    if (turn !== visit) return;
+    fill(screen, h("p", {}, h("a", { href: "#/" }, "Back to the front page")));
+    warn(error);
   }
 }
 

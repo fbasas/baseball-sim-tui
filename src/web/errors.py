@@ -15,3 +15,9 @@ class Conflict(WebError):
     """The request is valid but the game or season is not in a state for it."""
 
     status = 409
+
+
+class Busy(WebError):
+    """The server is at its limit for this kind of work; try again shortly."""
+
+    status = 429

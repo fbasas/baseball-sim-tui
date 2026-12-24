@@ -24,6 +24,7 @@ python scripts/build_lahman_db.py --sqlite-url https://github.com/jknecht/baseba
 | `LAHMAN_DB` | `data/lahman.sqlite` | Player database, only ever read |
 | `APP_DATA_DIR` | `data/web` | Folder for `app.sqlite`, which holds games and leagues |
 | `APP_PASSWORD` | none | If set, the browser asks for it (any user name works) |
+| `ALLOW_NO_PASSWORD` | none | On Railway the app won't start without a password unless this is `1` |
 
 Or run the container that Railway would run:
 
@@ -45,11 +46,19 @@ docker run -p 8000:8000 -v baseball-saves:/data baseball-radio
 Run one server process only. A lock inside the process stops two requests from
 changing the same game at once.
 
+## Limits
+
+- 200 single games and 50 leagues can be saved. After that the app asks you to
+  delete some; it never deletes a save by itself.
+- One league is simulated at a time. A second request is told to try again.
+- Requests over 16 KB are refused.
+
 ## Not in this version
 
 - Editing the lineup before a game, best-of series, historical-schedule
   seasons and playoffs. The terminal app still has the first three.
-- Two teams that would start the same player, such as the 1927 and 1928
-  Yankees. Box scores are kept per player, so the app declines the matchup.
+- Full separation of one player on two teams. The 1927 and 1928 Yankees can
+  meet and each Ruth has his own line, but once one of them leaves the game the
+  other can't come in as a substitute.
 - Every game uses a designated hitter, and no park factor is applied.
 - Separate accounts. Everyone with the password sees the same games.

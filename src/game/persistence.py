@@ -181,6 +181,12 @@ class BoxScore:
     (so pinch-hitters and pinch-runners are attributed too), which season stat
     aggregation relies on. Loading a save written before it existed reads an
     empty map (see :meth:`from_dict`).
+
+    When one player is on both teams (two seasons of the same man, or a midseason
+    trade), the side that got its line first keeps the plain player id and the
+    other side's line is stored under ``"<player id>@<side>"``. Read lines
+    through :meth:`batting_line` / :meth:`pitching_line`, and use
+    :meth:`player_id` when iterating over the dicts.
     """
 
     batting_lines: Dict[str, Dict[str, int]] = field(default_factory=dict)
@@ -234,16 +240,42 @@ class BoxScore:
 
     # --- Recording seam (was GameScreen._log_play/_credit_runs_scored/etc.) --
 
-    def _batting_line(self, player_id: str) -> Dict[str, int]:
-        """Return ``player_id``'s batting line, creating/upgrading it as needed.
+    @staticmethod
+    def _key(teams: Dict[str, str], player_id: str, side: str) -> str:
+        """Where ``side``'s line for ``player_id`` is stored (see the class docs)."""
+        if teams.get(player_id, side) == side:
+            return player_id
+        return f"{player_id}@{side}"
+
+    @staticmethod
+    def player_id(key: str) -> str:
+        """The player a key of ``batting_lines`` / ``pitching_lines`` is about."""
+        return key.partition("@")[0]
+
+    def batting_line(self, player_id: str, side: str) -> Dict[str, int]:
+        """``side``'s batting line for a player; empty if he has none yet."""
+        return self.batting_lines.get(
+            self._key(self.batter_teams, player_id, side), {}
+        )
+
+    def pitching_line(self, player_id: str, side: str) -> Dict[str, int]:
+        """``side``'s pitching line for a player; empty if he has none yet."""
+        return self.pitching_lines.get(
+            self._key(self.pitcher_teams, player_id, side), {}
+        )
+
+    def _batting_line_to_update(self, player_id: str, side: str) -> Dict[str, int]:
+        """Return ``side``'s line for ``player_id``, creating/upgrading it as needed.
 
         A new line is zero-seeded with every key (including ``2B/3B/HR``); an
         existing line loaded from a pre-FRE-90 save is upgraded in place so the
         new keys read as 0 rather than raising ``KeyError`` when incremented.
         """
-        line = self.batting_lines.get(player_id)
+        key = self._key(self.batter_teams, player_id, side)
+        self.batter_teams[key] = side
+        line = self.batting_lines.get(key)
         if line is None:
-            line = self.batting_lines[player_id] = _zero_batting_line()
+            line = self.batting_lines[key] = _zero_batting_line()
         else:
             for key in _BATTING_KEYS:
                 line.setdefault(key, 0)
@@ -258,11 +290,14 @@ class BoxScore:
         """
         for team, label in ((away_team, "away"), (home_team, "home")):
             for slot in team.lineup.slots:
-                self.batting_lines[slot.player_id] = _zero_batting_line()
-                self.batter_teams[slot.player_id] = label
-            pid = team.lineup.starting_pitcher_id
-            self.pitching_lines[pid] = _zero_pitching_line()
-            self.pitcher_teams[pid] = label
+                key = self._key(self.batter_teams, slot.player_id, label)
+                self.batting_lines[key] = _zero_batting_line()
+                self.batter_teams[key] = label
+            key = self._key(
+                self.pitcher_teams, team.lineup.starting_pitcher_id, label
+            )
+            self.pitching_lines[key] = _zero_pitching_line()
+            self.pitcher_teams[key] = label
 
     def note_half_inning(self, inning: int, half: InningHalf) -> None:
         """Advance linescore bookkeeping to ``(inning, half)``.
@@ -294,8 +329,8 @@ class BoxScore:
             (self.current_inning_away_runs, self.current_inning_home_runs)
         )
 
-    def credit_runs_scored(self, result: "AtBatResult") -> None:
-        """Credit one batting ``R`` to each player who scored on the play.
+    def credit_runs_scored(self, result: "AtBatResult", side: str) -> None:
+        """Credit one batting ``R`` to each of ``side``'s players who scored.
 
         Scorers come from ``result.advancement.runners_scored`` (in scoring
         order, batter included when the batter reaches home, e.g. a home run),
@@ -303,7 +338,7 @@ class BoxScore:
         gets exactly one ``R`` — never doubled with the RBI credit.
         """
         for scorer_id in result.advancement.runners_scored:
-            self._batting_line(scorer_id)["R"] += 1
+            self._batting_line_to_update(scorer_id, side)["R"] += 1
 
     def record_play(
         self,
@@ -331,8 +366,14 @@ class BoxScore:
             else:
                 self.home_hits += 1
 
-        # Batting line for the batter.
-        bl = self._batting_line(batter_id)
+        batting_side, fielding_side = (
+            ("away", "home") if half == InningHalf.TOP else ("home", "away")
+        )
+
+        # Batting line for the batter. Fetching a line also attributes it to the
+        # batting side, so a pinch-hitter or pinch-runner who first appears here
+        # is attributed to its team — what season stat aggregation splits by.
+        bl = self._batting_line_to_update(batter_id, batting_side)
         if outcome not in _NO_AB_OUTCOMES:
             bl["AB"] += 1
         if outcome.is_hit:
@@ -351,24 +392,14 @@ class BoxScore:
 
         # R (runs scored): credit each player who crossed the plate — the
         # scorers, NOT the batter and NOT runs_scored (that is RBI).
-        self.credit_runs_scored(result)
-
-        # Batter-team attribution (mirrors pitcher_teams). The batter and every
-        # scorer are on the offense, i.e. the batting side, so a pinch-hitter or
-        # a pinch-runner who first appears here is attributed to its team — what
-        # season stat aggregation splits batting lines by.
-        batting_side = "away" if half == InningHalf.TOP else "home"
-        self.batter_teams[batter_id] = batting_side
-        for scorer_id in result.advancement.runners_scored:
-            self.batter_teams[scorer_id] = batting_side
+        self.credit_runs_scored(result, batting_side)
 
         # Pitching line (first-seen reliever is attributed to the fielding side).
-        pl = self.pitching_lines.get(pitcher_id)
+        key = self._key(self.pitcher_teams, pitcher_id, fielding_side)
+        pl = self.pitching_lines.get(key)
         if pl is None:
-            pl = self.pitching_lines[pitcher_id] = _zero_pitching_line()
-            self.pitcher_teams[pitcher_id] = (
-                "home" if half == InningHalf.TOP else "away"
-            )
+            pl = self.pitching_lines[key] = _zero_pitching_line()
+            self.pitcher_teams[key] = fielding_side
         if outcome == AtBatOutcome.GIDP:
             pl["outs"] += 2
         elif outcome.is_out:

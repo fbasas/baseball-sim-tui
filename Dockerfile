@@ -11,8 +11,8 @@ RUN python build_lahman_db.py --output-path lahman.sqlite \
 FROM python:3.13-slim
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 LAHMAN_DB=/app/lahman.sqlite APP_DATA_DIR=/data
-COPY requirements-web.txt .
-RUN pip install --no-cache-dir -r requirements-web.txt
+COPY requirements-web.lock .
+RUN pip install --no-cache-dir -r requirements-web.lock
 COPY --from=players /build/lahman.sqlite .
 COPY src src
 EXPOSE 8000

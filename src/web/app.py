@@ -7,6 +7,8 @@ Settings come from the environment:
 * ``LAHMAN_DB``     player database (default ``data/lahman.sqlite``)
 * ``APP_DATA_DIR``  where games and seasons are kept (default ``data/web``)
 * ``APP_PASSWORD``  if set, the browser asks for it before showing anything
+* ``ALLOW_NO_PASSWORD``  set to ``1`` to run on Railway without a password;
+  otherwise the app refuses to start there without one
 """
 
 import base64
@@ -14,12 +16,13 @@ import binascii
 import os
 import secrets
 from pathlib import Path
-from typing import List, Literal, Optional
+from typing import Annotated, List, Literal, Optional
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Path as UrlPath, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from src.season.schedule import VALID_GAMES_PER_OPPONENT, VALID_LEAGUE_SIZES
 from src.web.errors import WebError
@@ -28,9 +31,35 @@ from src.web.service import Service
 _ROOT = Path(__file__).resolve().parents[2]
 _STATIC = Path(__file__).parent / "static"
 
+# The largest real request, a new eight-team league, is well under 1 KB.
+MAX_BODY_BYTES = 16 * 1024
+
+_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; object-src 'none'; "
+        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+}
+
+
+def _storable(text: str) -> str:
+    """Refuse lone surrogates, which JSON can carry but SQLite can't store."""
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        raise ValueError("not valid text") from None
+    return text
+
+
+Text = Annotated[str, AfterValidator(_storable)]
+Year = Annotated[int, UrlPath(ge=1800, le=2200)]
+
 
 class TeamPick(BaseModel):
-    team_id: str = Field(min_length=1, max_length=8)
+    team_id: Text = Field(min_length=1, max_length=8)
     year: int = Field(ge=1800, le=2200)
 
     @property
@@ -42,7 +71,7 @@ class NewGame(BaseModel):
     away: TeamPick
     home: TeamPick
     manage: Optional[Literal["away", "home"]] = None
-    starter_id: Optional[str] = Field(default=None, max_length=20)
+    starter_id: Optional[Text] = Field(default=None, max_length=20)
 
 
 class Advance(BaseModel):
@@ -50,11 +79,11 @@ class Advance(BaseModel):
 
 
 class Substitution(BaseModel):
-    player_in: str = Field(max_length=20)
+    player_in: Text = Field(max_length=20)
 
 
 class NewSeason(BaseModel):
-    name: str = Field(default="", max_length=60)
+    name: Text = Field(default="", max_length=60)
     teams: List[TeamPick] = Field(min_length=2, max_length=max(VALID_LEAGUE_SIZES))
     games_per_opponent: int
     manage: Optional[int] = None
@@ -62,6 +91,53 @@ class NewSeason(BaseModel):
 
 class SimSeason(BaseModel):
     through: Literal["day", "my_game", "end"] = "day"
+
+
+class LimitBody:
+    """Refuse a large request body before any of the app reads it."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        body = b""
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            if len(body) > MAX_BODY_BYTES:
+                refusal = JSONResponse(
+                    {"detail": "That request is too large."}, status_code=413,
+                    headers={"Connection": "close"},
+                )
+                return await refusal(scope, receive, send)
+            if not message.get("more_body"):
+                break
+
+        sent = False
+
+        async def replay():
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
+def _check_password_set(password: Optional[str]) -> None:
+    """On Railway a forgotten password would open the app to everyone."""
+    on_railway = any(name.startswith("RAILWAY_") for name in os.environ)
+    if on_railway and not password and os.environ.get("ALLOW_NO_PASSWORD") != "1":
+        raise RuntimeError(
+            "APP_PASSWORD is not set, so anyone could use and delete everything "
+            "here. Set it in the service's variables, or set ALLOW_NO_PASSWORD=1 "
+            "if that is what you want."
+        )
 
 
 def _password_ok(header: str, password: str) -> bool:
@@ -80,12 +156,17 @@ def create_app(
     data_dir: Optional[Path] = None,
     password: Optional[str] = None,
 ) -> FastAPI:
+    password = (password or os.environ.get("APP_PASSWORD") or "").strip() or None
+    _check_password_set(password)
     service = Service(
         lahman_path or Path(os.environ.get("LAHMAN_DB", _ROOT / "data/lahman.sqlite")),
         data_dir or Path(os.environ.get("APP_DATA_DIR", _ROOT / "data/web")),
     )
-    password = password or os.environ.get("APP_PASSWORD") or None
     app = FastAPI(title="Baseball radio", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.service = service
+
+    # The last one added runs first: headers, then the password, then the body.
+    app.add_middleware(LimitBody)
 
     @app.middleware("http")
     async def require_password(request: Request, call_next):
@@ -96,6 +177,18 @@ def create_app(
                     headers={"WWW-Authenticate": 'Basic realm="Baseball radio"'},
                 )
         return await call_next(request)
+
+    @app.middleware("http")
+    async def add_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.update(_HEADERS)
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def show_invalid(_: Request, exc: RequestValidationError):
+        # Say what is wrong without echoing what was sent.
+        problems = [{"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()]
+        return JSONResponse({"detail": problems}, status_code=422)
 
     @app.exception_handler(WebError)
     async def show_error(_: Request, exc: WebError):
@@ -115,11 +208,11 @@ def create_app(
         }
 
     @app.get("/api/teams/{year}")
-    def teams(year: int):
+    def teams(year: Year):
         return service.teams(year)
 
     @app.get("/api/teams/{year}/{team_id}/starters")
-    def starters(year: int, team_id: str):
+    def starters(year: Year, team_id: str):
         return service.starters(team_id, year)
 
     @app.get("/api/games")

@@ -10,6 +10,8 @@ without breaking older artifacts.
 """
 
 import json
+import os
+import tempfile
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -245,7 +247,12 @@ def role_card_path(team_id: str, year: int, base_dir: Path) -> Path:
 def save_role_card(card: TeamRoleCard, base_dir: Path) -> Path:
     path = role_card_path(card.team_id, card.year, base_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(card.to_dict(), indent=2))
+    # Write beside it and swap it in, so nobody ever reads half a card.
+    with tempfile.NamedTemporaryFile(
+        "w", dir=path.parent, prefix=path.stem, suffix=".tmp", delete=False
+    ) as handle:
+        handle.write(json.dumps(card.to_dict(), indent=2))
+    os.replace(handle.name, path)
     return path
 
 

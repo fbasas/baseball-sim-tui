@@ -74,16 +74,18 @@ class SeasonStats:
         self.games_played[away_key] = self.games_played.get(away_key, 0) + 1
         side_to_key = {"home": home_key, "away": away_key}
 
-        for pid, line in box_score.batting_lines.items():
-            team_key = side_to_key.get(box_score.batter_teams.get(pid))
+        for line_key, line in box_score.batting_lines.items():
+            team_key = side_to_key.get(box_score.batter_teams.get(line_key))
             if team_key is None:
                 continue
+            pid = box_score.player_id(line_key)
             _accumulate(self.batting.setdefault(team_key, {}), pid, line, BATTING_KEYS)
 
-        for pid, line in box_score.pitching_lines.items():
-            team_key = side_to_key.get(box_score.pitcher_teams.get(pid))
+        for line_key, line in box_score.pitching_lines.items():
+            team_key = side_to_key.get(box_score.pitcher_teams.get(line_key))
             if team_key is None:
                 continue
+            pid = box_score.player_id(line_key)
             _accumulate(self.pitching.setdefault(team_key, {}), pid, line, PITCHING_KEYS)
 
     # --- Leaderboards -------------------------------------------------------

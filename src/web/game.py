@@ -97,27 +97,6 @@ def season_pitching(stats: Optional[PitchingStats]) -> dict:
     }
 
 
-def check_no_shared_starters(away: Team, home: Team) -> None:
-    """Refuse a matchup in which one player starts for both teams.
-
-    Box scores are keyed by player id alone, so Ruth of 1927 and Ruth of 1928
-    would share one line.
-    """
-    def ids(team: Team) -> set:
-        return {s.player_id for s in team.lineup.slots} | {
-            team.lineup.starting_pitcher_id
-        }
-
-    shared = sorted(ids(away) & ids(home))
-    if shared:
-        names = ", ".join(full_name(home, pid) for pid in shared[:3])
-        raise WebError(
-            f"{team_label(away)} and {team_label(home)} both start {names}. "
-            "The box score can't keep two versions of one player apart yet, "
-            "so pick teams that don't share starters."
-        )
-
-
 class WebGame:
     def __init__(
         self,
@@ -167,7 +146,6 @@ class WebGame:
         if seed is not None:
             game.engine.reset_rng(seed)
         game._set_lineups(user_starter)
-        check_no_shared_starters(away, home)
         game.state = GameState(
             away_pitcher_id=away.lineup.starting_pitcher_id,
             home_pitcher_id=home.lineup.starting_pitcher_id,
@@ -208,11 +186,8 @@ class WebGame:
                 raise WebError(
                     f"The {team_label(team)} can't field a lineup: {exc}"
                 ) from exc
-            if any(s.player_id == starters[side] for s in team.lineup.slots):
-                raise WebError(
-                    f"{full_name(team, starters[side])} is already in the batting "
-                    "order. Pick another starting pitcher."
-                )
+            # In the 1800s this may also be a man in the batting order, who then
+            # does both jobs, as he does when the season code sims the game.
             team.lineup.starting_pitcher_id = starters[side]
 
     # --- Reading the state ---------------------------------------------------
@@ -287,7 +262,7 @@ class WebGame:
             home_score=state.home_score,
             batter_name=last_name(batting, slot.player_id),
             pitcher_name=last_name(pitching, pitcher_id),
-            batter_hits_today=self.box.batting_lines.get(slot.player_id, {}).get("H", 0),
+            batter_hits_today=self.box.batting_line(slot.player_id, side).get("H", 0),
             pitcher_consecutive_retired=self.retired_in_a_row,
             is_walkoff=walkoff,
             runs_on_play=result.runs_scored,
@@ -364,7 +339,7 @@ class WebGame:
     # --- Managers and substitutions -------------------------------------------
 
     def _view(self, side: str):
-        runs = self.box.pitching_lines.get(self.state.current_pitcher_id, {}).get("R", 0)
+        runs = self.box.pitching_line(self._pitcher(side), side).get("R", 0)
         return build_view(
             self.state, self.teams[side], side == "away",
             self.engine.sub_manager, self.ctxs[side], pitcher_runs_allowed=runs,
@@ -469,7 +444,7 @@ class WebGame:
             pitching = self.teams[self.fielding_side]
             batter = batting.lineup.get_batter(state.current_batting_index).player_id
             pitcher = self._pitcher(self.fielding_side)
-            line = self.box.batting_lines.get(batter, {})
+            line = self.box.batting_line(batter, self.batting_side)
             at_bat = {
                 "batter": {
                     "id": batter,
@@ -547,7 +522,7 @@ class WebGame:
         for index, players in enumerate(slots):
             position = position_to_abbrev(team.lineup.slots[index].position)
             for turn, pid in enumerate(players):
-                line = self.box.batting_lines.get(pid, {})
+                line = self.box.batting_line(pid, side)
                 rows.append({
                     "slot": index,
                     "id": pid,
@@ -569,7 +544,7 @@ class WebGame:
         ]
         rows = []
         for pid in used:
-            line = self.box.pitching_lines.get(pid, {})
+            line = self.box.pitching_line(pid, side)
             rows.append({
                 "id": pid,
                 "name": full_name(team, pid),

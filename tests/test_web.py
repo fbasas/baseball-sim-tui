@@ -1,6 +1,9 @@
 """The web app end to end over HTTP, on a small invented database."""
 
+import asyncio
 import base64
+import json
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -13,10 +16,13 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from src.data.lahman import LahmanRepository  # noqa: E402
+from src.game.autoplay import play_ai_game  # noqa: E402
 from src.game.manager_adapter import TeamManagerContext  # noqa: E402
 from src.game.team import Team  # noqa: E402
 from src.season.rehydrate import ensure_manager  # noqa: E402
-from src.web.app import create_app  # noqa: E402
+from src.simulation.engine import SimulationEngine  # noqa: E402
+from src.web import service as web_service  # noqa: E402
+from src.web.app import MAX_BODY_BYTES, LimitBody, create_app  # noqa: E402
 from src.web.game import WebGame  # noqa: E402
 from tests.support.web_lahman import TEAMS, YEAR, build_web_lahman  # noqa: E402
 
@@ -134,6 +140,79 @@ def test_a_game_survives_a_restart_and_continues_identically(lahman, tmp_path):
     assert play(True) == play(False)
 
 
+def load_two(repo, roles_dir):
+    sides = []
+    for index in (0, 1):
+        team = Team.load_from_repository(repo, TEAMS[index][0], YEAR)
+        manager = ensure_manager(repo, team, roles_dir)
+        sides.append((team, TeamManagerContext(manager=manager)))
+    (away, away_ctx), (home, home_ctx) = sides
+    return away, home, away_ctx, home_ctx
+
+
+def test_web_games_simulate_with_the_same_inputs_as_headless_games(
+    lahman, tmp_path, monkeypatch
+):
+    """An input the engine gains (outs, park factor) must reach web games too."""
+    real, seen = SimulationEngine.simulate_at_bat, []
+
+    def spy(self, *args, **kwargs):
+        seen.append((len(args), frozenset(kwargs)))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(SimulationEngine, "simulate_at_bat", spy)
+    with LahmanRepository(str(lahman)) as repo:
+        WebGame.start(*load_two(repo, tmp_path / "roles"), seed=1).advance()
+        web, seen[:] = set(seen), []
+        play_ai_game(*load_two(repo, tmp_path / "roles"), rng_seed=1)
+    assert web == set(seen)
+
+
+def test_one_player_on_both_teams_keeps_two_lines(lahman, tmp_path):
+    """Two seasons of one team share every player, and still add up."""
+    path = tmp_path / "two-seasons.sqlite"
+    path.write_bytes(lahman.read_bytes())
+    with sqlite3.connect(path) as conn:
+        for table in ("Teams", "Batting", "Pitching", "Appearances"):
+            conn.execute(f"CREATE TEMP TABLE next AS SELECT * FROM {table}")
+            conn.execute("UPDATE next SET yearID = yearID + 1")
+            conn.execute(f"INSERT INTO {table} SELECT * FROM next")
+            conn.execute("DROP TABLE next")
+    conn.close()
+    client = TestClient(create_app(path, tmp_path / "web"))
+    old, new = pick(0), {**pick(0), "year": YEAR + 1}
+
+    game = ok(client.post("/api/games", json={"away": old, "home": new}), 201)
+    advance(client, game, "end")
+    teams = ok(client.get(f"/api/games/{game['id']}"))["teams"]
+    assert {b["id"] for b in teams["away"]["batters"]} & {
+        b["id"] for b in teams["home"]["batters"]}
+    for team, rival in (("away", "home"), ("home", "away")):
+        assert sum(b["R"] for b in teams[team]["batters"]) == teams[team]["runs"]
+        assert sum(b["H"] for b in teams[team]["batters"]) == teams[team]["hits"]
+        assert sum(p["R"] for p in teams[rival]["pitchers"]) == teams[team]["runs"]
+
+    season = ok(client.post("/api/seasons", json={
+        "teams": [old, new, pick(1), pick(2)], "games_per_opponent": 2,
+    }), 201)
+    url = f"/api/seasons/{season['id']}"
+    season = ok(client.post(f"{url}/sim", json={"through": "end"}))
+    for row in season["standings"]:
+        lines = ok(client.get(f"{url}/teams/{row['key']}"))
+        assert sum(b["R"] for b in lines["batting"]) == row["RS"]
+        assert sum(p["R"] for p in lines["pitching"]) == row["RA"]
+
+
+def test_a_damaged_role_card_is_rebuilt(client, data_dir):
+    new_game(client)
+    card = next((data_dir / "roles").glob("AAA-*.json"))
+    whole = card.read_text()
+    card.write_text(whole[:200])
+    new_game(client)
+    assert json.loads(card.read_text()) == json.loads(whole)
+    assert [p.suffix for p in card.parent.iterdir()] == [".json", ".json"]
+
+
 def test_the_user_picks_a_starter(client):
     starters = ok(client.get(f"/api/teams/{YEAR}/BBB/starters"))
     game = new_game(client, manage="home", starter_id=starters[3]["id"])
@@ -231,6 +310,68 @@ def test_sim_up_to_my_game_leaves_it_to_play(client):
     assert season["next_game"]["day"] == 1
 
 
+def test_one_season_is_simulated_at_a_time_and_games_go_on(client):
+    season, game = new_season(client), new_game(client)
+    url = f"/api/seasons/{season['id']}"
+    service = client.app.state.service
+    with service._simulating():
+        assert client.post(f"{url}/sim", json={"through": "day"}).status_code == 429
+        assert client.post(f"{url}/play").status_code == 429
+        advance(client, game)
+        ok(client.get(url))
+    ok(client.post(f"{url}/sim", json={"through": "day"}))
+
+
+@pytest.mark.parametrize("meanwhile, status", [
+    (lambda service, season_id: service.delete_season(season_id), 404),
+    (lambda service, season_id: _touch(service, season_id), 409),
+])
+def test_a_simulation_never_overwrites_a_newer_season(
+    client, monkeypatch, meanwhile, status
+):
+    season = new_season(client)
+    service = client.app.state.service
+    real = web_service.SeasonController.sim_day
+
+    def slow_day(controller):
+        meanwhile(service, season["id"])
+        return real(controller)
+
+    monkeypatch.setattr(web_service.SeasonController, "sim_day", slow_day)
+    url = f"/api/seasons/{season['id']}"
+    assert client.post(f"{url}/sim", json={"through": "day"}).status_code == status
+
+
+def _touch(service, season_id):
+    with service.store.session() as db:
+        row = db.get_season(season_id)
+        db.put_season(season_id, {**row["doc"], "touched": 1}, label="x", status="x")
+
+
+def test_saves_are_capped_and_all_listed(client, monkeypatch):
+    monkeypatch.setattr(web_service, "MAX_GAMES", 2)
+    monkeypatch.setattr(web_service, "MAX_SEASONS", 1)
+    new_season(client)
+    games = [new_game(client), new_game(client)]
+    assert len(ok(client.get("/api/games"))) == 2
+    body = {"away": pick(0), "home": pick(1)}
+    assert client.post("/api/games", json=body).status_code == 409
+    league = {"teams": [pick(i) for i in range(4)], "games_per_opponent": 2}
+    assert client.post("/api/seasons", json=league).status_code == 409
+    client.delete(f"/api/games/{games[0]['id']}")
+    new_game(client)
+
+
+def test_finished_season_games_are_listed_with_their_season(client):
+    season = new_season(client)
+    url = f"/api/seasons/{season['id']}"
+    game = ok(client.post(f"{url}/play"))
+    assert [g["id"] for g in ok(client.get("/api/games"))] == [game["id"]]
+    advance(client, game, "end")
+    assert ok(client.get("/api/games")) == []
+    assert [g["id"] for g in ok(client.get(url))["my_games"]] == [game["id"]]
+
+
 def test_a_league_needs_a_legal_size(client):
     response = client.post("/api/seasons", json={
         "teams": [pick(0), pick(1)], "games_per_opponent": 2,
@@ -259,3 +400,63 @@ def test_a_password_covers_everything_but_the_health_check(lahman, data_dir):
     wrong = base64.b64encode(b"me:guess").decode()
     assert client.get("/", headers={"Authorization": f"Basic {wrong}"}).status_code == 401
     assert client.get("/", auth=("me", "nohitter")).status_code == 200
+
+
+def test_railway_needs_a_password_or_an_explicit_choice(lahman, data_dir, monkeypatch):
+    monkeypatch.setenv("RAILWAY_PROJECT_ID", "x")
+    for blank in (None, "", "  "):
+        monkeypatch.setenv("APP_PASSWORD", blank or "")
+        with pytest.raises(RuntimeError, match="APP_PASSWORD"):
+            create_app(lahman, data_dir, password=blank)
+    create_app(lahman, data_dir, password="nohitter")
+    monkeypatch.setenv("ALLOW_NO_PASSWORD", "1")
+    create_app(lahman, data_dir)
+
+
+def test_large_requests_are_refused(client):
+    response = client.post("/api/games", content=b"x" * 20_000)
+    assert response.status_code == 413
+
+
+def test_the_body_limit_stops_reading_a_stream_of_unknown_length():
+    received, sent = [], []
+
+    async def app(scope, receive, send):
+        raise AssertionError("the app saw a request that is too large")
+
+    async def receive():
+        received.append(1024)
+        return {"type": "http.request", "body": b"x" * 1024, "more_body": True}
+
+    async def send(message):
+        sent.append(message)
+
+    asyncio.run(LimitBody(app)({"type": "http"}, receive, send))
+    assert sent[0]["status"] == 413
+    assert sum(received) <= MAX_BODY_BYTES + 1024
+
+
+@pytest.mark.parametrize("path, body", [
+    ("games", '{"away": {"team_id": "AAA", "year": 19501950195019501950}}'),
+    ("games", '{"away": NaN, "home": Infinity}'),
+    ("games", '{"away": {"team_id": "\\ud800", "year": 1950},'
+              ' "home": {"team_id": "BBB", "year": 1950}}'),
+    ("seasons", '{"name": "\\ud800", "teams": [], "games_per_opponent": 2}'),
+])
+def test_malformed_requests_are_refused_without_an_echo(client, path, body):
+    response = client.post(
+        f"/api/{path}", content=body, headers={"Content-Type": "application/json"}
+    )
+    assert response.status_code == 422
+    assert all(set(problem) == {"loc", "msg"} for problem in response.json()["detail"])
+
+
+def test_a_silly_year_is_refused(client):
+    assert client.get("/api/teams/19501950195019501950").status_code == 422
+
+
+def test_every_reply_carries_the_security_headers(client):
+    for path in ("/", "/api/games", "/api/games/none"):
+        headers = client.get(path).headers
+        assert headers["X-Content-Type-Options"] == "nosniff"
+        assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]

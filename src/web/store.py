@@ -36,6 +36,9 @@ CREATE INDEX IF NOT EXISTS games_season ON games(season_id, finished);
 """
 
 
+_NO_SEASON = "That season doesn't exist. It may have been deleted."
+
+
 def new_id() -> str:
     return uuid.uuid4().hex[:12]
 
@@ -96,13 +99,26 @@ class StoreSession:
             raise NotFound("That game doesn't exist. It may have been deleted.")
         return json.loads(row["doc"])
 
-    def list_games(self, limit: int = 50) -> List[dict]:
+    def list_games(self) -> List[dict]:
+        """Games for the front page: single games, and league games in progress."""
+        return self._games("season_id IS NULL OR finished = 0")
+
+    def season_games(self, season_id: str) -> List[dict]:
+        """The games of one season that were played in the browser."""
+        return self._games("season_id = ?", season_id)
+
+    def _games(self, where: str, *values) -> List[dict]:
         rows = self.conn.execute(
             "SELECT id, label, finished, season_id, updated_at FROM games "
-            "ORDER BY updated_at DESC, rowid DESC LIMIT ?",
-            (limit,),
+            f"WHERE {where} ORDER BY updated_at DESC, rowid DESC",
+            values,
         )
         return [{**dict(row), "finished": bool(row["finished"])} for row in rows]
+
+    def count_single_games(self) -> int:
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM games WHERE season_id IS NULL"
+        ).fetchone()[0]
 
     def open_season_game(self, season_id: str) -> Optional[str]:
         """The id of the season's game in progress, if there is one."""
@@ -130,14 +146,25 @@ class StoreSession:
             "SELECT label, doc FROM seasons WHERE id = ?", (season_id,)
         ).fetchone()
         if row is None:
-            raise NotFound("That season doesn't exist. It may have been deleted.")
+            raise NotFound(_NO_SEASON)
         return {"label": row["label"], "doc": json.loads(row["doc"])}
 
-    def list_seasons(self, limit: int = 50) -> List[dict]:
+    def season_text(self, season_id: str) -> str:
+        """The stored document as is, to tell whether it has changed."""
+        row = self.conn.execute(
+            "SELECT doc FROM seasons WHERE id = ?", (season_id,)
+        ).fetchone()
+        if row is None:
+            raise NotFound(_NO_SEASON)
+        return row["doc"]
+
+    def count_seasons(self) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM seasons").fetchone()[0]
+
+    def list_seasons(self) -> List[dict]:
         rows = self.conn.execute(
             "SELECT id, label, status, updated_at FROM seasons "
-            "ORDER BY updated_at DESC, rowid DESC LIMIT ?",
-            (limit,),
+            "ORDER BY updated_at DESC, rowid DESC"
         )
         return [dict(row) for row in rows]
 
