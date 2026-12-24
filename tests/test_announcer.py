@@ -592,6 +592,7 @@ ERROR = dict(outcome="REACHED_ON_ERROR", what="Gehrig reached on an error.", out
     ("Gehrig sends one through to center, and New York has two aboard.", {**SINGLE, "hit_location": "center field"}),
     ("Gehrig hits it to Reese, and he drops it! Everybody's safe.", ERROR),
     ("Gehrig grounds one to Reese, and the throw to first beats him.", TO_REESE),
+    ("Gehrig bounces to short, Reese to Hodges, and Ruth stays put.", TO_REESE),
     ("Gehrig pops one up to Reese, and that's the inning.", {**POPPED, **INNING_OVER}),
     ("Gehrig sends a fly ball to right, and Furillo is waiting for it.", {**FLY, "hit_location": "right field"}),
     ("Gehrig sends a fly ball out there, and Furillo pulls it in.", FLY),
@@ -618,6 +619,14 @@ def test_a_result_told_in_the_announcers_own_way_is_clear(text, changes):
     ("Gehrig hits it to Reese, and he legs it out. Two down.", TO_REESE),
     ("Gehrig sends one to center, and it's caught.", {**SINGLE, "hit_location": "center field"}),
     ("Gehrig hits it to Reese, who grounded out earlier.", TO_REESE),
+    ("Gehrig draws the walk. Two out.", TO_REESE),
+    ("Gehrig draws the walk. Two out.", FLY),
+    ("Gehrig sends one to Reese, a double play! Two out.", TO_REESE),
+    ("Gehrig goes down swinging, two away.", FLY),
+    ("Gehrig takes a third strike, called out. Two away.", FLY),
+    ("Gehrig sends one down there and beats it out. Two away.", TO_REESE),
+    ("Gehrig hits it on a line, and that's two.", FLY),
+    ("Gehrig sends one to center, and Snider is under it.", {**SINGLE, "hit_location": "center field"}),
     ("Gehrig lines one to left, right at Meusel.", {**SINGLE, "hit_location": "left field"}),
 ])
 def test_an_unclear_or_wrong_result_is_still_refused(text, changes):

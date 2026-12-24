@@ -58,7 +58,7 @@ _OUT = (r"\bouts?\b|caught|catch|makes the (?:play|grab)|has it|retired|\bair\b|
         r"|\bg[eo]ts? (?:him|it)\b|takes? care of|gather(?:s|ed)|puts? it away|squeezes|gloves it|pull(?:s|ed) it in"
         r"|\b(?:that's|that is|that makes|there's|there are) (?:one|two|three)\b|(?:inning|side|half)(?:'s| is) (?:over|done)"
         r"|\bright (?:at|there|to)\b|\bthat(?:'ll| will) do it\b|\bball ?game\b|\bis (?:right )?there\b|\bwaiting\b|\b(?:that's|ends|end) the (?:inning|side|half)\b"
-        r"|\bpulls it in\b|\bgrab\b|\bbeats him\b|\bover to first\b|\bthrow to first\b|\bstranded\b")
+        r"|\bpulls it in\b|\bgrab\b|\bbeats him\b|\bover to first\b|\bthrow to first\b|\bfires to first\b|\bstranded\b")
 _CONTACT = {
     "GROUNDOUT": r"ground|bounc|roll|chop|hopper|\btap(?:s|ped)?\b|\bnub|comebacker|bunt|dribbl|scoop|comes? up with it|fields it",
     "FLYOUT": r"\bfl(?:y|ies|ied|ew)\b|lift|\bair\b|loft|high|sk(?:y|ies|ied)|under it|haul(?:s|ed) (?:it |that )?in",
@@ -70,8 +70,8 @@ _CONTACT = {
 _KINDS = {
     "GROUNDOUT": r"\bground(?!s? crew)|\bbounc|\bhopper|\broller|\brolls\b|\bchop|\bdribbl|\btap(?:s|ped)\b|\bnub|\bsquib|comebacker",
     "FLYOUT": r"\bfl(?:y|ies|ied)\b|\bsk(?:ies|ied)\b|\bloft|\blift|can of corn|\bin the air\b",
-    "LINEOUT": r"\blin(?:er|es|ed)\b|\bline drive|\bfrozen rope",
-    "POPUP": r"\bpop(?:s|ped|-?up)?\b",
+    "LINEOUT": r"\blin(?:er|es|ed)\b|\bon a line\b|\bline drive|\bfrozen rope",
+    "POPUP": r"\bpop(?:s|ped|ping|-?up)?\b",
 }
 _KINDS["FOUL_OUT"] = _KINDS["POPUP"] + r"|\bfoul"
 _CAUGHT = r"\bcaught\b|\bcatch(?:es)?\b|\bhauls\b|\bunder it\b"  # in the air
@@ -80,9 +80,11 @@ _THROWN = r"\bthrow\w*|\bover to first\b|\bacross the diamond\b"  # on the groun
 _ABOARD = (r"\b(?:into|in|to|through) (?:shallow |deep |short )?(?:left|right|center|left-center|right-center)\b"
            r"|\bfinds? (?:a hole|(?:some |the )?(?:grass|gap))|\bdrops? (?:it |one |that one )?in\b|\bup the middle\b"
            r"|\bknock\b|\blegs? it out|no play|\b(?:(?<!left )aboard|safe)\b|\b(?:man|two|runners?) on\b")
-_NOT_A_SINGLE = r"\bwalk|\bgot him\b|\bgathers? it in\b|\bright (?:at|there)\b|\bhauls\b|\bsqueezes|\bsnares|\bover to first\b|\bacross the diamond\b|\bcaught\b|\bcatch(?:es)?\b|throws? him out|\bmakes the (?:play|grab)|\bretired\b|\bfor the out\b|\b(?:is|he's) out\b"
-_NOT_IN_PLAY = r"\bfan(?:s|ned)\b|\bstruck\b|\bstrikes? (?:out|three)|\bwhiff|\berrors?\b|\bdrop(?:s|ped)\b|\bboot|\bbobbl|\bno play\b"
-_BATTER_SAFE = r"\bhe's safe\b|\bbeats the throw\b|\blegs? it out\b|\bbase hit\b"
+_NOT_A_SINGLE = r"\bwalk|\bgot him\b|\bunder it\b|\bthere for it\b|\bretires? the side\b|\bgathers? it in\b|\bright (?:at|there)\b|\bhauls\b|\bsqueezes|\bsnares|\bover to first\b|\bacross the diamond\b|\bcaught\b|\bcatch(?:es)?\b|throws? him out|\bmakes the (?:play|grab)|\bretired\b|\bfor the out\b|\b(?:is|he's) out\b"
+_NOT_IN_PLAY = "|".join([_MUST[k] for k in (
+    "STRIKEOUT_SWINGING", "STRIKEOUT_LOOKING", "WALK", "REACHED_ON_ERROR", "GIDP", "HOME_RUN",
+)] + [r"\bcalled out\b|\bno play\b|\bsingle|\bdoubl|\btripl|\bbase hit"])
+_BATTER_SAFE = r"\bhe's safe\b|\bbeats the throw\b|\b(?:legs?|beats?) it out\b|\bbase hit\b"
 
 _K = {"STRIKEOUT_SWINGING", "STRIKEOUT_LOOKING"}
 _LOOKING = r"called (?:third )?strike|strike three,? called|caught looking|(?:strikes?|struck|goes|went) (?:him )?(?:out|down) looking|strikeout looking"
@@ -427,15 +429,18 @@ def _check_inning(t: str, inning: int, half: str, half_over: bool) -> List[str]:
     return problems
 
 
-def _result_at(t: str, outcome: str) -> Optional[int]:
+def _result_at(t: str, m: Moment) -> Optional[int]:
     """Where ``t`` tells a listener what became of the batter, or None.
 
     An out needs a word that says so. How the ball was hit may be left out, but
     not told wrongly. A single may be told by where it went.
     """
+    outcome = m["outcome"]
     named = re.search(_MUST.get(outcome) or _CONTACT[outcome], t)
     if outcome in _CONTACT:
         out = re.search(_OUT, t)
+        if not out and outcome == "GROUNDOUT" and m.get("fielder_last"):  # "Reese to Hodges"
+            out = re.search(rf"\b{re.escape(normalize(m['fielder_last']))} to (?!second|third)[a-z]+", t)
         if not out or re.search(_BATTER_SAFE, t):
             return None
         if named:
@@ -679,7 +684,7 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
     outcome = m["outcome"]
     if not _said(m["batter_last"], t):
         problems.append(f"Name the batter, {m['batter_last']}.")
-    result_at = _result_at(now, outcome)
+    result_at = _result_at(now, m)
     if result_at is None:
         problems.append(f"Make the result clear: {m['what']}")
         result_at = 0
