@@ -206,7 +206,8 @@ def check(text: str, m: Moment, known_numbers: Set[str]) -> List[str]:
     if re.search(r"[*#\[\]{}]|^\(", text):
         problems.append("Use plain spoken words only, with no formatting or stage directions.")
 
-    strange = numbers_in(text) - known_numbers
+    # A runner on third is "ninety feet away": geometry, not a statistic.
+    strange = numbers_in(re.sub(r"\b(?:90|ninety) feet\b", "", t)) - known_numbers
     if strange:
         problems.append("These numbers were not in the facts: " + ", ".join(sorted(strange)) + ".")
     if re.search(_PITCH, t):

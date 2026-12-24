@@ -46,6 +46,7 @@ class TestChecker:
     @pytest.mark.parametrize("text,changes", [
         ("Ground ball, and Gehrig is out. Two down, Ruth still at first.", {}),
         ("Gehrig bounces out. Yankees still lead it 2 to 1.", {}),
+        ("Gehrig bounces out, and the tying run is ninety feet away.", {}),
         ("Swung on, a high drive by Gehrig, and that one is gone! 4 to 1, Yankees!", HOMER),
         ("Gehrig hits a two-run homer, Ruth trotting in ahead of him. Yankees 4, Dodgers 1.", HOMER),
         ("Gehrig homers to deep left-center! 4 to 1!", {**HOMER, "hit_location": "left-center"}),

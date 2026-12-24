@@ -160,7 +160,7 @@ def main() -> int:
             "replay_free": bool(replay) and all(c.saved for c in replay)
             and [c.text for c in replay] == texts[name],
             "rejections": [
-                {"moment": i, "problems": c.problems} for i, c in enumerate(calls) if c.problems],
+                {"moment": i, "problems": c.problems, "text": c.rejected} for i, c in enumerate(calls) if c.problems],
             "outages": errors,
         }
 

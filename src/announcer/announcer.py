@@ -21,6 +21,7 @@ class Call:
     saved: bool = False         # True when it came from the store, so it was free
     cost: float = 0.0
     problems: List[List[str]] = field(default_factory=list)  # per rejected try
+    rejected: List[str] = field(default_factory=list)  # the text of those tries
     error: Optional[str] = None
 
 
@@ -103,6 +104,7 @@ class Announcer:
                 result.text, result.source = reply.text, "model"
                 return result
             result.problems.append(problems)
+            result.rejected.append(reply.text)
             # The rejected try is shown to the model once, then forgotten.
             attempt = attempt + [
                 {"role": "assistant", "content": reply.text or "(silence)"},
