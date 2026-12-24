@@ -72,14 +72,18 @@ _CONTACT = {
 _CAUGHT = (r"\bcaught\b(?! looking)|\bcatch(?:es)?\b|\bhaul(?:s|ed)\b|\bunder (?:it|this|that)\b|\bpull(?:s|ed) it in\b|\bpulls? this one in\b"
            r"|\bsqueeze[sd]?\b|\bputs? (?:it|this one|that one) away\b|\bgather(?:s|ed) (?:it |this one |that one )?in\b|\bgrab(?:s|bed)?\b"
            r"|\bsnare[sd]?\b|\bspear(?:s|ed)\b|\bgloves? it\b|\bgloved\b|\bcamped\b|\bsettles\b|\bwaiting\b(?! (?:on|to|in|for (?!it\b)))")
-_THROWN = (r"\bthrow(?:s|n|ing)?\b(?! (?:it |the ball )?(?:away|wild|wide))|\bto first\b(?! base\b)|\bover to \w+|\bat first\b|\bsteps on the bag\b|\bacross the diamond\b|\bbeats him\b|\bnips him\b")
+_THROWN = (r"\bthrow(?:s|n|ing)?\b(?! (?:it |the ball )?(?:away|wild|wide))|(?<!down )\bto first\b(?! base\b)|\bover to \w+|(?<!safe )(?<!on )(?<!aboard )\bat first\b|\bsteps on the bag\b|\bacross the diamond\b|\bbeats him\b|\bnips him\b")
 _RETIRED = (r"\bhas (?:it|this one|that one)\b|\bhas got it\b|'s got it\b|\btakes? care of\b|\bmakes? the (?:play|grab)\b|\bretired\b|\bright (?:at|to)\b"
             r"|\bis (?:right )?there\b(?! too)|\b(?:is|he's|and|for (?:the|an)(?: first| second| third| last| final)?) out\b(?! (?:to|there|of|on|in|toward))")
-_GOT = r"\bg[eo]ts? him\b"
-_SAFE = (r"\bsafe\b|\blate\b(?! in\b| inning)|\bnot in time\b|\boff the bag\b|\bno throw\b|\bover his head\b|\bget down\b"
-         r"|\b(?:can(?:no|')t|won't|couldn't|didn't|nobody|no one|never) (?:get|gets|got|throws?) (?!past)|\bbeats? (?:it|the throw)\b|\blegs? it out\b"
-         r"|(?<!left )(?<!men )\baboard\b|\bdrops? (?:it |one |this one |that one )?in(?:to)?\b|\bfalls? in\b|\bfinds? (?:a hole|(?:some |the )?(?:grass|gap))"
-         r"|\b(?:gets?|goes|bounces|rolls) through\b|\breach(?:es|ed)\b|\bno play\b")
+_GOT = r"(?<!can't )(?<!cannot )(?<!won't )(?<!not )\bg[eo]ts? him\b"
+# The batter is on: enough to contradict an out that is named outright.
+_REACHED = (r"\bsafe\b|\blate\b(?! in\b| inning)|\bnot in time\b|\boff the bag\b|\bno throw\b|\bbeats? (?:it|the throw)\b|\blegs? it out\b"
+            r"|\b(?:he's|he is|he) (?:aboard|reaches|on with)\b|\bdrops? (?:it |one |this one |that one )?in(?:to)?\b|\bfalls? in\b|\bover his head\b")
+# The rest may be about someone else ("two aboard", "nobody has reached base"),
+# so it counts only when the result has to be read from the evidence.
+_SAFE = (_REACHED + r"|\bget down\b|(?<!left )(?<!men )\baboard\b|\bno play\b"
+         r"|\b(?:can(?:no|')t|won't|couldn't|didn't|nobody|no one|never) (?:get|gets|got|throws?) (?!past)"
+         r"|\bfinds? (?:a hole|(?:some |the )?(?:grass|gap))|\b(?:gets?|goes|bounces|rolls) through\b|\breach(?:es|ed)\b")
 _HIT = r"\bbase hit\b|\binfield hit\b|\bknock\b|\bsingl|\b(?:for|on with) a hit\b|\bthat's a hit\b|\bclean hit\b"
 _LONGER = (r"\bdoubl(?!e play)|\btripl|\bextra bases|\btwo bases\b|\btwo-bagger|\bthree-bagger|\bclears the bases\b"
            r"|\bhe(?:'s|'s standing| stands| pulls| slides| cruises| goes| chugs|'ll go) (?:in|into|to|at|in at) (?:second|third)\b|(?<!scores )\bstanding up\b")
@@ -127,7 +131,7 @@ _MEN_OUT = (r"(?<!no )(?<!down to )\b(with )?(no|nobody|none|one|two|three|1|2|3
 
 _K = {"STRIKEOUT_SWINGING", "STRIKEOUT_LOOKING"}
 _LOOKING = r"called (?:third )?strike|strike three,? called|caught looking|(?:strikes?|struck|goes|went) (?:him )?(?:out|down) looking|strikeout looking"
-_SWINGING = r"swing and a miss|swings and misses|(?:strikes?|struck|goes|went) (?:him )?(?:out|down) swinging|got him swinging|strikeout swinging"
+_SWINGING = r"swing and a miss|swings and misses|(?:strikes?|struck|goes|went) (?:him )?(?:out|down) swinging|g[eo]ts? [\w-]+ swinging|strikeout swinging"
 _A = r"\b(?:a|an|another)(?: [\w-]+){0,2} "
 
 # Phrases that announce a result as happening now, and the outcomes they fit.
@@ -477,17 +481,17 @@ def _result_at(t: str, m: Moment) -> Optional[int]:
     what happened to the ball, as long as nothing in the call shows another.
     """
     outcome = m["outcome"]
+    he = re.sub(rf"\b{re.escape(normalize(m['batter_last']))}(?: is)?\b", lambda b: "he is" if " " in b.group() else "he", t)
     if outcome not in _CONTACT:
         named = re.search(_MUST[outcome], t)
         if named or outcome not in _OWN:
             return named.start() if named else None
     else:
         named = re.search(_CONTACT[outcome], t)
-        if named and re.search(_OUT, t) and not re.search(_SAFE, t):
+        if named and re.search(_OUT, t) and not re.search(_REACHED, he):
             return named.start()
 
     own = _OWN[outcome]
-    he = re.sub(rf"\b{re.escape(normalize(m['batter_last']))}\b", "he", t)
     if any(re.search(pattern, he) for kind, pattern in _EVIDENCE.items() if kind not in own):
         return None
     if outcome not in _CONTACT:
@@ -495,7 +499,7 @@ def _result_at(t: str, m: Moment) -> Optional[int]:
         if outcome in ("SINGLE", "INFIELD_SINGLE"):
             told = told or re.search(_HIT, t) or re.search(_WHERE, t)
             if re.search(r"\bouts?\b(?<!one out)(?<!two outs)(?<!two out)(?<!nobody out)(?<!no outs)(?<!none out)|" + _KINDS["POPUP"]
-                         + "|" + _KINDS["FLYOUT"] + r"|\brobs\b|\bglove\b|\bbunt|\bgoes (?:down|quietly)\b|\bdugout\b|\beasy play\b", t):
+                         + "|" + _KINDS["FLYOUT"] + r"|\brobs\b|\bin (?:his|\w+'s) glove\b|\bbunt|\bgoes (?:down|quietly)\b|\bdugout\b|\beasy play\b", t):
                 return None
         return told.start() if told else None
 
@@ -536,14 +540,14 @@ def _check_outs(t: str, before: int, after: int, result_at: int) -> List[str]:
 
 def _check_bases(t: str, allowed: List[List[Optional[str]]]) -> List[str]:
     problems = []
-    for m in re.finditer(r"(?<!left )(?<!with )(?<!stranded )\b(two|three) (?:men |runners )?(?:on|aboard)\b(?! (?:the|strikes|base-out))", t):
+    for m in re.finditer(r"(?<!left )(?<!with )(?<!stranded )(?<!strike )\b(two|three) (?:men |runners )?(?:on|aboard)\b(?! (?:the|strikes|base-out))", t):
         if _UNITS[m.group(1)] not in [sum(map(bool, bases)) for bases in allowed]:
             problems.append(f"There are not {m.group(1)} men on base.")
     full = [tuple(bool(b) for b in bases) for bases in allowed]
     names = {"first": 0, "second": 1, "third": 2}
     if re.search(r"bases (?:are |is |still )?(?:loaded|full|jammed)|bags are full", t) and (True,) * 3 not in full:
         problems.append("The bases are not loaded.")
-    if re.search(r"bases (?:are |still )?empty|nobody on\b", t) and (False,) * 3 not in full:
+    if re.search(r"bases (?:are |still )?empty|nobody (?:on|aboard)\b", t) and (False,) * 3 not in full:
         problems.append("The bases are not empty.")
     for m in re.finditer(r"\b(?:runners|men|on) (?:are |at |on |now )*(first|second) and (second|third)\b", t):
         want = [False] * 3

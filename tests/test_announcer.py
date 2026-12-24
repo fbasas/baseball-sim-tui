@@ -612,6 +612,11 @@ PLUNKED = {**WALK, "outcome": "HIT_BY_PITCH", "what": "Gehrig was hit by a pitch
     ("Gehrig singles, and no run scores.", SINGLE),
     ("Gehrig hits it to Reese for the last out. The Dodgers have beaten the Yankees 4 to 2.",
      {**TO_REESE, **INNING_OVER, "game_over": True, "score_before": [4, 2], "score_after": [4, 2]}),
+    ("Gehrig grounds out to Reese with one aboard, and New York leaves nobody else to worry about.", TO_REESE),
+    ("Gehrig grounds out to Reese. He had reached base every other time. Two down.", TO_REESE),
+    ("Strike three on Gehrig, swinging. Two down.", SWINGING),
+    ("Gehrig hits it to Reese, who can't get him. He's safe at first.",
+     {**SINGLE, "outcome": "INFIELD_SINGLE", "what": "Gehrig beat out an infield single.", **{k: v for k, v in TO_REESE.items() if "field" in k}}),
     ("Gehrig bounces it to Reese. There's one, and there's two!",
      dict(outcome="GIDP", what="Gehrig grounded into a double play.", **INNING_OVER | {"outs_before": 1}, **TO_REESE)),
 ])
