@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 # Part of every saved call's key: bump it when a rule changes, so that calls
 # accepted by older rules are not replayed.
-CHECKER_VERSION = 4
+CHECKER_VERSION = 5
 
 Moment = Dict[str, Any]
 
@@ -38,29 +38,50 @@ _HR = (r"home run|homer|grand slam|(?<!one )(?<!two )(?<!three )gone\b|over the 
 # What must be said, by outcome, for a listener to know what happened.
 _MUST = {
     "HOME_RUN": _HR,
-    "STRIKEOUT_SWINGING": r"str(?:ike|ikes|uck|ikeout)|whiff|fan(?:s|ned)\b|swing.{0,30}miss|\bswinging\b|cuts? and miss",
-    "STRIKEOUT_LOOKING": r"str(?:ike|ikes|uck|ikeout)|r[iu]ngs? (?:him )?up|caught looking|frozen|looking",
-    "WALK": r"walk|ball four|base on balls|free pass|four balls",
-    "HIT_BY_PITCH": r"\bhits?\b|plunk|drill|struck by|nick|clip|caught him|wears",
+    "STRIKEOUT_SWINGING": r"str(?:ike|ikes|uck|ikeout)|whiff|fan(?:s|ned)\b|swing.{0,30}miss|\bswinging\b|cuts? and miss|swings (?:right )?(?:through|over)",
+    "STRIKEOUT_LOOKING": r"str(?:ike|ikes|uck|ikeout)|r[iu]ngs? (?:him )?up|caught looking|frozen|freez|froze|looking",
+    "WALK": r"walk|ball four|base on balls|free pass|four balls|takes? (?:his base|first)|(?:puts?|putting) him (?:on|aboard)",
+    "HIT_BY_PITCH": r"\bhits?\b|plunk|drill|got him|in the (?:back|ribs|arm|elbow|leg|shoulder)|struck by|nick|clip|caught him|wears",
     "SINGLE": r"singl|base hit|base knock|\bhits?\b",
     "INFIELD_SINGLE": r"singl|infield hit|base hit|beats? (?:it|the throw)|\bhits?\b",
     "DOUBLE": r"doubl|two-bag|two-base|two bases|(?:into|at|to) second",
     "TRIPLE": r"tripl|three-bag|three-base|three bases|(?:into|at|to) third",
-    "REACHED_ON_ERROR": r"error|misplay|miscue|boot|bobbl|mishandl|muff",
-    "GIDP": r"double play|two outs? on|get two|turn(?:s|ed)? two|two for",
+    "REACHED_ON_ERROR": r"error|misplay|miscue|boot|bobbl|mishandl|muff|drops? (?:it|the ball)|dropped|off his glove"
+                        r"|can(?:no|')t (?:handle|hold|make the play|come up)|(?:do|did)(?: not|n't) come up with",
+    "GIDP": r"double play|two outs? on|\b(?:get|gets|got|turn|turns|turned) (?:the |them )?(?:two|both)|two for|there's one,.{0,30}\btwo\b",
     "SACRIFICE_FLY": r"sac(?:rifice)?\b|\btags?\b",
     "SACRIFICE_HIT": r"sac(?:rifice)?\b|bunt",
     "FIELD_CHOICE": r"fielder's choice|force",
 }
 _OUT = (r"\bouts?\b|caught|catch|makes the (?:play|grab)|has it|retired|\bair\b|grabbed|haul(?:s|ed) (?:it |that )?in|under it|put away"
-        r"|\baway\b|\bdown\b|\bgone\b|squeezed|\bend(?:s|ed)?\b|gloved|snared|throws? him")
+        r"|\baway\b|\bdown\b|\bgone\b|squeezed|\bend(?:s|ed)?\b|gloved|snare[sd]?|throws? (?:him|out)"
+        r"|\bg[eo]ts? (?:him|it)\b|takes? care of|gather(?:s|ed)|puts? it away|squeezes|gloves it|pull(?:s|ed) it in"
+        r"|\b(?:that's|that is|that makes|there's|there are) (?:one|two|three)\b|(?:inning|side|half)(?:'s| is) (?:over|done)"
+        r"|\bright (?:at|there|to)\b|\bthat(?:'ll| will) do it\b|\bball ?game\b")
 _CONTACT = {
-    "GROUNDOUT": r"ground|bounc|roll|chop|hopper|tapp|bunt|dribbl|scoop|comes? up with it|fields it",
+    "GROUNDOUT": r"ground|bounc|roll|chop|hopper|\btap(?:s|ped)?\b|\bnub|comebacker|bunt|dribbl|scoop|comes? up with it|fields it",
     "FLYOUT": r"\bfl(?:y|ies|ied|ew)\b|lift|\bair\b|loft|high|sk(?:y|ies|ied)|under it|haul(?:s|ed) (?:it |that )?in",
     "LINEOUT": r"lin(?:e|es|ed|er)\b|rope|hard|scorch|smok|shot|sting|stung",
     "POPUP": r"pop",
     "FOUL_OUT": r"foul",
 }
+# How the ball was struck, in words that rule out the other kinds.
+_KINDS = {
+    "GROUNDOUT": r"\bground(?!s? crew)|\bbounc|\bhopper|\broller|\brolls\b|\bchop|\bdribbl|\btap(?:s|ped)\b|\bnub|\bsquib|comebacker",
+    "FLYOUT": r"\bfl(?:y|ies|ied)\b|\bsk(?:ies|ied)\b|\bloft|\blift|can of corn|\bin the air\b",
+    "LINEOUT": r"\blin(?:er|es|ed)\b|\bline drive|\bfrozen rope",
+    "POPUP": r"\bpop(?:s|ped|-?up)?\b",
+}
+_KINDS["FOUL_OUT"] = _KINDS["POPUP"] + r"|\bfoul"
+_CAUGHT = r"\bcaught\b|\bcatch(?:es)?\b|\bhauls\b|\bunder it\b"  # in the air
+_THROWN = r"\bthrow\w*|\bover to first\b|\bacross the diamond\b"  # on the ground
+# Without a word for the hit itself, these still tell a listener he is on base.
+_ABOARD = (r"\b(?:into|in|to|through) (?:shallow |deep |short )?(?:left|right|center|left-center|right-center)\b"
+           r"|\bfinds? (?:a hole|(?:some |the )?(?:grass|gap))|\bdrops? (?:it |one |that one )?in\b|\bup the middle\b"
+           r"|\bknock\b|\blegs? it out|no play|\b(?:(?<!left )aboard|safe)\b|\b(?:man|two|runners?) on\b")
+_NOT_A_SINGLE = r"\bwalk|\bgot him\b|\bgathers? it in\b|\bright (?:at|there)\b|\bhauls\b|\bsqueezes|\bsnares|\bover to first\b|\bacross the diamond\b|\bcaught\b|\bcatch(?:es)?\b|throws? him out|\bmakes the (?:play|grab)|\bretired\b|\bfor the out\b|\b(?:is|he's) out\b"
+_NOT_IN_PLAY = r"\bfan(?:s|ned)\b|\bstruck\b|\bstrikes? (?:out|three)|\bwhiff|\berrors?\b|\bdrop(?:s|ped)\b|\bboot|\bbobbl|\bno play\b"
+_BATTER_SAFE = r"\bhe's safe\b|\bbeats the throw\b|\blegs? it out\b|\bbase hit\b"
 
 _K = {"STRIKEOUT_SWINGING", "STRIKEOUT_LOOKING"}
 _LOOKING = r"called (?:third )?strike|strike three,? called|caught looking|(?:strikes?|struck|goes|went) (?:him )?(?:out|down) looking|strikeout looking"
@@ -402,6 +423,27 @@ def _check_inning(t: str, inning: int, half: str, half_over: bool) -> List[str]:
     return problems
 
 
+def _result_at(t: str, outcome: str) -> Optional[int]:
+    """Where ``t`` tells a listener what became of the batter, or None.
+
+    An out needs a word that says so. How the ball was hit may be left out, but
+    not told wrongly. A single may be told by where it went.
+    """
+    named = re.search(_MUST.get(outcome) or _CONTACT[outcome], t)
+    if outcome in _CONTACT:
+        out = re.search(_OUT, t)
+        if not out or re.search(_BATTER_SAFE, t):
+            return None
+        if named:
+            return named.start()
+        wrong = [_KINDS[k] for k in _KINDS if k != outcome and {k, outcome} != {"POPUP", "FOUL_OUT"}]
+        wrong += [_CAUGHT if outcome == "GROUNDOUT" else _THROWN, _NOT_IN_PLAY]
+        return None if re.search("|".join(wrong), t) else out.start()
+    if not named and outcome in ("SINGLE", "INFIELD_SINGLE") and not re.search(_NOT_A_SINGLE, t):
+        named = re.search(_ABOARD, t)
+    return named.start() if named else None
+
+
 def _check_outs(t: str, before: int, after: int, result_at: int) -> List[str]:
     for m in re.finditer(r"(?<!no )\b(with )?(no|nobody|none|one|two|three|1|2|3)[ -](outs?|away|down|gone)\b(?! (?:on|away|from))", t):
         word = m.group(2)
@@ -485,7 +527,7 @@ def _check_where(t: str, m: Moment, known: Known) -> List[str]:
     for hit in re.finditer(_LOCATION, t):
         if not location:
             problems.append(f'The hit location is not known, so drop "{hit.group()}".')
-        elif not _areas(hit.group()) <= _areas(location):
+        elif not _areas(hit.group()) <= _areas(location) | ({"corner"} if "line" in location else set()):
             problems.append(f'"{hit.group()}" is wrong: the ball went to {location}.')
     if re.search(r"\bpulls? (?:it|one|that)|\bpulled\b|opposite[- ]field|the other way", t):
         problems.append("Do not say the ball was pulled or hit the other way.")
@@ -506,6 +548,8 @@ def _check_where(t: str, m: Moment, known: Known) -> List[str]:
         allowed |= {"SS", "2B"}  # makes the pivot
     fine = "|".join(_POSITION[p] for p in allowed if p in _POSITION) or "$^"
     for hit in re.finditer(_FIELDER, t):
+        if re.search(r"\bhits? (?:today |now )?for (?:the|their)(?: \w+){0,2} $", t[:hit.start()]):
+            continue  # "three hits for the big first baseman"
         if not re.search(fine, hit.group()):
             given = f"The fielder was {fielder}" if fielder else "The fielder is not known"
             problems.append(f'{given}, so drop "{hit.group()}".')
@@ -631,10 +675,10 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
     outcome = m["outcome"]
     if not _said(m["batter_last"], t):
         problems.append(f"Name the batter, {m['batter_last']}.")
-    result = re.search(_MUST.get(outcome) or _CONTACT[outcome], now)
-    if not result or (outcome in _CONTACT and not re.search(_OUT, now)):
+    result_at = _result_at(now, outcome)
+    if result_at is None:
         problems.append(f"Make the result clear: {m['what']}")
-    result_at = result.start() if result else 0
+        result_at = 0
     for pattern, allowed in _ONLY:
         hit = next(iter(_claims(pattern, now)), None)
         if hit and outcome not in allowed:
