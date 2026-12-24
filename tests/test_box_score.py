@@ -164,33 +164,33 @@ class TestRunsScoredCrediting:
     def test_credits_each_scorer_exactly_once(self):
         """Every ID in runners_scored gets one R; nothing else is touched."""
         box = BoxScore()
-        box.credit_runs_scored(_make_result(AtBatOutcome.SINGLE, ["r1", "r2"]))
+        box.credit_runs_scored(_make_result(AtBatOutcome.SINGLE, ["r1", "r2"]), "away")
         assert box.batting_lines["r1"] == _zero_bat(R=1)
         assert box.batting_lines["r2"]["R"] == 1
 
     def test_home_run_credits_batter_exactly_one_r(self):
         """A solo home run credits the batter one R (no double count)."""
         box = BoxScore()
-        box.credit_runs_scored(_make_result(AtBatOutcome.HOME_RUN, ["slugger"]))
+        box.credit_runs_scored(_make_result(AtBatOutcome.HOME_RUN, ["slugger"]), "away")
         assert box.batting_lines["slugger"]["R"] == 1
 
     def test_no_scorers_credits_nothing(self):
         """A play with no runs scored creates no batting lines and no R."""
         box = BoxScore()
-        box.credit_runs_scored(_make_result(AtBatOutcome.STRIKEOUT_SWINGING, []))
+        box.credit_runs_scored(_make_result(AtBatOutcome.STRIKEOUT_SWINGING, []), "away")
         assert box.batting_lines == {}
 
     def test_scoring_multiple_times_accumulates(self):
         """A player who scores on several plays accumulates their R."""
         box = BoxScore()
-        box.credit_runs_scored(_make_result(AtBatOutcome.SINGLE, ["leadoff"]))
-        box.credit_runs_scored(_make_result(AtBatOutcome.HOME_RUN, ["leadoff"]))
+        box.credit_runs_scored(_make_result(AtBatOutcome.SINGLE, ["leadoff"]), "away")
+        box.credit_runs_scored(_make_result(AtBatOutcome.HOME_RUN, ["leadoff"]), "away")
         assert box.batting_lines["leadoff"]["R"] == 2
 
     def test_uses_preseeded_line_without_clobbering(self):
         """A scorer with an existing (pre-seeded) line keeps their other stats."""
         box = BoxScore(batting_lines={"batter": _zero_bat(AB=4, H=2, RBI=1, K=1, **{"2B": 1})})
-        box.credit_runs_scored(_make_result(AtBatOutcome.DOUBLE, ["batter"]))
+        box.credit_runs_scored(_make_result(AtBatOutcome.DOUBLE, ["batter"]), "away")
         assert box.batting_lines["batter"] == _zero_bat(AB=4, R=1, H=2, RBI=1, K=1, **{"2B": 1})
 
     def test_credits_old_save_line_missing_new_keys(self):
@@ -200,7 +200,7 @@ class TestRunsScoredCrediting:
         must keep accumulating: the missing keys read as 0 and are backfilled.
         """
         box = BoxScore(batting_lines={"vet": {"AB": 3, "R": 0, "H": 1, "RBI": 0, "BB": 1, "K": 0}})
-        box.credit_runs_scored(_make_result(AtBatOutcome.SINGLE, ["vet"]))
+        box.credit_runs_scored(_make_result(AtBatOutcome.SINGLE, ["vet"]), "away")
         assert box.batting_lines["vet"] == _zero_bat(AB=3, R=1, H=1, BB=1)
 
     def test_sum_of_r_equals_total_runs_invariant(self):
@@ -219,7 +219,7 @@ class TestRunsScoredCrediting:
         ]
         total_runs = 0
         for scorers in plays:
-            box.credit_runs_scored(_make_result(AtBatOutcome.SINGLE, scorers))
+            box.credit_runs_scored(_make_result(AtBatOutcome.SINGLE, scorers), "away")
             total_runs += len(scorers)
         assert sum(line["R"] for line in box.batting_lines.values()) == total_runs
         assert total_runs == 6

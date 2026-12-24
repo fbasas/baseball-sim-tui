@@ -1,0 +1,24 @@
+// Railway infrastructure as code: one service, one volume.
+// Preview with `railway config plan`, apply with `railway config apply`.
+// See docs/deploy-railway.md.
+import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
+
+export default defineRailway(() => {
+  const saves = volume("saves", { sizeMB: 1024 });
+
+  const web = service("web", {
+    source: github("fbasas/baseball-sim-tui", { branch: "main" }),
+    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
+    healthcheck: "/api/health",
+    healthcheckTimeout: 60,
+    replicas: 1, // SQLite on a volume: never more than one
+    deploy: {
+      sleepApplication: true, // idle costs nothing; the next visit wakes it
+      restartPolicyType: "ON_FAILURE",
+    },
+    volumeMounts: { "/data": saves },
+    env: { APP_PASSWORD: preserve() }, // set in the dashboard, never here
+  });
+
+  return project("baseball-radio", { resources: [web, saves] });
+});

@@ -1,0 +1,487 @@
+"""What the API endpoints do: load from the store, act, save, describe.
+
+Every method opens its own database connections and loads its teams afresh
+(about 10 ms a team), so requests share no state and may run on any thread. A
+lock keeps two requests from changing the same game at once.
+
+Simulating a season takes seconds, so it happens outside that lock, one season
+at a time; the result is saved only if the season hasn't changed meanwhile.
+"""
+
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Dict, Iterator, List, Optional, Tuple
+
+from src.data.lahman import LahmanRepository
+from src.game.manager_adapter import TeamManagerContext, ai_pregame
+from src.game.persistence import MissingTeamError, SeasonSnapshot
+from src.game.team import Team
+from src.season.controller import SeasonController
+from src.season.rehydrate import ensure_manager, rehydrate_season_teams
+from src.season.state import LeagueTeam, SeasonState
+from src.web.errors import Busy, Conflict, NotFound, WebError
+from src.web.game import (
+    WebGame,
+    format_average,
+    format_era,
+    format_innings,
+    full_name,
+    refs,
+    season_pitching,
+    team_label,
+)
+from src.web.store import Store, StoreSession, new_id
+
+TeamPick = Tuple[str, int]  # (team_id, year)
+_LEADERS = 10
+
+# With every slot used, saves come to roughly 200 MB: a game is about 45 KB, and
+# the largest season about 150 KB plus up to 70 games of the user's own.
+MAX_GAMES = 200
+MAX_SEASONS = 50
+
+
+class Service:
+    def __init__(self, lahman_path: Path, data_dir: Path) -> None:
+        self._lahman_path = Path(lahman_path)
+        self._roles_dir = Path(data_dir) / "roles"
+        self.store = Store(Path(data_dir) / "app.sqlite")
+        self._lock = threading.RLock()
+        self._sim_slot = threading.Lock()
+
+    def _repo(self) -> LahmanRepository:
+        return LahmanRepository(str(self._lahman_path))
+
+    def ready(self) -> bool:
+        """Whether the player database is there and readable."""
+        if not self._lahman_path.exists():
+            return False
+        with self._repo() as repo:
+            return bool(repo.get_available_years())
+
+    # --- Picking teams -------------------------------------------------------
+
+    def years(self) -> List[int]:
+        with self._repo() as repo:
+            return repo.get_available_years()
+
+    def teams(self, year: int) -> List[dict]:
+        with self._repo() as repo:
+            return [
+                {"team_id": team_id, "name": name}
+                for team_id, name in repo.get_teams_for_year(year)
+            ]
+
+    def starters(self, team_id: str, year: int) -> List[dict]:
+        """A team's pitchers, most starts first."""
+        with self._repo() as repo:
+            team, _ = self._load(repo, team_id, year)
+        pitchers = sorted(
+            team.pitching_stats.items(),
+            key=lambda item: (-item[1].games_started, -item[1].ip_outs, item[0]),
+        )
+        return [
+            {"id": pid, "name": full_name(team, pid), **season_pitching(stats)}
+            for pid, stats in pitchers
+        ]
+
+    def _load(
+        self, repo: LahmanRepository, team_id: str, year: int
+    ) -> Tuple[Team, TeamManagerContext]:
+        try:
+            team = Team.load_from_repository(repo, team_id, year)
+        except ValueError as exc:
+            raise NotFound(f"There's no {year} team with the id {team_id}.") from exc
+        try:
+            manager = ensure_manager(repo, team, self._roles_dir)
+        except ValueError as exc:
+            raise WebError(f"The {team_label(team)} can't be used: {exc}") from exc
+        return team, TeamManagerContext(manager=manager)
+
+    # --- Games ---------------------------------------------------------------
+
+    def list_games(self) -> List[dict]:
+        with self.store.session() as db:
+            return db.list_games()
+
+    def create_game(
+        self,
+        away: TeamPick,
+        home: TeamPick,
+        manage: Optional[str],
+        starter_id: Optional[str] = None,
+    ) -> dict:
+        if away == home:
+            raise WebError("Pick two different teams.")
+        with self._repo() as repo:
+            away_team, away_ctx = self._load(repo, *away)
+            home_team, home_ctx = self._load(repo, *home)
+            game = WebGame.start(
+                away_team, home_team, away_ctx, home_ctx,
+                user_side=manage, user_starter=starter_id,
+            )
+        game_id = new_id()
+        with self._lock, self.store.session() as db:
+            if db.count_single_games() >= MAX_GAMES:
+                raise Conflict(
+                    f"There are {MAX_GAMES} saved games already, which is the most "
+                    "this app keeps. Delete some first."
+                )
+            self._save_game(db, game_id, game)
+        return self._game_view(game_id, game)
+
+    def get_game(self, game_id: str) -> dict:
+        with self.store.session() as db, self._repo() as repo:
+            doc = db.get_game(game_id)
+            game = self._load_game(db, repo, doc)
+        return self._game_view(game_id, game, doc.get("season"))
+
+    def advance(self, game_id: str, until: str) -> dict:
+        return self._change_game(game_id, lambda game: game.advance(until))
+
+    def substitute(self, game_id: str, player_in: str) -> dict:
+        return self._change_game(game_id, lambda game: game.substitute(player_in))
+
+    def delete_game(self, game_id: str) -> None:
+        with self._lock, self.store.session() as db:
+            db.delete_game(game_id)
+
+    def _change_game(self, game_id: str, change) -> dict:
+        """Apply ``change`` and save; the reply carries only the new log lines."""
+        with self._lock, self.store.session() as db, self._repo() as repo:
+            doc = db.get_game(game_id)
+            link = doc.get("season")
+            game = self._load_game(db, repo, doc)
+            seen = len(game.log)
+            change(game)
+            self._save_game(db, game_id, game, link)
+            if link and game.finished:
+                self._record_season_game(db, repo, link, game)
+        return self._game_view(game_id, game, link, since=seen)
+
+    def _load_game(
+        self, db: StoreSession, repo: LahmanRepository, doc: dict
+    ) -> WebGame:
+        loaded = {
+            side: self._load(repo, ref.team_id, ref.year)
+            for side, ref in refs(doc).items()
+        }
+        (away, away_ctx), (home, home_ctx) = loaded["away"], loaded["home"]
+        link = doc.get("season")
+        if link:
+            # Who is rested comes from the season, which stands still while
+            # this game is open (see _require_no_open_game).
+            snapshot = SeasonSnapshot.from_dict(db.get_season(link["id"])["doc"])
+            for ctx, key in ((away_ctx, link["away_key"]), (home_ctx, link["home_key"])):
+                ctx.ledger = snapshot.ledgers[key]
+                ctx.batter_ledger = snapshot.batter_ledgers[key]
+                ctx.day = link["day"]
+        return WebGame.from_doc(doc, away, home, away_ctx, home_ctx)
+
+    @staticmethod
+    def _save_game(
+        db: StoreSession, game_id: str, game: WebGame, link: Optional[dict] = None
+    ) -> None:
+        doc = game.to_doc()
+        if link:
+            doc["season"] = link
+        db.put_game(
+            game_id, doc, label=game.label, finished=game.finished,
+            season_id=link["id"] if link else None,
+        )
+
+    @staticmethod
+    def _game_view(
+        game_id: str, game: WebGame, link: Optional[dict] = None, since: int = 0
+    ) -> dict:
+        view = game.view(since)
+        view["id"] = game_id
+        view["season_id"] = link["id"] if link else None
+        return view
+
+    # --- Seasons -------------------------------------------------------------
+
+    def list_seasons(self) -> List[dict]:
+        with self.store.session() as db:
+            return db.list_seasons()
+
+    def create_season(
+        self,
+        name: str,
+        picks: List[TeamPick],
+        games_per_opponent: int,
+        manage: Optional[int],
+    ) -> dict:
+        """Start a round-robin league; ``manage`` indexes ``picks``."""
+        with self._repo() as repo:
+            teams: Dict[str, Team] = {}
+            contexts: Dict[str, TeamManagerContext] = {}
+            league: List[LeagueTeam] = []
+            for team_id, year in picks:
+                team, ctx = self._load(repo, team_id, year)
+                entry = LeagueTeam(team_id, year, team_label(team))
+                league.append(entry)
+                teams[entry.key], contexts[entry.key] = team, ctx
+            if manage is not None and not 0 <= manage < len(league):
+                raise WebError("Pick a team in this league to manage.")
+            try:
+                state = SeasonState.create(
+                    league, games_per_opponent,
+                    None if manage is None else league[manage].key,
+                )
+            except ValueError as exc:
+                raise WebError(str(exc)) from exc
+            self._check_league(teams, contexts)
+            controller = SeasonController(state, teams, contexts)
+            season_id = new_id()
+            label = name.strip() or f"{len(league)}-team league"
+            with self._lock, self.store.session() as db:
+                if db.count_seasons() >= MAX_SEASONS:
+                    raise Conflict(
+                        f"There are {MAX_SEASONS} saved leagues already, which is "
+                        "the most this app keeps. Delete some first."
+                    )
+                self._save_season(db, season_id, label, controller)
+                return self._season_view(db, season_id, label, controller)
+
+    @staticmethod
+    def _check_league(
+        teams: Dict[str, Team], contexts: Dict[str, TeamManagerContext]
+    ) -> None:
+        for key, team in teams.items():
+            try:
+                ai_pregame(team, contexts[key])
+            except ValueError as exc:
+                raise WebError(
+                    f"The {team_label(team)} can't field a lineup: {exc}"
+                ) from exc
+
+    def get_season(self, season_id: str) -> dict:
+        with self.store.session() as db, self._repo() as repo:
+            label, controller = self._load_season(db, repo, season_id)
+            return self._season_view(db, season_id, label, controller)
+
+    def sim_season(self, season_id: str, through: str) -> dict:
+        """Sim one day, up to the user's next game, or the rest of the season."""
+        with self._simulating(), self._repo() as repo:
+            with self.store.session() as db:
+                self._require_no_open_game(db, season_id)
+                before = db.season_text(season_id)
+                label, controller = self._load_season(db, repo, season_id)
+            if controller.is_complete:
+                raise Conflict("This season is over.")
+            if through == "day":
+                controller.sim_day()
+            else:
+                self._simulate_ahead(controller, to_user_game=through == "my_game")
+            with self._lock, self.store.session() as db:
+                self._require_unchanged(db, season_id, before)
+                self._save_season(db, season_id, label, controller)
+                return self._season_view(db, season_id, label, controller)
+
+    def play_season_game(self, season_id: str) -> dict:
+        """Open the user's next game, or return to the one already open."""
+        with self.store.session() as db:
+            open_id = db.open_season_game(season_id)
+        if open_id is not None:
+            return self.get_game(open_id)
+        with self._simulating(), self._repo() as repo:
+            with self.store.session() as db:
+                before = db.season_text(season_id)
+                label, controller = self._load_season(db, repo, season_id)
+            game = controller.next_user_game()
+            if game is None:
+                raise Conflict("Your team has no games left to play.")
+            # Everyone else catches up first, so both staffs' rest is right.
+            self._simulate_ahead(controller, to_user_game=True)
+
+            loaded = {}
+            for side, key in (("away", game.away_key), ("home", game.home_key)):
+                ctx = controller.contexts[key]
+                ctx.ledger = controller.ledgers[key]
+                ctx.batter_ledger = controller.batter_ledgers[key]
+                ctx.day = game.day
+                loaded[side] = (controller.teams[key], ctx)
+            user_side = (
+                "away" if controller.state.user_team_key == game.away_key else "home"
+            )
+            played = WebGame.start(
+                loaded["away"][0], loaded["home"][0],
+                loaded["away"][1], loaded["home"][1],
+                user_side=user_side,
+            )
+            link = {
+                "id": season_id,
+                "game_id": game.game_id,
+                "day": game.day,
+                "away_key": game.away_key,
+                "home_key": game.home_key,
+            }
+            game_id = new_id()
+            with self._lock, self.store.session() as db:
+                self._require_unchanged(db, season_id, before)
+                self._save_season(db, season_id, label, controller)
+                self._save_game(db, game_id, played, link)
+        return self._game_view(game_id, played, link)
+
+    def season_team(self, season_id: str, key: str) -> dict:
+        """One team's season-to-date batting and pitching lines."""
+        with self.store.session() as db, self._repo() as repo:
+            _, controller = self._load_season(db, repo, season_id)
+        team = controller.teams.get(key)
+        if team is None:
+            raise NotFound("That team isn't in this league.")
+        batting = sorted(
+            controller.stats.team_batting(key).items(),
+            key=lambda item: (-item[1]["AB"], item[0]),
+        )
+        pitching = sorted(
+            controller.stats.team_pitching(key).items(),
+            key=lambda item: (-item[1]["outs"], item[0]),
+        )
+        return {
+            "key": key,
+            "name": team_label(team),
+            "batting": [
+                {"name": full_name(team, pid), **line,
+                 "AVG": format_average(line["H"], line["AB"])}
+                for pid, line in batting
+            ],
+            "pitching": [
+                {"name": full_name(team, pid),
+                 "IP": format_innings(line["outs"]),
+                 "ERA": format_era(line["ER"], line["outs"]),
+                 **{k: line[k] for k in ("H", "R", "ER", "BB", "K")}}
+                for pid, line in pitching
+            ],
+        }
+
+    def delete_season(self, season_id: str) -> None:
+        with self._lock, self.store.session() as db:
+            db.delete_season(season_id)
+
+    @contextmanager
+    def _simulating(self) -> Iterator[None]:
+        """Hold the one simulation slot, or refuse at once rather than queue."""
+        if not self._sim_slot.acquire(blocking=False):
+            raise Busy("Another league is being simulated. Try again in a few seconds.")
+        try:
+            yield
+        finally:
+            self._sim_slot.release()
+
+    @staticmethod
+    def _simulate_ahead(controller: SeasonController, *, to_user_game: bool) -> None:
+        """Sim games in turn, letting other requests in after each one.
+
+        The pause is a real one because Python runs one thread at a time and
+        ``sleep(0)`` hands over too rarely; it adds under a second to the
+        longest season.
+        """
+        for _ in controller.simulate_ahead(stop_before_user_game=to_user_game):
+            time.sleep(0.002)
+
+    def _require_unchanged(self, db: StoreSession, season_id: str, before: str) -> None:
+        """Refuse to save over a season that moved on (or a game now open)."""
+        self._require_no_open_game(db, season_id)
+        if db.season_text(season_id) != before:
+            raise Conflict("This league changed in another window. Reload the page.")
+
+    def _require_no_open_game(self, db: StoreSession, season_id: str) -> None:
+        if db.open_season_game(season_id) is not None:
+            raise Conflict("Finish the game you have in progress first.")
+
+    def _load_season(
+        self, db: StoreSession, repo: LahmanRepository, season_id: str
+    ) -> Tuple[str, SeasonController]:
+        row = db.get_season(season_id)
+        snapshot = SeasonSnapshot.from_dict(row["doc"])
+        try:
+            teams, contexts = rehydrate_season_teams(
+                snapshot.state, repo, self._roles_dir
+            )
+        except MissingTeamError as exc:
+            raise WebError(str(exc)) from exc
+        return row["label"], snapshot.to_controller(teams, contexts)
+
+    @staticmethod
+    def _save_season(
+        db: StoreSession, season_id: str, label: str, controller: SeasonController
+    ) -> None:
+        state = controller.state
+        status = (
+            "Finished" if state.is_complete
+            else f"Day {state.current_day + 1} of {len(state.schedule)}"
+        )
+        db.put_season(
+            season_id, SeasonSnapshot.from_controller(controller).to_dict(),
+            label=label, status=status,
+        )
+
+    def _record_season_game(
+        self, db: StoreSession, repo: LahmanRepository, link: dict, game: WebGame
+    ) -> None:
+        label, controller = self._load_season(db, repo, link["id"])
+        scheduled = next(
+            g for g in controller.unplayed_games_for_day(link["day"])
+            if g.game_id == link["game_id"]
+        )
+        controller.record_user_game(scheduled, game.season_payload())
+        self._save_season(db, link["id"], label, controller)
+
+    def _season_view(
+        self, db: StoreSession, season_id: str, label: str, controller: SeasonController
+    ) -> dict:
+        state, stats = controller.state, controller.stats
+        names = {team.key: team.display_name for team in state.teams}
+        next_game = controller.next_user_game()
+
+        def leaders(rows, show) -> List[dict]:
+            return [
+                {"name": full_name(controller.teams[key], pid),
+                 "team": names[key], "value": show(value)}
+                for key, pid, value in rows
+            ]
+
+        def average(value: float) -> str:
+            return f"{value:.3f}".lstrip("0") if value < 1 else f"{value:.3f}"
+
+        return {
+            "id": season_id,
+            "label": label,
+            "day": state.current_day,
+            "days": len(state.schedule),
+            "finished": state.is_complete,
+            "champion": names.get(state.champion),
+            "user_team": names.get(state.user_team_key),
+            "open_game": db.open_season_game(season_id),
+            "my_games": [g for g in db.season_games(season_id) if g["finished"]],
+            "next_game": next_game and {
+                "day": next_game.day,
+                "away": names[next_game.away_key],
+                "home": names[next_game.home_key],
+            },
+            "standings": [
+                {"key": row.key, "team": names[row.key], "W": row.wins,
+                 "L": row.losses, "PCT": average(row.pct),
+                 "GB": "-" if row.games_behind == 0 else f"{row.games_behind:g}",
+                 "RS": row.runs_scored, "RA": row.runs_allowed,
+                 "mine": row.key == state.user_team_key}
+                for row in state.standings
+            ],
+            "leaders": {
+                "AVG": leaders(stats.batting_average_leaders(_LEADERS), average),
+                "HR": leaders(stats.home_run_leaders(_LEADERS), str),
+                "RBI": leaders(stats.rbi_leaders(_LEADERS), str),
+                "ERA": leaders(stats.era_leaders(_LEADERS), "{:.2f}".format),
+                "SO": leaders(stats.strikeout_leaders(_LEADERS), str),
+            },
+            "results": [
+                {"day": r.day, "away": names[r.away_key], "home": names[r.home_key],
+                 "away_score": r.away_score, "home_score": r.home_score,
+                 "innings": r.innings}
+                for r in reversed(state.results[-20:])
+            ],
+        }

@@ -11,6 +11,9 @@ matchups are history but the outcomes are freshly played.
 ./play.sh
 ```
 
+To play in a browser instead, see [the web app](docs/web-app.md). To put it
+online, see [deploying to Railway](docs/deploy-railway.md).
+
 ## Checking realism
 
 ```sh

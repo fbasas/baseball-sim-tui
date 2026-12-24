@@ -187,6 +187,8 @@ def test_reset_game_restores_starting_pitchers_and_rebuilds_lineup():
             # No manual lineup plan: both sides rebuild the auto lineup.
             _away_plan=None,
             _home_plan=None,
+            # The opposing starter's hand only matters to an AI side (FRE-182).
+            _starter_hand=lambda team, ctx, pitcher_id: None,
         )
         # Bind the real helpers _reset_game depends on; stub widget-touchers.
         mock_self._build_lineups = lambda: GameScreen._build_lineups(mock_self)
