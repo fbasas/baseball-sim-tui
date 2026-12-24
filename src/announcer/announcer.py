@@ -226,7 +226,8 @@ class Announcer:
             attempt = attempt + [
                 {"role": "assistant", "content": reply.text or "(silence)"},
                 {"role": "user", "content": "That call was not accepted. " + " ".join(problems)
-                 + " Say the whole call again, corrected. Reply with only the call."},
+                 + " Say the whole call again in your own voice. Change what is wrong, keep what was good, "
+                 "and do not copy the wording of this note. Reply with only the call."},
             ]
         result.text = backup or fallback.call(moment, self._key)
         return result
