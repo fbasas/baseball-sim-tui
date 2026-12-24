@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 # Part of every saved call's key: bump it when a rule changes, so that calls
 # accepted by older rules are not replayed.
-CHECKER_VERSION = 3
+CHECKER_VERSION = 4
 
 Moment = Dict[str, Any]
 
@@ -602,6 +602,10 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
             problems += _check_score(t, now["teams"], None, now["score"], 0, False)
             problems += _check_inning(t, now["inning"], now["half"], False)
             problems += _check_bases(t, [now["bases"]])
+            problems += _check_next(t, {
+                "due": now["batter"], "last_names": {now["batter"]: now["batter_last"]},
+                "scored": [], "teams": now["teams"],
+            }, known)
             if _check_outs(t, now["outs"], now["outs"], 0):
                 problems.append(f"There are {now['outs']} outs.")
         return problems

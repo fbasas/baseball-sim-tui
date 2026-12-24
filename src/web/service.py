@@ -41,8 +41,9 @@ from src.web.store import Store, StoreSession, new_id
 TeamPick = Tuple[str, int]  # (team_id, year)
 _LEADERS = 10
 
-# With every slot used, saves come to roughly 200 MB: a game is about 45 KB, and
-# the largest season about 150 KB plus up to 70 games of the user's own.
+# With every slot used and every play called by the AI, saves come to roughly
+# 600 MB: a game is about 45 KB plus 250 KB of calls, and the largest season about
+# 150 KB plus up to 70 games of the user's own.
 MAX_GAMES = 200
 MAX_SEASONS = 50
 
@@ -167,6 +168,9 @@ class Service:
     def calls(self, game_id: str, since: int) -> dict:
         """The AI announcer's words so far for the log from ``since`` on."""
         with self.store.session() as db:
+            db.require_game(game_id)
+            if not self.booth.open:  # the key was taken away
+                db.drop_waiting_calls(game_id, "off")
             calls = db.call_texts(game_id, since)
         if any(call["state"] == "waiting" for call in calls.values()):
             self.booth.wake(game_id)  # in case the server restarted
@@ -230,9 +234,8 @@ class Service:
         return WebGame.from_doc(
             doc, away, home, away_ctx, home_ctx, background=background)
 
-    @staticmethod
     def _save_game(
-        db: StoreSession, game_id: str, game: WebGame, link: Optional[dict] = None,
+        self, db: StoreSession, game_id: str, game: WebGame, link: Optional[dict] = None,
         jumped: bool = False,
     ) -> None:
         doc = game.to_doc()
@@ -244,10 +247,8 @@ class Service:
         )
         for i, (entry, moment) in enumerate(game.new_calls, 1):
             passed_over = jumped and i < len(game.new_calls)
-            db.add_call(
-                game_id, entry, game.voice, moment, game.log[entry]["text"],
-                "canned" if passed_over else "waiting",
-            )
+            state = "off" if not self.booth.open else "canned" if passed_over else "waiting"
+            db.add_call(game_id, entry, game.voice, moment, game.log[entry]["text"], state)
         game.new_calls = []
 
     def _game_view(

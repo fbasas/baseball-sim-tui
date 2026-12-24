@@ -79,9 +79,13 @@ class Booth:
 
     @classmethod
     def from_environment(cls, store: Store, commentary: Path) -> "Booth":
+        on = configured()
+        if os.environ.get("ANNOUNCER_API_KEY") and not on:
+            _log.warning("ANNOUNCER_API_KEY is set, but the AI announcer is off: it needs the "
+                         "anthropic package and, on Railway, APP_PASSWORD.")
         # One of each kind for all games, so that its connection stays open.
         make_model = functools.lru_cache(lambda slow: ClaudeModel(slow_game=slow)) \
-            if configured() else None
+            if on else None
         return cls(store, commentary, make_model, cap_a_day=daily_cap())
 
     @property

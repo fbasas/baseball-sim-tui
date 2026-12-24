@@ -32,7 +32,8 @@ async function api(path, method = "GET", body) {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof data.detail === "string" ? data.detail : "The server couldn't do that. Try again.");
+    const error = new Error(typeof data.detail === "string" ? data.detail : "The server couldn't do that. Try again.");
+    throw Object.assign(error, { status: response.status });
   }
   return data;
 }
@@ -302,7 +303,8 @@ async function game(id, onLeave) {
       try {
         const { calls } = await api(`games/${id}/calls?since=${Math.max(0, log.findIndex(waiting))}`);
         calls.forEach(putCall);
-      } catch {
+      } catch (error) {
+        if (error.status === 404) break; // deleted in another tab
         await sleep(3000);
       }
     }
@@ -328,6 +330,8 @@ async function game(id, onLeave) {
     }
   });
   function drawBooth() {
+    // Another tab may have changed it. Don't move it under someone choosing.
+    if (document.activeElement !== announcer) announcer.value = view.voice ?? "";
     booth.hidden = !voices.length || !view.can_announce;
     const last = log.findLast((e) => e.state && !waiting(e));
     boothNote.hidden = booth.hidden || !view.voice;

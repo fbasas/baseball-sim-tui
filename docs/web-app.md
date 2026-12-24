@@ -72,7 +72,10 @@ Spending:
 - A game stops at $1.50, and all games together stop at `ANNOUNCER_DAILY_CAP` a
   day. Past either, the canned lines go on and the screen says why.
 - A request that times out counts at the most it could have cost, and so does
-  one that was under way when the server was killed. A normal stop waits for it.
+  one that was under way when the server was killed. A normal stop waits for it,
+  which can take a minute; Railway is set to allow that, but `docker stop` needs
+  `--time 65`.
+- A day starts at midnight UTC.
 - If the model can't be reached, the canned lines go on and it is tried again
   after 30 seconds, then after longer waits of up to 10 minutes.
 

@@ -16,6 +16,8 @@ from typing import Dict, Iterator, List, Optional
 
 from src.web.errors import NotFound
 
+_NO_GAME = "That game doesn't exist. It may have been deleted."
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS seasons (
     id TEXT PRIMARY KEY,
@@ -102,12 +104,16 @@ class StoreSession:
             (game_id, label, int(finished), season_id, _now(), json.dumps(doc)),
         )
 
+    def require_game(self, game_id: str) -> None:
+        if not self.conn.execute("SELECT 1 FROM games WHERE id = ?", (game_id,)).fetchone():
+            raise NotFound(_NO_GAME)
+
     def get_game(self, game_id: str) -> dict:
         row = self.conn.execute(
             "SELECT doc FROM games WHERE id = ?", (game_id,)
         ).fetchone()
         if row is None:
-            raise NotFound("That game doesn't exist. It may have been deleted.")
+            raise NotFound(_NO_GAME)
         return json.loads(row["doc"])
 
     def list_games(self) -> List[dict]:

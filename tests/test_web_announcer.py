@@ -430,3 +430,108 @@ def test_saving_between_plays_loses_no_facts(lahman, tmp_path):  # noqa: F811
     straight = facts(False)
     assert len(straight) > 50 and straight[-1][1]["kind"] == "signoff"
     assert facts(True) == straight
+
+
+# --- A key that comes and goes, and a second tab ----------------------------------
+
+
+def test_a_game_with_a_voice_plays_on_without_the_key_and_leaves_no_bill(serve, model):
+    client = serve(model)
+    model.gate.clear()
+    game = new_game(client, voice="storyteller")
+    until_asked(model, 1)
+    advance(client, game)  # waiting when the key goes away
+    keyless = serve(None)
+    advance(keyless, game)
+    assert calls(keyless, game)[-1]["state"] == "off"
+    assert not any(c["state"] == "waiting" for c in calls(keyless, game))
+    model.gate.set()
+    client.app.state.service.booth.close()
+    assert advance(keyless, game, "end")["finished"]
+    asked = len(model.asked)
+    again = serve(model)
+    assert {c["state"] for c in settled(again, game)} == {"off"}
+    assert len(model.asked) == asked
+
+
+def test_the_calls_of_a_deleted_game_are_not_found(serve, model):
+    client = serve(model)
+    game = new_game(client)
+    client.delete(f"/api/games/{game['id']}")
+    assert client.get(f"/api/games/{game['id']}/calls").status_code == 404
+
+
+def test_closing_stops_after_the_call_in_progress(serve, model):
+    client = serve(model)
+    booth = client.app.state.service.booth
+    model.gate.clear()
+    game = new_game(client, voice="storyteller")
+    for _ in range(3):
+        advance(client, game)
+    until_asked(model, 1)
+    closing = threading.Thread(target=booth.close)
+    closing.start()
+    while not booth._closing:
+        time.sleep(0.01)
+    model.gate.set()
+    closing.join(10)
+    states = [c["state"] for c in calls(client, game)]
+    assert states[0] == "ai" and set(states[1:]) == {"waiting"} and len(model.asked) == 1
+
+
+# --- How it is wired up -------------------------------------------------------------
+
+
+def test_the_environment_sets_the_cap_and_the_model(monkeypatch, tmp_path):
+    monkeypatch.setattr(web_booth, "configured", lambda: True)
+    monkeypatch.setenv("ANNOUNCER_DAILY_CAP", "2.5")
+    made = []
+    monkeypatch.setattr(web_booth, "ClaudeModel", lambda **options: made.append(options) or object())
+    booth = Booth.from_environment(None, tmp_path / "commentary.sqlite")
+    assert booth._saved.daily_cap == 2.5 and booth._game_cap == web_booth.GAME_CAP
+    assert booth._make_model(False) is booth._make_model(False)
+    booth._make_model(True)
+    assert made == [{"slow_game": False}, {"slow_game": True}]
+    booth.close()
+
+
+def test_a_key_that_is_ignored_is_logged(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(web_booth, "configured", lambda: False)
+    monkeypatch.setenv("ANNOUNCER_API_KEY", "do-not-log-me")
+    assert not Booth.from_environment(None, tmp_path / "commentary.sqlite").open
+    assert "ANNOUNCER_API_KEY is set" in caplog.text and "do-not-log-me" not in caplog.text
+
+
+def test_a_long_pause_changes_the_model_asked_for(serve, model, data_dir):  # noqa: F811
+    client = serve(model)
+    booth = client.app.state.service.booth
+    slow = []
+    booth._make_model = lambda s: slow.append(s) or model
+    game = new_game(client, voice="storyteller")
+    settled(client, game)
+    db = sqlite3.connect(data_dir / "app.sqlite")
+    db.execute("UPDATE calls SET asked_at = '2026-01-01T00:00:00+00:00'")
+    db.commit()
+    db.close()
+    advance(client, game)
+    settled(client, game)
+    assert slow[0] is False and slow[-1] is True
+
+
+@pytest.mark.parametrize("text,state", [
+    ("Hello, friends. Here comes {batter}.", "ai"),
+    ("Hello, friends. Here comes {other}.", "canned"),
+    ("Hello, friends. We are in the {half} of the 1st.", "ai"),
+    ("Hello, friends. We are in the {half} of the 7th.", "canned"),
+])
+def test_an_opening_in_mid_game_is_checked(serve, text, state):
+    model = StandIn()  # with the real checker
+    client = serve(model)
+    game = new_game(client)
+    view = advance(client, game)
+    batter = view["at_bat"]["batter"]["name"]
+    other = next(b["name"] for b in view["teams"][view["batting"]]["batters"] if b["name"] != batter)
+    said = text.format(batter=batter, other=other, half=view["half"])
+    model.reply = lambda *_: Reply(said, 0.01, {})
+    choose(client, game, "storyteller")
+    assert settled(client, game)[-1]["state"] == state

@@ -357,7 +357,11 @@ class GameReporter:
             "park": self.background["teams"].get("park", ""),
         }
         if self._bat:
+            top = state.half == InningHalf.TOP
+            batter = (self.away if top else self.home).lineup.get_batter(
+                state.current_batting_index).player_id
             moment["joining"] = {
+                "batter": self._names(batter), "batter_last": self._names.last(batter),
                 "inning": state.inning, "half": state.half.name.lower(),
                 "outs": state.outs, "bases": self._bases(state),
                 "teams": self._teams(), "score": [state.away_score, state.home_score],
@@ -574,6 +578,7 @@ def render(m: Moment) -> str:
                 f"weight: {m['weight']}",
                 f"{now['half']} of the {ordinal(now['inning'])}, {now['outs']} out, "
                 f"{_where(now['bases'])}. Score: {_score(now['teams'], now['score'])}",
+                f"At bat next: {now['batter']}",
                 "Batters so far today: " + "; ".join(now["batters"]),
                 "Pitchers so far today: " + "; ".join(now["pitchers"]),
             ]
