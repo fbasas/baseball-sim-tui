@@ -99,7 +99,7 @@ def to_csv(rows):
 
 def season_zip(
     plays=None, drop_column=None, vis_center_fielder=VIS[0],
-    vis_right_fielder=VIS[4],
+    vis_right_fielder=VIS[4], header=None,
 ):
     plays = default_plays() if plays is None else plays
     if drop_column:
@@ -110,7 +110,7 @@ def season_zip(
         row.update(gid=gid, visteam="VVV", hometeam="HHH", site="HHH01",
                    date=gid[3:11], number="0", usedh="true", timeofgame="154",
                    attendance="24105", temp="0", sky="unknown", windspeed="-1",
-                   gametype="regular", vruns="2", hruns="1")
+                   gametype="regular", vruns="2", hruns="1", **(header or {}))
         return {**row, **extra}
 
     def side(gid, vishome, order, field, stattype="value"):

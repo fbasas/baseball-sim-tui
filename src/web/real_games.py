@@ -76,6 +76,11 @@ def real_result(game: HistoricalGame, names: Dict[str, str]) -> str:
     first = "away" if score["away"] > score["home"] else "home"
     innings = game.plays[-1]["inning"] if game.plays else 9
     extra = f" in {innings} innings" if innings > 9 else ""
+    if summary.forfeit_to is not None:
+        return (
+            f"The real game was forfeited to the {names[SIDES[summary.forfeit_to]]}, with "
+            f"the score {names[first]} {score[first]}, {names[other(first)]} {score[other(first)]}."
+        )
     return (
         f"In the real game it was {names[first]} {score[first]}, "
         f"{names[other(first)]} {score[other(first)]}{extra}."
@@ -123,6 +128,7 @@ class ReplayGame:
         self._half = Counter()
         self._order: Dict[str, Dict[int, List[Tuple[int, str]]]] = {s: {} for s in SIDES}
         self._arms: Dict[str, List[int]] = {side: [] for side in SIDES}
+        self._mound: Dict[str, Optional[int]] = {side: None for side in SIDES}
         self._changes = iter(game.changes)
         self._next_change = next(self._changes, None)
 
@@ -236,7 +242,8 @@ class ReplayGame:
                 if player not in [pid for pid, _ in slot]:
                     slot.append((player, self._position(side, row)))
             elif row["kind"] == FIELD_POSITION and row["idx"] == Position.PITCHER:
-                if self._arms[side][-1:] != [player]:
+                self._mound[side] = player
+                if player not in self._arms[side]:  # he may be coming back
                     self._arms[side].append(player)
 
     def _position(self, side: str, row) -> str:
@@ -297,7 +304,14 @@ class ReplayGame:
 
     def _finish(self) -> None:
         score, innings = self._score, self._now()[1].inning
-        if score["away"] == score["home"]:
+        if self.summary.forfeit_to is not None:
+            text = (
+                "And that's where it ends. The game is forfeited to the "
+                f"{self._names[SIDES[self.summary.forfeit_to]]}, with the score "
+                f"{self._names['away']} {score['away']}, "
+                f"{self._names['home']} {score['home']}."
+            )
+        elif score["away"] == score["home"]:
             text = (
                 f"And that's where it ends, all even in the {ordinal(innings)}: "
                 f"{self._names['away']} {score['away']}, "
@@ -407,7 +421,7 @@ class ReplayGame:
     def _pitcher_row(self, side: str, key: int) -> dict:
         line = self._pitching.get((side, key), Counter())
         return {
-            "id": key, "name": self._who[key], "active": key == self._arms[side][-1],
+            "id": key, "name": self._who[key], "active": key == self._mound[side],
             "IP": format_innings(line["outs"]),
             **{name: line[name] for name in ("H", "R", "BB", "K")},
         }

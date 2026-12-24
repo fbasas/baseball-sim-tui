@@ -173,7 +173,7 @@ class Service:
     def get_game(self, game_id: str) -> dict:
         with self.store.session() as db, self._repo() as repo:
             doc = db.get_game(game_id)
-            game = self._load_game(db, repo, doc)
+            game = self._load_game(db, repo, doc, self._real_behind(doc))
         return self._game_view(game_id, game, doc.get("season"))
 
     def advance(self, game_id: str, until: str) -> dict:
@@ -227,10 +227,15 @@ class Service:
         self, game_id: str, change, jumped: bool = False, drop_waiting: bool = False
     ) -> dict:
         """Apply ``change`` and save; the reply carries only the new log lines."""
+        # The Retrosheet file can keep us waiting while a season is imported, so
+        # read it before taking the lock that every game needs.
+        with self.store.session() as db:
+            doc = db.get_game(game_id)
+        real = self._real_behind(doc)
         with self._lock, self.store.session() as db, self._repo() as repo:
             doc = db.get_game(game_id)
             link = doc.get("season")
-            game = self._load_game(db, repo, doc)
+            game = self._load_game(db, repo, doc, real)
             seen = len(game.log)
             change(game)
             if drop_waiting:
@@ -242,13 +247,14 @@ class Service:
         return self._game_view(game_id, game, link, since=seen)
 
     def _load_game(
-        self, db: StoreSession, repo: LahmanRepository, doc: dict
+        self, db: StoreSession, repo: LahmanRepository, doc: dict,
+        real: Optional[HistoricalGame],
     ) -> AnyGame:
+        """``real`` is the game behind the saved one: see ``_real_behind``."""
         if doc.get("kind") == "replay":
-            real = self._load_real(doc["gid"])
             return self._replay(repo, real, doc["played"])
         if doc.get("real"):
-            sides = self._real_sides(repo, self._load_real(doc["real"]["gid"]))
+            sides = self._real_sides(repo, real)
             return self._rebuild(repo, doc, *sides.teams, *sides.managers)
         loaded = {
             side: self._load(repo, ref.team_id, ref.year)
@@ -414,6 +420,11 @@ class Service:
                     "That real game isn't installed on this server. "
                     "Its season may have been removed."
                 ) from exc
+
+    def _real_behind(self, doc: dict) -> Optional[HistoricalGame]:
+        """The real game that a saved one replays or plays again, if any."""
+        gid = doc["gid"] if doc.get("kind") == "replay" else (doc.get("real") or {}).get("gid")
+        return self._load_real(gid) if gid else None
 
     @staticmethod
     def _real_names(repo: LahmanRepository, summary: GameSummary) -> Dict[str, str]:

@@ -1,6 +1,7 @@
 """Finding, replaying and re-simulating real games in the web app."""
 
 import sqlite3
+import threading
 
 import pytest
 
@@ -16,6 +17,7 @@ from src.web.game import WebGame  # noqa: E402
 from src.web.real_games import long_date  # noqa: E402
 from tests.test_retro_games import (  # noqa: E402, F401
     GID,
+    HOM,
     HOM_P,
     PINCH,
     RELIEVER,
@@ -186,9 +188,9 @@ def test_finish_half_and_finish_game(client):
     assert end["finished"] and end["log"][-1]["type"] == "final"
 
 
-def replay_of(client, db, plays):  # noqa: F811
+def replay_of(client, db, plays=None, **zip_options):  # noqa: F811
     conn = sqlite3.connect(db)
-    import_season(conn, YEAR, season_zip(plays))
+    import_season(conn, YEAR, season_zip(plays, **zip_options))
     conn.close()
     return advance(client, play_real(client, "replay"), "end")
 
@@ -205,6 +207,62 @@ def test_bookkeeping_rows_are_not_read_out(client, db):  # noqa: F811
     plays.insert(1, make_play(0, VIS[1], "NP", 0, 0, br1_pre=VIS[0], br1_post=VIS[0]))
     game = replay_of(client, db, plays)
     assert len(texts(game, "play")) == 6
+
+
+def test_a_pitcher_who_comes_back_is_listed_once(client, db):  # noqa: F811
+    # The starter leaves for one batter and returns to give up another run.
+    plays = default_plays() + [
+        make_play(1, HOM[2], "D7/L7.2-H", 0, 0, ("pa", "double"), pitcher=VIS_P,
+                  br2_pre=HOM[1], br2_post=HOM[2], run2=HOM[1], prun2=VIS_P, rbi="1"),
+    ]
+    teams = replay_of(client, db, plays)["teams"]
+    pitchers = teams["away"]["pitchers"]
+    assert [(p["name"], p["active"]) for p in pitchers] == [("Visi 9", True), ("Vrel 1", False)]
+    assert sum(p["R"] for p in pitchers) == teams["home"]["runs"] == 2
+    assert sum(p["H"] for p in pitchers) == teams["home"]["hits"] == 2
+
+
+def test_a_forfeit_goes_to_the_team_it_was_given_to(client, db):  # noqa: F811
+    # The visitors were ahead 2-1.
+    game = replay_of(client, db, header={"forfeit": "Y", "wteam": "HHH"})
+    assert "forfeited to the HHH" in game["log"][-1]["text"]
+    again = advance(client, play_real(client, "resim"), "end")
+    assert again["real"]["result"] == (
+        "The real game was forfeited to the HHH, with the score VVV 2, HHH 1.")
+
+
+def test_a_file_from_before_forfeits_were_kept_still_works(client, db):  # noqa: F811
+    conn = sqlite3.connect(db)
+    conn.execute("ALTER TABLE retro_games DROP COLUMN forfeit_to")
+    conn.commit()
+    assert advance(client, play_real(client, "replay"), "end")["finished"]
+    assert ok(client.get(f"/api/real-games?season={YEAR}"))["games"]
+    import_season(conn, YEAR, season_zip(header={"forfeit": "Y", "wteam": "HHH"}))
+    conn.close()
+    assert "forfeited" in advance(client, play_real(client, "replay"), "end")["log"][-1]["text"]
+
+
+def test_waiting_for_the_real_games_file_holds_up_no_other_game(client, monkeypatch):
+    game = play_real(client, "replay")
+    service = client.app.state.service
+    load, free = service._load_real, []
+
+    def watched(gid):
+        # The lock is reentrant, so ask from another thread.
+        def ask():
+            got = service._lock.acquire(blocking=False)
+            free.append(got)
+            if got:
+                service._lock.release()
+        thread = threading.Thread(target=ask)
+        thread.start()
+        thread.join()
+        return load(gid)
+
+    monkeypatch.setattr(service, "_load_real", watched)
+    advance(client, game)
+    advance(client, play_real(client, "resim"))
+    assert free and all(free)
 
 
 # --- Played again ------------------------------------------------------------------

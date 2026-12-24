@@ -65,6 +65,7 @@ class GameSummary:
     vis_runs: Optional[int]
     home_runs: Optional[int]
     innings: Optional[int]
+    forfeit_to: Optional[int] = None  # the side awarded a forfeit: 0 or 1
 
     @property
     def can_replay(self) -> bool:
@@ -143,6 +144,9 @@ class RetroGameRepository:
         uri = Path(db_path).resolve().as_uri()  # also right on Windows
         self.conn = sqlite3.connect(f"{uri}?mode=ro", uri=True)
         self.conn.row_factory = sqlite3.Row
+        # Files imported before forfeits were kept lack this column.
+        known = {row["name"] for row in self.conn.execute("PRAGMA table_info(retro_games)")}
+        self._columns = _SUMMARY_COLUMNS + (", forfeit_to" if "forfeit_to" in known else "")
 
     def __enter__(self) -> "RetroGameRepository":
         return self
@@ -186,7 +190,7 @@ class RetroGameRepository:
             where.append("? IN (vis_team, home_team)")
             params.append(team)
         rows = self.conn.execute(
-            f"SELECT {_SUMMARY_COLUMNS} FROM retro_games WHERE {' AND '.join(where)} "
+            f"SELECT {self._columns} FROM retro_games WHERE {' AND '.join(where)} "
             "ORDER BY season, date, number, gid LIMIT ? OFFSET ?",
             (*params, limit, offset),
         )
@@ -225,7 +229,7 @@ class RetroGameRepository:
             entries[:] = _real_positions(entries, side, lineup_rows)
         summary_keys = GameSummary.__dataclass_fields__
         return HistoricalGame(
-            summary=GameSummary(**{k: row[k] for k in summary_keys}),
+            summary=GameSummary(**{k: row[k] for k in summary_keys if k in row.keys()}),
             details={
                 k: row[k] for k in row.keys()
                 if k not in hidden and k not in summary_keys

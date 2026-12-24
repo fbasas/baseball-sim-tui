@@ -83,7 +83,8 @@ CREATE TABLE IF NOT EXISTS retro_games (
     innings INTEGER, vis_runs INTEGER, home_runs INTEGER,
     daynight TEXT, attendance INTEGER, minutes INTEGER,
     temp INTEGER, sky TEXT, winddir TEXT, windspeed INTEGER,
-    win_pitcher INTEGER, loss_pitcher INTEGER, save_pitcher INTEGER
+    win_pitcher INTEGER, loss_pitcher INTEGER, save_pitcher INTEGER,
+    forfeit_to INTEGER           -- 0 visitors, 1 home; NULL when not forfeited
 );
 CREATE INDEX IF NOT EXISTS retro_games_season ON retro_games (season, date);
 CREATE TABLE IF NOT EXISTS retro_lineups (
@@ -127,6 +128,9 @@ class RetrosheetImportError(ValueError):
 
 def create_tables(conn: sqlite3.Connection) -> None:
     conn.executescript(_SCHEMA)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(retro_games)")}
+    if "forfeit_to" not in columns:  # a file from before it was kept
+        conn.execute("ALTER TABLE retro_games ADD COLUMN forfeit_to INTEGER")
 
 
 def download_season(year: int, timeout: int = DOWNLOAD_TIMEOUT) -> bytes:
@@ -234,6 +238,7 @@ _GAME_COLUMNS = (
     "gid", "visteam", "hometeam", "site", "date", "number", "daynight",
     "innings", "usedh", "htbf", "timeofgame", "attendance", "sky", "temp",
     "winddir", "windspeed", "wp", "lp", "save", "gametype", "vruns", "hruns",
+    "forfeit", "wteam",
 )
 _PLAY_COLUMNS = (
     "gid", "event", "inning", "top_bot", "vis_home", "batter", "pitcher",
@@ -304,6 +309,14 @@ def import_season(conn: sqlite3.Connection, year: int, data: bytes) -> Dict[str,
     return {"games": len(games), "games_with_plays": with_plays, "plays": plays}
 
 
+def _forfeit_winner(g: Dict[str, str]) -> Optional[int]:
+    """The side a forfeited game was given to, whatever its score: 0 or 1."""
+    sides = (g["visteam"], g["hometeam"])
+    if not _yes(g["forfeit"]) or g["wteam"] not in sides:
+        return None
+    return sides.index(g["wteam"])
+
+
 def _import_games(conn, zf, year: int, players: _Players) -> Dict[str, int]:
     games: Dict[str, int] = {}
     for row in _Table(zf, "gameinfo", _GAME_COLUMNS):
@@ -312,8 +325,8 @@ def _import_games(conn, zf, year: int, players: _Players) -> Dict[str, int]:
             "INSERT INTO retro_games (gid, season, date, number, vis_team, "
             "home_team, site, gametype, pbp, home_bats_first, uses_dh, innings, "
             "vis_runs, home_runs, daynight, attendance, minutes, temp, sky, "
-            "winddir, windspeed, win_pitcher, loss_pitcher, save_pitcher) "
-            f"VALUES ({','.join('?' * 24)})",
+            "winddir, windspeed, win_pitcher, loss_pitcher, save_pitcher, forfeit_to) "
+            f"VALUES ({','.join('?' * 25)})",
             (
                 g["gid"], year, int(g["date"]), _int(g["number"]) or 0,
                 g["visteam"], g["hometeam"], g["site"], g["gametype"],
@@ -324,6 +337,7 @@ def _import_games(conn, zf, year: int, players: _Players) -> Dict[str, int]:
                 _int(g["temp"]) or None, _known(g["sky"]), _known(g["winddir"]),
                 _int(g["windspeed"]),
                 players.key(g["wp"]), players.key(g["lp"]), players.key(g["save"]),
+                _forfeit_winner(g),
             ),
         )
         games[g["gid"]] = cursor.lastrowid

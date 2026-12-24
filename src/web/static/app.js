@@ -203,7 +203,7 @@ async function newGame() {
 const realSearch = {}; // what was last looked for, so that Back returns to it
 
 async function realGames() {
-  const { seasons, problem } = await api("real-games/seasons");
+  const { seasons, problem, notice: credit } = await api("real-games/seasons");
   if (problem) {
     return [h("h1", {}, "Real games"),
       h("p", {}, problem),
@@ -266,6 +266,7 @@ async function realGames() {
     h("div", { class: "pickers" }, field("Season", year), field("Team", team), field("Date, if you know it", date)),
     h("div", { class: "controls" }, h("label", {}, scores, "Show the final scores")),
     results,
+    h("p", {}, credit),
   ];
 }
 

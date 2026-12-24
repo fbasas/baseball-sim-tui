@@ -67,7 +67,9 @@ python scripts/build_retro_db.py --start 1970 --end 1979 --skip-existing  # seve
 
 A season is a download of about 6.5 MB and takes 6 to 14 MB on disk and 4 to 14
 seconds to import. All of 1901 to 2025 is an estimated 1.1 to 1.2 GB; that has
-not been run. The app sees new seasons without a restart.
+not been run. The app sees new seasons without a restart,
+though real games may answer slowly, or ask you to try again, while one is being
+added. If an import is cut off, run it again: until then no real game can be read.
 
 - Final scores are hidden in the list until you ask for them.
 - A replay reads its plays from the file each time and saves only your place in
