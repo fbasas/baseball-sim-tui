@@ -9,6 +9,7 @@ at a time; the result is saved only if the season hasn't changed meanwhile.
 """
 
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple
@@ -274,10 +275,7 @@ class Service:
             if through == "day":
                 controller.sim_day()
             else:
-                for _ in controller.simulate_ahead(
-                    stop_before_user_game=through == "my_game"
-                ):
-                    pass
+                self._simulate_ahead(controller, to_user_game=through == "my_game")
             with self._lock, self.store.session() as db:
                 self._require_unchanged(db, season_id, before)
                 self._save_season(db, season_id, label, controller)
@@ -297,8 +295,7 @@ class Service:
             if game is None:
                 raise Conflict("Your team has no games left to play.")
             # Everyone else catches up first, so both staffs' rest is right.
-            for _ in controller.simulate_ahead(stop_before_user_game=True):
-                pass
+            self._simulate_ahead(controller, to_user_game=True)
 
             loaded = {}
             for side, key in (("away", game.away_key), ("home", game.home_key)):
@@ -374,6 +371,17 @@ class Service:
             yield
         finally:
             self._sim_slot.release()
+
+    @staticmethod
+    def _simulate_ahead(controller: SeasonController, *, to_user_game: bool) -> None:
+        """Sim games in turn, letting other requests in after each one.
+
+        The pause is a real one because Python runs one thread at a time and
+        ``sleep(0)`` hands over too rarely; it adds under a second to the
+        longest season.
+        """
+        for _ in controller.simulate_ahead(stop_before_user_game=to_user_game):
+            time.sleep(0.002)
 
     def _require_unchanged(self, db: StoreSession, season_id: str, before: str) -> None:
         """Refuse to save over a season that moved on (or a game now open)."""

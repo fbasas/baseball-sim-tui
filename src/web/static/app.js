@@ -396,6 +396,7 @@ async function game(id, onLeave) {
   }
 
   let benchShown = "";
+  let benchKind = null;
   function drawBench() {
     const { kind, players } = view.options;
     bench.hidden = !kind;
@@ -403,7 +404,9 @@ async function game(id, onLeave) {
     const wanted = JSON.stringify(view.options);
     if (!kind || wanted === benchShown) return;
     benchShown = wanted;
-    const chosen = bench.querySelector("select")?.value;
+    // A choice holds only for the same job: a chosen reliever isn't a pinch hitter.
+    const chosen = kind === benchKind ? bench.querySelector("select")?.value : "";
+    benchKind = kind;
     // Nobody is chosen until the user chooses, so no one goes in by accident.
     const choice = h("select", { required: true, "aria-label": kind === "pitcher" ? "Reliever" : "Pinch hitter" },
       option("", kind === "pitcher" ? "Choose a reliever" : "Choose a pinch hitter"), players.map((p) =>

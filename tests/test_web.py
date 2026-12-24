@@ -168,8 +168,9 @@ def test_web_games_simulate_with_the_same_inputs_as_headless_games(
     assert web == set(seen)
 
 
-def test_one_player_on_both_teams_keeps_two_lines(lahman, tmp_path):
-    """Two seasons of one team share every player, and still add up."""
+@pytest.fixture
+def two_seasons(lahman, tmp_path):
+    """The same teams and players again a year later."""
     path = tmp_path / "two-seasons.sqlite"
     path.write_bytes(lahman.read_bytes())
     with sqlite3.connect(path) as conn:
@@ -179,7 +180,33 @@ def test_one_player_on_both_teams_keeps_two_lines(lahman, tmp_path):
             conn.execute(f"INSERT INTO {table} SELECT * FROM next")
             conn.execute("DROP TABLE next")
     conn.close()
-    client = TestClient(create_app(path, tmp_path / "web"))
+    return path
+
+
+def test_each_play_reports_its_own_rbi_when_teams_share_players(two_seasons, tmp_path):
+    totals = {}
+
+    def on_play(play):
+        side = "away" if play.before.half.name == "TOP" else "home"
+        assert 0 <= play.rbi <= play.at_bat.runs_scored
+        totals[side, play.batter_id] = totals.get((side, play.batter_id), 0) + play.rbi
+
+    with LahmanRepository(str(two_seasons)) as repo:
+        sides = []
+        for year in (YEAR, YEAR + 1):
+            team = Team.load_from_repository(repo, TEAMS[0][0], year)
+            manager = ensure_manager(repo, team, tmp_path / "roles")
+            sides.append((team, TeamManagerContext(manager=manager)))
+        (away, away_ctx), (home, home_ctx) = sides
+        result = play_ai_game(away, home, away_ctx, home_ctx, rng_seed=5, on_play=on_play)
+    assert {side for side, _ in totals} == {"away", "home"}
+    for (side, player_id), rbi in totals.items():
+        assert rbi == result.box_score.batting_line(player_id, side)["RBI"]
+
+
+def test_one_player_on_both_teams_keeps_two_lines(two_seasons, tmp_path):
+    """Two seasons of one team share every player, and still add up."""
+    client = TestClient(create_app(two_seasons, tmp_path / "web"))
     old, new = pick(0), {**pick(0), "year": YEAR + 1}
 
     game = ok(client.post("/api/games", json={"away": old, "home": new}), 201)
