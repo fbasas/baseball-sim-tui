@@ -237,8 +237,36 @@ class TestInferenceSynthetic:
         card = build_role_card(*make_synthetic_team())
         ace = card.pitchers["ace"]        # 20 CG in 32 GS
         three = card.pitchers["three"]    # 4 CG in 24 GS
-        assert ace.leash_fatigue > three.leash_fatigue
-        assert 0.55 <= three.leash_fatigue <= ace.leash_fatigue <= 0.90
+        assert ace.start_leash.finish_runs > three.start_leash.finish_runs
+        assert all(p.start_leash is None for p in card.relievers())
+
+    def test_spot_starter_gets_a_starters_limits_when_he_starts(self):
+        team, roster, batting, pitching, apps = make_synthetic_team()
+        roster.append(make_player("four"))
+        pitching["four"] = make_pitching_stats(
+            "four", games=26, games_started=20, ip_outs=480, hits_allowed=160,
+            walks_allowed=60, complete_games=7)
+        roster.append(make_player("spot"))
+        pitching["spot"] = make_pitching_stats(
+            "spot", games=25, games_started=9, ip_outs=330, hits_allowed=110,
+            walks_allowed=40, complete_games=3)
+        card = build_role_card(team, roster, batting, pitching, apps)
+
+        spot = card.pitchers["spot"]
+        assert spot.rotation_slot is None
+        assert spot.leash(started=True).bf >= 25
+        assert spot.leash(started=True).finish_runs > 0
+        assert spot.leash(started=False).finish_runs is None
+        assert spot.typical_rest_days > 0
+
+    def test_opener_keeps_a_short_leash(self):
+        team, roster, batting, pitching, apps = make_synthetic_team(year=2019)
+        roster.append(make_player("opener"))
+        pitching["opener"] = make_pitching_stats(
+            "opener", year=2019, games=59, games_started=27, ip_outs=170,
+            hits_allowed=44, walks_allowed=20)
+        card = build_role_card(team, roster, batting, pitching, apps)
+        assert card.pitchers["opener"].leash(started=True).bf <= 15
 
     def test_pre_save_era_fireman_is_setup_not_closer(self):
         card = build_role_card(*make_synthetic_team(year=1950))
@@ -312,8 +340,8 @@ class TestRoleCardSerialization:
         with pytest.raises(ValueError, match="schema_version"):
             load_role_card("TST", 1950, tmp_path)
 
-    def test_current_schema_version_is_two(self):
-        assert SCHEMA_VERSION == 2
+    def test_current_schema_version_is_three(self):
+        assert SCHEMA_VERSION == 3
 
     def test_role_card_path_layout(self, tmp_path):
         assert role_card_path("NYA", 1927, tmp_path) == tmp_path / "NYA-1927.json"
@@ -357,10 +385,9 @@ class TestGoldenTeams:
         assert rotation_ids[0] == "hoytwa01"
         assert set(rotation_ids) == {"hoytwa01", "shockur01", "pennohe01", "ruethdu01"}
 
-        # Workhorse leashes: long, with high fatigue tolerance
+        # Workhorses: trusted to finish unless they are hit hard
         for p in card.rotation():
-            assert p.leash_bf >= 28
-            assert p.leash_fatigue >= 0.70
+            assert p.start_leash.finish_runs >= 2
             assert p.typical_rest_days == 3
 
         # No anachronistic closer; Wilcy Moore is the fireman (setup)
@@ -385,8 +412,11 @@ class TestGoldenTeams:
 
         # Modern leashes: short, hooked early
         for p in card.rotation():
-            assert p.leash_bf <= 28
-            assert p.leash_fatigue <= 0.60
+            assert p.leash_bf <= 34
+            assert p.leash_fatigue <= 0.80
+            # Out when tired, unless (at most) he has a shutout going.
+            finish_runs = p.start_leash.finish_runs
+            assert finish_runs is None or finish_runs < 1
             assert p.typical_rest_days == 4
 
         # Chapman closes, Rondon sets up

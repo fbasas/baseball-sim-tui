@@ -12,12 +12,12 @@ without breaking older artifacts.
 import json
 import os
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Dict, List, Optional
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class RoleCardVersionError(ValueError):
@@ -45,10 +45,6 @@ class PitcherRoleType(str, Enum):
     SETUP = "setup"
     CLOSER = "closer"
 
-    @property
-    def is_starter_role(self) -> bool:
-        return self in (PitcherRoleType.STARTER, PitcherRoleType.SWINGMAN)
-
 
 class BatterRoleType(str, Enum):
     """Historical batting usage roles."""
@@ -59,6 +55,23 @@ class BatterRoleType(str, Enum):
     PINCH_SPECIALIST = "pinch_specialist"
 
 
+@dataclass(frozen=True)
+class Leash:
+    """How long a pitcher is left in.
+
+    Attributes:
+        bf: Batters faced after which he counts as tired.
+        fatigue: Fatigue (0-1) at which he counts as tired.
+        finish_runs: A tired starter who has allowed no more runs than this is
+            left in to finish the game. None if he rarely finished what he
+            started, and always in relief.
+    """
+
+    bf: int
+    fatigue: float
+    finish_runs: Optional[float] = None
+
+
 @dataclass
 class PitcherRoleCard:
     """One pitcher's historical usage profile.
@@ -66,10 +79,13 @@ class PitcherRoleCard:
     Attributes:
         role: Usage role inferred from season aggregates.
         rotation_slot: 1-based rotation position for starters, None otherwise.
-        leash_bf: Batters-faced leash for a start (era/workload scaled).
-        leash_fatigue: Fatigue threshold (0-1) where hook logic activates.
+        leash_bf: Batters faced after which he counts as tired, except in games
+            he starts when ``start_leash`` is set.
+        leash_fatigue: Fatigue (0-1) at which he counts as tired, likewise.
+        start_leash: His limits in games he starts. Set for everyone who
+            started a game that season, not only the rotation.
         typical_rest_days: Days of rest this pitcher historically got
-            between starts (0 for relievers — governed by usage rules).
+            between starts (0 if he never started — governed by usage rules).
         appearance_share: G / team games; drives relief usage frequency.
         metrics: Raw season metrics (whip, era, ip, g, gs, cg, sho, sv, gf,
             throws) for tactical comparisons.
@@ -85,6 +101,13 @@ class PitcherRoleCard:
     appearance_share: float
     metrics: Dict[str, object] = field(default_factory=dict)
     retrosheet: Optional[dict] = None
+    start_leash: Optional[Leash] = None
+
+    def leash(self, started: bool) -> Leash:
+        """His limits today, depending on whether he started the game."""
+        if started and self.start_leash is not None:
+            return self.start_leash
+        return Leash(self.leash_bf, self.leash_fatigue)
 
 
 @dataclass
@@ -131,7 +154,7 @@ class TeamRoleCard:
     depth_chart: Dict[str, List[str]] = field(default_factory=dict)
     schema_version: int = SCHEMA_VERSION
     sources: Dict[str, bool] = field(default_factory=lambda: {"lahman": True, "retrosheet": False})
-    generator: str = "build_roles.py v2 (pure inference)"
+    generator: str = "build_roles.py v3 (pure inference)"
     notes: List[str] = field(default_factory=list)
 
     # --- Convenience accessors used by in-game heuristics ---
@@ -162,6 +185,7 @@ class TeamRoleCard:
                     "rotation_slot": p.rotation_slot,
                     "leash_bf": p.leash_bf,
                     "leash_fatigue": p.leash_fatigue,
+                    "start_leash": asdict(p.start_leash) if p.start_leash else None,
                     "typical_rest_days": p.typical_rest_days,
                     "appearance_share": p.appearance_share,
                     "metrics": p.metrics,
@@ -203,6 +227,7 @@ class TeamRoleCard:
                 rotation_slot=p["rotation_slot"],
                 leash_bf=p["leash_bf"],
                 leash_fatigue=p["leash_fatigue"],
+                start_leash=Leash(**p["start_leash"]) if p["start_leash"] else None,
                 typical_rest_days=p["typical_rest_days"],
                 appearance_share=p["appearance_share"],
                 metrics=p.get("metrics", {}),

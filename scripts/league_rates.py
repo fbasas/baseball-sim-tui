@@ -46,7 +46,8 @@ ROWS = [
     ("Triples", "3B", 2), ("Home runs", "HR", 2), ("Walks", "BB", 2),
     ("Strikeouts", "SO", 2), ("Batting average", "AVG", 3),
     ("Double plays (GIDP)", "GIDP", 2), ("Sacrifice flies", "SF", 2),
-    ("Reached on error", "ROE", 2),
+    ("Reached on error", "ROE", 2), ("Innings per start", "IP_START", 1),
+    ("Complete games / starts", "CG", 2),
 ]
 
 
@@ -130,6 +131,12 @@ def simulate_year(db: Path, year: int, rounds: int) -> Dict[str, float]:
                     rng_seed=year * 100_000 + games)
                 contexts[away].ledger.record(day, game.away_workloads)
                 contexts[home].ledger.record(day, game.home_workloads)
+                for starter, workloads, outs in (
+                    (game.away_starter, game.away_workloads, game.away_pitcher_outs),
+                    (game.home_starter, game.home_workloads, game.home_pitcher_outs),
+                ):
+                    counts["IP_START"] += outs[starter] / 3
+                    counts["CG"] += len(workloads) == 1
                 counts["home_wins"] += game.home_score > game.away_score
                 games += 1
 
@@ -149,8 +156,19 @@ def real_year(db: Path, year: int) -> Dict[str, float]:
         sums = conn.execute(
             "SELECT %s FROM Batting WHERE yearID = ?"
             % ", ".join(f'SUM("{c}")' for c in columns), (year,)).fetchone()
+        complete = conn.execute(
+            "SELECT SUM(CG) * 1.0 / SUM(GS) FROM Pitching WHERE yearID = ?",
+            (year,)).fetchone()[0]
+        # Relief innings are not listed separately, so use regular starters who
+        # rarely relieved.
+        innings = conn.execute(
+            "SELECT SUM(IPouts) / 3.0 / SUM(GS) FROM Pitching"
+            " WHERE yearID = ? AND GS > 5 AND G <= GS * 1.1", (year,)).fetchone()[0]
     rates = {c: s / games for c, s in zip(columns, sums) if s}
     rates["AVG"] = rates["H"] / rates["AB"]
+    rates["CG"] = complete
+    if innings:
+        rates["IP_START"] = innings
     return rates
 
 
@@ -171,10 +189,10 @@ def main() -> None:
             real = real_year(args.db_path, year)
             output[year] = {"sim": sim, "real": real}
             print(f"\n{year}: {sim['games']} games, per team per game")
-            print(f"{'':22}{'simulated':>10}{'real':>10}")
+            print(f"{'':24}{'simulated':>10}{'real':>10}")
             for label, key, places in ROWS:
                 actual = f"{real[key]:.{places}f}" if key in real else "-"
-                print(f"{label:22}{sim.get(key, 0):>10.{places}f}{actual:>10}")
+                print(f"{label:24}{sim.get(key, 0):>10.{places}f}{actual:>10}")
             print(f"With two out: {sim['two_out_GIDP']:.3f} double plays, "
                   f"{sim['two_out_SF']:.3f} sacrifice flies")
     if args.json:

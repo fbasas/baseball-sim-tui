@@ -231,6 +231,7 @@ def build_view(
             times_through_order=fatigue.times_through_order if fatigue else 1,
             batters_faced=fatigue.batters_faced if fatigue else 0,
             runs_allowed=pitcher_runs_allowed,
+            started=state.current_pitcher_id == team.lineup.starting_pitcher_id,
         )
 
     batter_due = None

@@ -18,7 +18,7 @@ from src.data.models import PitchingStats
 from src.simulation.engine import AtBatResult, SimulationEngine
 from src.simulation.game_state import BaseState
 from src.simulation.outcomes import AtBatOutcome
-from src.game.fatigue import FatigueState, calculate_fatigue, typical_fatigue, update_fatigue_state, FatigueConfig
+from src.game.fatigue import FatigueState, calculate_fatigue, season_fatigue, update_fatigue_state, FatigueConfig
 from src.game.substitutions import SubstitutionManager
 
 from .state import GameState, InningHalf
@@ -39,7 +39,7 @@ def apply_fatigue_modifier(
     each rate is scaled relative to his typical fatigue: better than the season
     line when fresh, equal to it at typical fatigue, worse beyond that.
 
-    With ``typical`` from :func:`typical_fatigue`, each stat is multiplied by
+    With ``typical`` from :func:`season_fatigue`, each stat is multiplied by
     ``(1 + fatigue * weight) / (1 + typical * weight)``, where weight is 0.5
     for hits, 0.3 for walks and 0.4 for home runs.
 
@@ -51,9 +51,11 @@ def apply_fatigue_modifier(
         New PitchingStats with fatigue adjustments applied. The adjusted counts
         are fractional, because rounding would distort small samples.
     """
-    games = pitching_stats.games
-    typical = typical_fatigue(
-        round(pitching_stats.batters_faced / games) if games else 0)
+    typical = season_fatigue(
+        pitching_stats.batters_faced,
+        pitching_stats.games,
+        pitching_stats.games_started,
+    )
 
     def scaled(count: float, weight: float) -> float:
         # A tiny sample (1 hit to 1 batter) cannot go past every batter faced.

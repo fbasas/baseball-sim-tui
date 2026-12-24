@@ -17,19 +17,18 @@ from typing import List, Optional, Tuple
 from src.manager.roles import PitcherRoleCard, PitcherRoleType, TeamRoleCard
 from src.manager.view import ManagerGameView, PitcherView
 
-# Fatigue floor for the times-through-order hook: the sim's TTO penalty
-# starts biting on the 3rd trip (fatigue.py adds +0.05 at TTO 3), so we only
-# act on TTO when the pitcher is also meaningfully tired. The floor scales
-# with the pitcher's historical leash — a 1927 workhorse wasn't lifted just
-# for facing the order a third time, a 2016 fifth starter was.
-_TTO_HOOK_FATIGUE_FLOOR = 0.45
-_TTO_LEASH_MARGIN = 0.15
+# With the game on the line, a pitcher his era did not let finish comes out this
+# much fatigue early once he faces the order a third time.
+_TTO_LEASH_MARGIN = 0.05
 
-# A start that has gone this badly this early is a knockout. Workhorse-era
-# managers tolerated more damage before going to the pen.
+# However well he is pitching, nobody stays in past this many batters.
+_MAX_BATTERS_FACED = 60
+
+# A start that has gone this badly this early is a knockout. Managers gave
+# pitchers they expected to finish more room.
 _KNOCKOUT_RUNS = 5
-_KNOCKOUT_RUNS_WORKHORSE = 7
-_WORKHORSE_LEASH = 0.70
+_KNOCKOUT_RUNS_WORKHORSE = 6
+_WORKHORSE_FINISH_RUNS = 2.5
 _KNOCKOUT_INNING = 5
 
 # Score margin that makes the game a blowout (mop-up territory).
@@ -77,49 +76,56 @@ def should_pull_pitcher(
 ) -> Optional[str]:
     """Return a hook reason if the current pitcher should come out, else None.
 
-    History sets the leash (role.leash_fatigue / role.leash_bf reflect how
-    long this pitcher was actually allowed to go); the tactical layer decides
-    the moment within it.
+    Fatigue decides when he is tired, measured against how far he was really
+    allowed to go. A tired pitcher comes out, unless his record says he was
+    trusted to finish and he is pitching well enough to do it.
     """
     lev = leverage(view.inning, view.score_diff, view.outs, view.runners_on)
-
-    if pitcher.fatigue >= role.leash_fatigue:
-        return (
-            f"fatigue {pitcher.fatigue:.2f} past leash {role.leash_fatigue:.2f}"
-        )
-
-    if pitcher.batters_faced > role.leash_bf:
-        return (
-            f"{pitcher.batters_faced} batters faced past historical leash "
-            f"of {role.leash_bf}"
-        )
-
-    # History sets the boundary here: the TTO quick hook is a modern tactic.
-    # Workhorse-leash pitchers (CG-heavy usage) were never lifted just for a
-    # third trip through the order — only their fatigue leash governs them.
-    tto_floor = max(_TTO_HOOK_FATIGUE_FLOOR, role.leash_fatigue - _TTO_LEASH_MARGIN)
-    if (
-        role.leash_fatigue < _WORKHORSE_LEASH
-        and pitcher.times_through_order >= 3
-        and lev != Leverage.LOW
-        and pitcher.fatigue >= tto_floor
-    ):
-        return (
-            f"3rd time through the order, fatigue {pitcher.fatigue:.2f}, "
-            "game on the line"
-        )
+    leash = role.leash(pitcher.started)
+    finish_runs = leash.finish_runs
 
     knockout_runs = (
         _KNOCKOUT_RUNS_WORKHORSE
-        if role.leash_fatigue >= _WORKHORSE_LEASH
+        if finish_runs is not None and finish_runs >= _WORKHORSE_FINISH_RUNS
         else _KNOCKOUT_RUNS
     )
     if (
         pitcher.runs_allowed >= knockout_runs
         and view.inning <= _KNOCKOUT_INNING
-        and role.role.is_starter_role
+        and pitcher.started
     ):
         return f"knocked out: {pitcher.runs_allowed} runs allowed by inning {view.inning}"
+
+    if pitcher.batters_faced >= _MAX_BATTERS_FACED:
+        return f"{pitcher.batters_faced} batters faced, nobody goes further"
+
+    finishing = finish_runs is not None and pitcher.runs_allowed <= finish_runs
+    if finishing:
+        return None
+
+    if pitcher.fatigue >= leash.fatigue:
+        return (
+            f"fatigue {pitcher.fatigue:.2f} past leash {leash.fatigue:.2f}"
+        )
+
+    if pitcher.batters_faced > leash.bf:
+        return (
+            f"{pitcher.batters_faced} batters faced past historical leash "
+            f"of {leash.bf}"
+        )
+
+    # Pulling a pitcher just for a third trip through the order is a modern
+    # tactic, so it never applies to one who was trusted to finish.
+    if (
+        finish_runs is None
+        and pitcher.times_through_order >= 3
+        and lev != Leverage.LOW
+        and pitcher.fatigue >= leash.fatigue - _TTO_LEASH_MARGIN
+    ):
+        return (
+            f"3rd time through the order, fatigue {pitcher.fatigue:.2f}, "
+            "game on the line"
+        )
 
     return None
 

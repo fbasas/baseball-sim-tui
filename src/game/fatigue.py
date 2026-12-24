@@ -144,6 +144,50 @@ def typical_fatigue(batters_per_game: int) -> float:
     ) / batters_per_game
 
 
+# Batters faced in an ordinary relief outing by a pitcher who also starts.
+RELIEF_OUTING_BF = 6
+# Starts run short or long of the average by about this share.
+START_LENGTH_SPREAD = 0.3
+
+
+@lru_cache(maxsize=None)
+def season_fatigue(batters_faced: int, games: int, games_started: int) -> float:
+    """Average fatigue, per batter faced, behind a pitcher's season stats.
+
+    Starts and relief outings are weighed separately, because a pitcher who
+    did both was far more tired in his starts than his average outing suggests.
+    Longer starts hold more of the batters and more of the fatigue, so starts
+    are spread around their average length.
+
+    Args:
+        batters_faced: Batters faced all season
+        games: Games pitched
+        games_started: Games started
+
+    Returns:
+        Fatigue between 0.0 and 1.0; 0.0 without any games
+    """
+    if games <= 0:
+        return 0.0
+    relief_games = games - games_started
+    if games_started <= 0:
+        return typical_fatigue(round(batters_faced / games))
+
+    relief_faced = min(relief_games * RELIEF_OUTING_BF, batters_faced / 2)
+    start_length = (batters_faced - relief_faced) / games_started
+    outings = [
+        (games_started / 2, round(start_length * (1 - START_LENGTH_SPREAD))),
+        (games_started / 2, round(start_length * (1 + START_LENGTH_SPREAD))),
+        (relief_games, RELIEF_OUTING_BF),
+    ]
+    faced = sum(count * length for count, length in outings)
+    if faced <= 0:
+        return 0.0
+    return sum(
+        count * length * typical_fatigue(length) for count, length in outings
+    ) / faced
+
+
 def update_fatigue_state(
     state: FatigueState,
     batters_in_order: int,
