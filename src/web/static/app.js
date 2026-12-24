@@ -141,8 +141,13 @@ async function newGame() {
   const { years } = await api("options");
   const starter = h("select", {});
   const starterField = field("Your starting pitcher", starter);
-  const manage = h("select", { onchange: () => refresh().catch(warn) },
-    option("home", "The home team"), option("away", "The visitors"), option("", "Nobody, just listen"));
+  // "" is computer vs computer; otherwise the side the user manages.
+  const manage = { value: "home" };
+  const seat = (value, title, detail) => h("label", { class: "seat" },
+    h("input", {
+      type: "radio", name: "seat", checked: value === manage.value,
+      onchange: () => { manage.value = value; refresh().catch(warn); },
+    }), h("span", {}, h("strong", {}, title), h("span", { class: "dim" }, detail)));
   let latest = 0;
   async function refresh() {
     const turn = ++latest;
@@ -171,8 +176,12 @@ async function newGame() {
         go(`#/game/${game.id}`);
       }),
     },
-    h("div", { class: "pickers" }, away.el, homeTeam.el,
-      h("fieldset", {}, h("legend", {}, "Your seat"), field("Which team do you manage?", manage), starterField)),
+    h("fieldset", { class: "seats" }, h("legend", {}, "Who manages?"),
+      seat("home", "You manage the home team", "You choose the pitchers and pinch hitters. The computer runs the visitors."),
+      seat("away", "You manage the visitors", "You choose the pitchers and pinch hitters. The computer runs the home team."),
+      seat("", "Computer vs computer", "The computer runs both teams and pulls pitchers as they tire. Sit back and listen.")),
+    h("div", { class: "pickers" }, away.el, homeTeam.el),
+    starterField,
     h("p", {}, h("button", { class: "main" }, "Play ball"))),
   ];
 }
@@ -187,7 +196,7 @@ async function newSeason() {
   const manage = h("select", {});
   const nameTeams = () => {
     const chosen = manage.value;
-    fill(manage, option("", "Nobody, just run the league"),
+    fill(manage, option("", "None: the computer runs every team"),
       ...pickers.slice(0, Number(size.value)).map((p, i) => option(i, p.name(), String(i) === chosen)));
   };
   const pickers = FAMOUS.map(([id, year], i) => teamPicker(`Team ${i + 1}`, years, year, id, () => nameTeams()));
@@ -368,6 +377,7 @@ async function game(id, onLeave) {
       h("div", {}, h("span", { class: "dim" }, "At bat"), h("strong", {}, batter.name),
         h("span", { class: "dim" }, `${batter.today} today. Season: ${batter.avg}, ${batter.hr} HR, ${batter.rbi} RBI`)),
       h("div", {}, h("span", { class: "dim" }, "Pitching"), h("strong", {}, pitcher.name),
+        pitcher.condition && h("span", { class: `condition ${pitcher.condition}` }, pitcher.condition),
         h("span", { class: "dim" }, `${pitcher.faced} faced. Season: ${pitcher.record}, ${pitcher.era} ERA`)),
       h("div", { style: "grid-column: 1 / -1" }, words));
   }
@@ -376,7 +386,7 @@ async function game(id, onLeave) {
     const team = view.teams[side];
     const upNow = (b) => !view.finished && side === view.batting && b.active && b.slot === team.up;
     fill(cards[side],
-      h("h2", {}, `${team.year} ${team.name}`, view.user_side === side && h("span", { class: "dim" }, " (you)")),
+      h("h2", {}, `${team.year} ${team.name}`, h("span", { class: "dim" }, view.user_side === side ? " (you)" : " (computer)")),
       h("div", { class: "card" },
         table([["Pos", "position"], ["Batter", "name"], ["AB", "AB", 1], ["R", "R", 1], ["H", "H", 1], ["BI", "RBI", 1]],
           team.batters, (b) => ({ class: [upNow(b) && "up", !b.active && "out", b.position === "PH" && "sub"].filter(Boolean).join(" ") || null })),
@@ -406,6 +416,14 @@ async function game(id, onLeave) {
     });
   }
 
+  /** Who made a pitching change and why, under the announcer's line. */
+  function changeNote({ type, facts }) {
+    if (type !== "change" || !facts.by_computer) return null;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    return h("span", { class: "why" }, `Computer manager: ${facts.player_out} was ${facts.why}. `
+      + `${plural(facts.batters_faced, "batter")} faced, ${plural(facts.runs_allowed, "run")} allowed.`);
+  }
+
   function draw(entries) {
     drawBoard();
     drawSituation();
@@ -413,7 +431,7 @@ async function game(id, onLeave) {
     drawCard("home");
     drawBench();
     call.append(...entries.map((e) => h("p", { class: `${e.type} ${e.tone}`.trim() }, e.text,
-      e.type === "play" && e.facts.runs > 0 && h("span", { class: "tally" }, `${e.score[0]}-${e.score[1]}`))));
+      e.type === "play" && e.facts.runs > 0 && h("span", { class: "tally" }, `${e.score[0]}-${e.score[1]}`), changeNote(e))));
     call.scrollTop = call.scrollHeight;
     if (view.finished) {
       playing = false;

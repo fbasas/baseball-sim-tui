@@ -239,9 +239,46 @@ def test_the_user_changes_pitchers_and_pinch_hits(client):
 
 
 def test_the_manager_ai_leaves_the_users_team_alone(client):
-    game = advance(client, new_game(client, manage="home"), "end")
+    game = new_game(client, manage="home")
+    advance(client, game, "end")
     game = ok(client.get(f"/api/games/{game['id']}"))
     assert len(game["teams"]["home"]["pitchers"]) == 1
+
+
+def changes(game, by_computer=True):
+    return [e["facts"] for e in game["log"] if e["type"] == "change"
+            and e["facts"].get("by_computer", False) == by_computer]
+
+
+def test_computer_vs_computer_pulls_pitchers_and_says_why(client):
+    game = new_game(client)
+    advance(client, game, "end")
+    game = ok(client.get(f"/api/games/{game['id']}"))
+    pulled = changes(game)
+    for side in ("away", "home"):
+        starter = game["teams"][side]["pitchers"][0]["name"]
+        facts = next(f for f in pulled if f["player_out"] == starter)
+        assert facts["why"] and facts["batters_faced"] >= 9
+
+
+def test_the_user_sees_a_pitcher_tire_and_makes_the_change(client):
+    game = new_game(client, manage="home")
+    pitcher = game["at_bat"]["pitcher"]
+    seen = [pitcher["condition"]]
+    while seen[-1] != "tired":
+        game = advance(client, game)
+        assert not game["finished"]
+        if game["batting"] == "away":
+            assert game["at_bat"]["pitcher"]["id"] == pitcher["id"]
+            if game["at_bat"]["pitcher"]["condition"] != seen[-1]:
+                seen.append(game["at_bat"]["pitcher"]["condition"])
+    assert seen == ["fresh", "tiring", "tired"]
+    game = ok(client.post(
+        f"/api/games/{game['id']}/substitute",
+        json={"player_in": game["options"]["players"][0]["id"]},
+    ))
+    assert game["at_bat"]["pitcher"]["condition"] == "fresh"
+    assert changes(game, by_computer=False)
 
 
 def test_listeners_cannot_substitute(client):

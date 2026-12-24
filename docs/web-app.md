@@ -46,6 +46,18 @@ docker run -p 8000:8000 -v baseball-saves:/data baseball-radio
 Run one server process only. A lock inside the process stops two requests from
 changing the same game at once.
 
+## The computer manager
+
+Start a game as "Computer vs computer" and it runs both teams, or manage one
+team yourself against it. In a league it runs every team but yours.
+
+It pulls a pitcher who is tired, has faced about as many batters as he usually
+did that season, is tiring on his third time through the order in a close game,
+or is hit hard early. The call of the game says who came out and why.
+
+It never changes your team's pitchers. The screen shows whoever is pitching as
+fresh, tiring or tired, and "tired" is about where the computer would act.
+
 ## Limits
 
 - 200 single games and 50 leagues can be saved. After that the app asks you to

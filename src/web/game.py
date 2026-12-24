@@ -97,6 +97,19 @@ def season_pitching(stats: Optional[PitchingStats]) -> dict:
     }
 
 
+def plain_reason(reason: str) -> str:
+    """The manager AI's reason for lifting a pitcher, without its numbers."""
+    if reason.startswith("fatigue"):
+        return "tired"
+    if "past historical leash" in reason:
+        return "at his usual limit"
+    if reason.startswith("3rd time"):
+        return "tiring, with the hitters seeing him a third time"
+    if reason.startswith("knocked out"):
+        return "hit hard early"
+    return "due to come out"
+
+
 class WebGame:
     def __init__(
         self,
@@ -405,6 +418,21 @@ class WebGame:
             self.state.away_pitcher_id if side == "away" else self.state.home_pitcher_id
         )
 
+    def _condition(self, side: str) -> str:
+        """How close the pitcher is to the point where the manager AI lifts him."""
+        role = self.ctxs[side].card.pitchers.get(self._pitcher(side))
+        if role is None:
+            return ""
+        fatigue = (
+            self.state.away_pitcher_fatigue if side == "away"
+            else self.state.home_pitcher_fatigue
+        )
+        used = max(
+            fatigue.current_fatigue / role.leash_fatigue,
+            fatigue.batters_faced / role.leash_bf,
+        )
+        return "fresh" if used < 0.6 else "tiring" if used < 1 else "tired"
+
     def _change_pitcher(self, side: str, player_in: str, reason: str = "") -> None:
         team, player_out = self.teams[side], self._pitcher(side)
         self.state, _ = self.engine.make_substitution(
@@ -418,6 +446,9 @@ class WebGame:
             "change",
             self.announcer.pitching_change(*names, team.info.team_name),
             move="pitcher", player_out=names[0], player_in=names[1], reason=reason,
+            by_computer=bool(reason), why=plain_reason(reason) if reason else "",
+            batters_faced=self.workloads[side].get(player_out, 0),
+            runs_allowed=self.box.pitching_line(player_out, side).get("R", 0),
         )
 
     def _pinch_hit(self, side: str, player_in: str, reason: str = "") -> None:
@@ -458,6 +489,7 @@ class WebGame:
                     "id": pitcher,
                     "name": full_name(pitching, pitcher),
                     "faced": self.workloads[self.fielding_side].get(pitcher, 0),
+                    "condition": self._condition(self.fielding_side),
                     **season_pitching(pitching.pitching_stats.get(pitcher)),
                 },
             }
