@@ -416,7 +416,7 @@ class BoxScore:
             pl["H"] += 1
         pl["R"] += runs
         pl["ER"] += runs  # Treat all as earned for simplicity.
-        if outcome in {AtBatOutcome.WALK, AtBatOutcome.HIT_BY_PITCH}:
+        if outcome == AtBatOutcome.WALK:  # as for the batter: a hit batter isn't one
             pl["BB"] += 1
         if outcome.is_strikeout:
             pl["K"] += 1

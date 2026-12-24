@@ -396,3 +396,13 @@ class TestLinescoreFormat:
         assert "R" in linescore
         assert "H" in linescore
         assert "E" in linescore
+
+
+def test_a_hit_batter_is_not_a_walk_for_either_side():
+    """The pitcher's walks and the batters' walks must agree."""
+    box = BoxScore()
+    for outcome in (AtBatOutcome.WALK, AtBatOutcome.HIT_BY_PITCH):
+        box.record_play(_make_result(outcome, []), "batter", "pitcher", InningHalf.TOP)
+    assert box.batting_line("batter", "away")["BB"] == 1
+    assert box.pitching_line("pitcher", "home")["BB"] == 1
+    assert box.batting_line("batter", "away")["AB"] == 0
