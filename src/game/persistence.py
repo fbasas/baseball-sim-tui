@@ -150,6 +150,13 @@ _NO_AB_OUTCOMES = frozenset({
 })
 
 
+# Runs that score on these plays are not credited to the batter as RBI.
+_NO_RBI_OUTCOMES = frozenset({
+    AtBatOutcome.GIDP,
+    AtBatOutcome.REACHED_ON_ERROR,
+})
+
+
 def _zero_batting_line() -> Dict[str, int]:
     return {key: 0 for key in _BATTING_KEYS}
 
@@ -341,7 +348,8 @@ class BoxScore:
             bl["BB"] += 1
         if outcome.is_strikeout:
             bl["K"] += 1
-        bl["RBI"] += runs
+        if outcome not in _NO_RBI_OUTCOMES:
+            bl["RBI"] += runs
         if outcome == AtBatOutcome.DOUBLE:
             bl["2B"] += 1
         elif outcome == AtBatOutcome.TRIPLE:

@@ -123,12 +123,52 @@ WALK_ADVANCEMENT: AdvancementMatrix = {
     (True, True, True): [((True, True, True), 1, 1.0)],
 }
 
+# Error advancement - batter to first, every runner moves up one base
+ERROR_ADVANCEMENT: AdvancementMatrix = {
+    (False, False, False): [((True, False, False), 0, 1.0)],
+    (True, False, False): [((True, True, False), 0, 1.0)],
+    (False, True, False): [((True, False, True), 0, 1.0)],
+    (False, False, True): [((True, False, False), 1, 1.0)],
+    (True, True, False): [((True, True, True), 0, 1.0)],
+    (True, False, True): [((True, True, False), 1, 1.0)],
+    (False, True, True): [((True, False, True), 1, 1.0)],
+    (True, True, True): [((True, True, True), 1, 1.0)],
+}
+
+
+def _advance_on_sacrifice_fly(base_state: BaseState) -> AdvancementResult:
+    """The runner on third tags and scores; other runners hold."""
+    scored = [base_state.third] if base_state.third else []
+    return AdvancementResult(
+        new_base_state=BaseState(first=base_state.first, second=base_state.second),
+        runs_scored=len(scored),
+        runners_scored=scored,
+    )
+
+
+def _advance_on_double_play(base_state: BaseState, outs: int) -> AdvancementResult:
+    """The runner from first and the batter are out.
+
+    With nobody out the inning goes on: a runner on second takes third and a
+    runner on third scores. Otherwise the double play ends the inning, so
+    nobody scores and the bases are cleared.
+    """
+    if outs > 0:
+        return AdvancementResult(BaseState(), 0, [])
+    scored = [base_state.third] if base_state.third else []
+    return AdvancementResult(
+        new_base_state=BaseState(third=base_state.second),
+        runs_scored=len(scored),
+        runners_scored=scored,
+    )
+
 
 def advance_runners(
     base_state: BaseState,
     outcome: AtBatOutcome,
     rng: SimulationRNG,
     batter_id: str = "batter",
+    outs: int = 0,
 ) -> AdvancementResult:
     """Advance runners based on at-bat outcome.
 
@@ -141,6 +181,8 @@ def advance_runners(
         outcome: The at-bat outcome (SINGLE, HOME_RUN, etc.).
         rng: Random number generator for probabilistic decisions.
         batter_id: Player ID for the batter (for tracking who scored).
+        outs: Outs before the at-bat (0-2). A double play only advances the
+            remaining runners when it does not end the inning.
 
     Returns:
         AdvancementResult with new base state, runs scored, and who scored.
@@ -175,15 +217,21 @@ def advance_runners(
         matrix = TRIPLE_ADVANCEMENT
     elif outcome in (AtBatOutcome.WALK, AtBatOutcome.HIT_BY_PITCH):
         matrix = WALK_ADVANCEMENT
+    elif outcome == AtBatOutcome.REACHED_ON_ERROR:
+        matrix = ERROR_ADVANCEMENT
+    elif outcome == AtBatOutcome.SACRIFICE_FLY:
+        return _advance_on_sacrifice_fly(base_state)
+    elif outcome == AtBatOutcome.GIDP:
+        return _advance_on_double_play(base_state, outs)
     elif outcome.is_out:
-        # Outs don't advance runners (simplified - no sac fly advancement yet)
+        # Other outs don't advance runners (simplified)
         return AdvancementResult(
             new_base_state=base_state,  # Unchanged
             runs_scored=0,
             runners_scored=[],
         )
     else:
-        # Default - no advancement (handles reached_on_error etc. simply)
+        # Default - no advancement for outcomes without a matrix
         return AdvancementResult(
             new_base_state=base_state,
             runs_scored=0,

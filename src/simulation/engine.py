@@ -25,6 +25,7 @@ from .stats_calculator import (
 from .at_bat import calculate_conditional_probabilities, resolve_at_bat
 from .outcomes import AtBatOutcome
 from .advancement import advance_runners
+from .batted_ball import locate_batted_ball
 from .game_state import BaseState, AdvancementResult
 from .rng import SimulationRNG
 
@@ -41,6 +42,10 @@ class AtBatResult:
         advancement: Runner positions and runs scored
         probabilities: Matchup probabilities that were used
         audit_trail: List of RNG decisions for debugging
+        hit_location: Where the ball went, as a short phrase ("left-center
+            gap"); None when no ball was put in play
+        fielder: Position abbreviation ("SS") of whoever fielded the ball or
+            made the error; None when nobody did
 
     Example:
         >>> result = engine.simulate_at_bat(batter, pitcher)
@@ -52,6 +57,8 @@ class AtBatResult:
     advancement: AdvancementResult
     probabilities: Dict[str, float]
     audit_trail: List[tuple]
+    hit_location: Optional[str] = None
+    fielder: Optional[str] = None
 
     @property
     def runs_scored(self) -> int:
@@ -115,6 +122,7 @@ class SimulationEngine:
         base_state: Optional[BaseState] = None,
         year: Optional[int] = None,
         park_factor: int = 100,
+        outs: int = 0,
     ) -> AtBatResult:
         """Simulate a single at-bat.
 
@@ -123,6 +131,7 @@ class SimulationEngine:
         2. Combines them using odds-ratio method
         3. Resolves the outcome using chained binomial
         4. Advances runners based on outcome
+        5. Records where the ball went and who fielded it
 
         Args:
             batter_stats: Batter's season statistics
@@ -130,6 +139,8 @@ class SimulationEngine:
             base_state: Current runners on base (default: empty)
             year: Year for league averages (default: from batter_stats)
             park_factor: Park factor (100 = neutral)
+            outs: Outs before the at-bat (0-2). Double plays and sacrifice
+                flies need fewer than two.
 
         Returns:
             AtBatResult with outcome, advancement, probabilities, and audit trail
@@ -164,7 +175,7 @@ class SimulationEngine:
 
         # Step 3: Calculate conditional probabilities for decision tree
         game_situation = {
-            'outs': 0,  # Simplified - full tracking in Phase 2
+            'outs': outs,
             'runners': {
                 'first': base_state.first is not None,
                 'second': base_state.second is not None,
@@ -180,8 +191,11 @@ class SimulationEngine:
 
         # Step 5: Advance runners
         advancement = advance_runners(
-            base_state, outcome, self.rng, batter_stats.player_id
+            base_state, outcome, self.rng, batter_stats.player_id, outs
         )
+
+        # Step 6: Describe the ball in play
+        batted_ball = locate_batted_ball(outcome, self.rng)
 
         # Extract audit trail for this at-bat only
         audit_trail = self.rng.history[initial_trail_length:]
@@ -191,6 +205,8 @@ class SimulationEngine:
             advancement=advancement,
             probabilities=matchup_probs,
             audit_trail=audit_trail,
+            hit_location=batted_ball.hit_location,
+            fielder=batted_ball.fielder,
         )
 
     def simulate_at_bat_from_ids(
@@ -201,6 +217,7 @@ class SimulationEngine:
         pitcher_year: int,
         base_state: Optional[BaseState] = None,
         park_factor: int = 100,
+        outs: int = 0,
     ) -> Optional[AtBatResult]:
         """Simulate at-bat by loading stats from repository.
 
@@ -214,6 +231,7 @@ class SimulationEngine:
             pitcher_year: Season year for pitcher stats
             base_state: Current runners on base (default: empty)
             park_factor: Park factor (100 = neutral)
+            outs: Outs before the at-bat (0-2)
 
         Returns:
             AtBatResult if both players found, None if either not found.
@@ -239,6 +257,7 @@ class SimulationEngine:
             base_state,
             year=batter_year,
             park_factor=park_factor,
+            outs=outs,
         )
 
     def get_expected_probabilities(

@@ -275,6 +275,8 @@ def play_ai_game(
             pitcher_stats,
             state.base_state,
             year=batter_slot.batting_stats.year,
+            park_factor=home_team.info.park_factor_batting,
+            outs=state.outs,
         )
         runs_allowed[pitcher_id] = runs_allowed.get(pitcher_id, 0) + ab.runs_scored
 
