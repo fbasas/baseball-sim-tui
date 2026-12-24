@@ -33,12 +33,14 @@ STRIKEOUT_SWINGING_RATE = 0.70  # ~70% swinging, 30% looking
 INFIELD_SINGLE_RATE = 0.15  # ~15% of singles are infield singles
 
 # GIDP rate when runner on first with less than 2 outs
-# (as fraction of groundouts in that situation)
-GIDP_RATE = 0.15
+# (as fraction of groundouts in that situation). Tuned with
+# scripts/league_rates.py so 1968-2019 double plays per game sit near the real ones.
+GIDP_RATE = 0.35
 
 # Sacrifice fly rate when runner on third with less than 2 outs
-# (as fraction of flyouts in that situation)
-SAC_FLY_RATE = 0.20
+# (as fraction of flyouts in that situation). Tuned the same way: close
+# for 1968 and 1985, still low for 2019.
+SAC_FLY_RATE = 0.80
 
 # Error rate on batted ball outs (ball in play becomes error)
 ERROR_RATE = 0.02

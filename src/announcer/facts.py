@@ -13,13 +13,16 @@ moves runners properly, those branches stop triggering.
 
 import re
 import sqlite3
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from src.game.engine import check_game_complete
 from src.game.state import GameState, InningHalf
 from src.game.team import Team
 from src.simulation.engine import AtBatResult
 from src.simulation.outcomes import AtBatOutcome as O
+
+if TYPE_CHECKING:
+    from src.game.autoplay import SimulatedPlay
 
 Moment = Dict[str, Any]
 
@@ -194,7 +197,8 @@ class GameReporter:
     """Watches one game and records its moments, in order, in ``moments``.
 
     Drive it with ``start``, ``play``, ``substitution`` and ``finish``. Each
-    returns the new moment so a live game can announce it straight away.
+    returns the new moment so a live game can announce it straight away. For a
+    headless game, pass ``on_play`` to ``play_ai_game`` and call ``finish`` after.
     """
 
     def __init__(self, away: Team, home: Team, background: Optional[dict] = None):
@@ -209,6 +213,7 @@ class GameReporter:
         self._errors = {"away": 0, "home": 0}
         self._half = (0, "")
         self._half_runs = self._half_hits = 0
+        self._last: Optional[GameState] = None
 
     # -- helpers ----------------------------------------------------------
 
@@ -284,8 +289,8 @@ class GameReporter:
     def start(self, state: GameState) -> Moment:
         cast = {}
         for side, team, starter in (
-            ("away", self.away, state.away_pitcher_id or self.away.lineup.starting_pitcher_id),
-            ("home", self.home, state.home_pitcher_id or self.home.lineup.starting_pitcher_id),
+            ("away", self.away, self.away.lineup.starting_pitcher_id),
+            ("home", self.home, self.home.lineup.starting_pitcher_id),
         ):
             order = []
             for i, slot in enumerate(team.lineup.slots, 1):
@@ -305,6 +310,14 @@ class GameReporter:
             "kind": "intro", "weight": "notable", "cast": cast,
             "park": self._bg["teams"].get("park", ""),
         })
+
+    def on_play(self, play: "SimulatedPlay") -> None:
+        """Listener for ``play_ai_game``: records any manager moves, then the play."""
+        if not self.moments:
+            self.start(play.before)
+        for d in play.decisions:
+            self.substitution(play.before, d.kind, d.player_out, d.player_in)
+        self.play(play.before, play.at_bat, play.after, play.batter_id, play.pitcher_id, play.rbi)
 
     def substitution(self, state: GameState, kind: str, player_out: str, player_in: str) -> Moment:
         """``kind`` is ``pitching_change`` or ``pinch_hit``."""
@@ -332,13 +345,14 @@ class GameReporter:
 
     def play(
         self, before: GameState, result: AtBatResult, after: GameState,
-        batter_id: str, pitcher_id: str,
+        batter_id: str, pitcher_id: str, rbi: Optional[int] = None,
     ) -> Moment:
-        """Record one plate appearance.
+        """Record one plate appearance. ``rbi`` defaults to the runs scored.
 
         ``after`` must be the state right after the play, before the half
         inning turns over.
         """
+        self._last = after
         top = before.half is InningHalf.TOP
         side, other = ("away", "home") if top else ("home", "away")
         half = (before.inning, side)
@@ -363,7 +377,7 @@ class GameReporter:
         outcome = result.outcome
         if outcome not in (O.WALK, O.HIT_BY_PITCH, O.SACRIFICE_FLY, O.SACRIFICE_HIT):
             bat["AB"] += 1
-        bat["RBI"] += runs
+        bat["RBI"] += runs if rbi is None else rbi
         bat["BB"] += outcome is O.WALK
         bat["HR"] += outcome is O.HOME_RUN
         outs_made = after.outs - before.outs
@@ -448,7 +462,9 @@ class GameReporter:
             "notes": notes, "half_over": over, "game_over": game_over,
         })
 
-    def finish(self, state: GameState) -> Moment:
+    def finish(self, state: Optional[GameState] = None) -> Moment:
+        """Record the sign-off. ``state`` defaults to the state after the last play."""
+        state = state or self._last
         stars = sorted(
             (pid for pid in self._bat if self._bat[pid]["H"]),
             key=lambda pid: -(self._bat[pid]["H"] + 2 * self._bat[pid]["HR"] + self._bat[pid]["RBI"]),
