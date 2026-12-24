@@ -13,6 +13,7 @@ showing ~5% wOBA increase on 3rd time through, ~12% on 4th time.
 """
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 
 @dataclass(frozen=True)
@@ -110,6 +111,37 @@ def calculate_fatigue(
     fatigue = min(base + tto_penalty + stress, config.max_fatigue)
 
     return fatigue
+
+
+# Stress events per batter in an ordinary game: a runner is on, or the game is
+# close, or both, about once per batter.
+TYPICAL_STRESS_PER_BATTER = 1.0
+
+
+@lru_cache(maxsize=None)
+def typical_fatigue(batters_per_game: int) -> float:
+    """Average fatigue over an outing of the given length.
+
+    A pitcher's season stats already include the batters he faced while tired.
+    This is the fatigue level those stats represent, so in-game fatigue can be
+    applied relative to it rather than on top of it.
+
+    Args:
+        batters_per_game: Batters the pitcher usually faces per appearance
+
+    Returns:
+        Mean fatigue across the outing; 0.0 for one batter or fewer
+    """
+    if batters_per_game <= 1:
+        return 0.0
+    return sum(
+        calculate_fatigue(FatigueState(
+            batters_faced=faced,
+            times_through_order=1 + faced // 9,
+            stress_events=round(faced * TYPICAL_STRESS_PER_BATTER),
+        ))
+        for faced in range(batters_per_game)
+    ) / batters_per_game
 
 
 def update_fatigue_state(

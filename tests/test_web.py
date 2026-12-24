@@ -2,6 +2,8 @@
 
 import asyncio
 import base64
+import dataclasses
+import itertools
 import json
 import sqlite3
 import subprocess
@@ -19,11 +21,13 @@ from src.data.lahman import LahmanRepository  # noqa: E402
 from src.game.autoplay import play_ai_game  # noqa: E402
 from src.game.manager_adapter import TeamManagerContext  # noqa: E402
 from src.game.team import Team  # noqa: E402
+from src.manager.heuristics import should_pull_pitcher  # noqa: E402
+from src.manager.view import PitcherView  # noqa: E402
 from src.season.rehydrate import ensure_manager  # noqa: E402
 from src.simulation.engine import SimulationEngine  # noqa: E402
 from src.web import service as web_service  # noqa: E402
 from src.web.app import MAX_BODY_BYTES, LimitBody, create_app  # noqa: E402
-from src.web.game import WebGame  # noqa: E402
+from src.web.game import UNKNOWN_REASON, WebGame, plain_reason  # noqa: E402
 from tests.support.web_lahman import TEAMS, YEAR, build_web_lahman  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -266,9 +270,80 @@ def test_the_user_changes_pitchers_and_pinch_hits(client):
 
 
 def test_the_manager_ai_leaves_the_users_team_alone(client):
-    game = advance(client, new_game(client, manage="home"), "end")
+    game = new_game(client, manage="home")
+    advance(client, game, "end")
     game = ok(client.get(f"/api/games/{game['id']}"))
     assert len(game["teams"]["home"]["pitchers"]) == 1
+
+
+def changes(game, by_computer=True):
+    return [e["facts"] for e in game["log"] if e["type"] == "change"
+            and e["facts"].get("by_computer", False) == by_computer]
+
+
+def test_computer_vs_computer_pulls_pitchers_and_says_why(client):
+    pulled = []
+    for _ in range(10):  # a good starter may finish, but not every one
+        game = new_game(client)
+        advance(client, game, "end")
+        pulled += changes(ok(client.get(f"/api/games/{game['id']}")))
+    assert len(pulled) >= 5
+    assert all(facts["why"] and facts["batters_faced"] for facts in pulled)
+
+
+def test_the_user_sees_a_pitcher_tire_and_makes_the_change(client):
+    game = new_game(client, manage="home")
+    pitcher = game["at_bat"]["pitcher"]
+    seen = [pitcher["condition"]]
+    while seen[-1] != "tired":
+        game = advance(client, game)
+        assert not game["finished"]
+        if game["batting"] == "away":
+            assert game["at_bat"]["pitcher"]["id"] == pitcher["id"]
+            if game["at_bat"]["pitcher"]["condition"] != seen[-1]:
+                seen.append(game["at_bat"]["pitcher"]["condition"])
+    assert seen == ["fresh", "tiring", "tired"]
+    game = ok(client.post(
+        f"/api/games/{game['id']}/substitute",
+        json={"player_in": game["options"]["players"][0]["id"]},
+    ))
+    assert game["at_bat"]["pitcher"]["condition"] == "fresh"
+    assert changes(game, by_computer=False)
+
+
+def test_every_reason_the_manager_ai_gives_has_plain_words(lahman, tmp_path):
+    """New wording in should_pull_pitcher must be added to plain_reason."""
+    with LahmanRepository(str(lahman)) as repo:
+        game = WebGame.start(*load_two(repo, tmp_path / "roles"), seed=1)
+    view, reasons = game._view("home"), set()
+    roles = game.ctxs["home"].card.pitchers.values()
+    for role, inning, runs, fatigue, trips, faced in itertools.product(
+        roles, (3, 9), (0, 3, 12), (0.1, 0.5, 0.6, 0.7, 0.8, 1.0), (1, 3), (5, 25, 60)
+    ):
+        reason = should_pull_pitcher(
+            dataclasses.replace(view, inning=inning),
+            PitcherView(player_id=role.player_id, fatigue=fatigue,
+                        times_through_order=trips, batters_faced=faced,
+                        runs_allowed=runs),
+            role,
+        )
+        reasons.add(reason and plain_reason(reason))
+    assert UNKNOWN_REASON not in reasons
+    assert {"tired", "hit hard early", "at his usual limit",
+            "tiring in a close game"} <= reasons
+
+
+def test_tiredness_and_the_usual_limit_are_separate(client):
+    game = new_game(client, manage="home")
+    reliever = game["options"]["players"][0]["id"]
+    game = ok(client.post(
+        f"/api/games/{game['id']}/substitute", json={"player_in": reliever}))
+    while not game["at_bat"]["pitcher"]["near_limit"]:
+        assert game["at_bat"]["pitcher"]["faced"] < 18
+        game = advance(client, game)
+        while game["batting"] == "home":
+            game = advance(client, game, "half")
+    assert game["at_bat"]["pitcher"]["condition"] != "tired"
 
 
 def test_listeners_cannot_substitute(client):

@@ -18,7 +18,7 @@ from src.data.models import PitchingStats
 from src.simulation.engine import AtBatResult, SimulationEngine
 from src.simulation.game_state import BaseState
 from src.simulation.outcomes import AtBatOutcome
-from src.game.fatigue import FatigueState, calculate_fatigue, update_fatigue_state, FatigueConfig
+from src.game.fatigue import FatigueState, calculate_fatigue, typical_fatigue, update_fatigue_state, FatigueConfig
 from src.game.substitutions import SubstitutionManager
 
 from .state import GameState, InningHalf
@@ -35,25 +35,40 @@ def apply_fatigue_modifier(
 ) -> PitchingStats:
     """Create modified pitching stats accounting for fatigue.
 
-    Fatigue increases opponent offensive outcomes proportionally:
-    - hits_allowed = base_hits * (1 + fatigue * 0.5)  # Up to 50% more hits at max fatigue
-    - walks = base_walks * (1 + fatigue * 0.3)  # Up to 30% more walks
-    - home_runs = base_hrs * (1 + fatigue * 0.4)  # Up to 40% more HRs
+    Season stats already average over a pitcher's fresh and tired innings, so
+    each rate is scaled relative to his typical fatigue: better than the season
+    line when fresh, equal to it at typical fatigue, worse beyond that.
+
+    With ``typical`` from :func:`typical_fatigue`, each stat is multiplied by
+    ``(1 + fatigue * weight) / (1 + typical * weight)``, where weight is 0.5
+    for hits, 0.3 for walks and 0.4 for home runs.
 
     Args:
         pitching_stats: Original pitching stats
         fatigue: Fatigue value 0.0-1.0
 
     Returns:
-        New PitchingStats with fatigue adjustments applied
+        New PitchingStats with fatigue adjustments applied. The adjusted counts
+        are fractional, because rounding would distort small samples.
     """
-    # Use dataclasses.replace to create modified copy
-    from dataclasses import replace
-    return replace(
+    games = pitching_stats.games
+    typical = typical_fatigue(
+        round(pitching_stats.batters_faced / games) if games else 0)
+
+    def scaled(count: float, weight: float) -> float:
+        # A tiny sample (1 hit to 1 batter) cannot go past every batter faced.
+        limit = max(count, pitching_stats.batters_faced)
+        return min(
+            limit, count * (1 + fatigue * weight) / (1 + typical * weight))
+
+    hits = scaled(pitching_stats.hits_allowed, 0.5)
+    return dataclass_replace(
         pitching_stats,
-        hits_allowed=int(pitching_stats.hits_allowed * (1 + fatigue * 0.5)),
-        walks_allowed=int(pitching_stats.walks_allowed * (1 + fatigue * 0.3)),
-        home_runs_allowed=int(pitching_stats.home_runs_allowed * (1 + fatigue * 0.4)),
+        hits_allowed=hits,
+        walks_allowed=scaled(pitching_stats.walks_allowed, 0.3),
+        # Never more homers than hits, even if every hit allowed was one.
+        home_runs_allowed=min(
+            hits, scaled(pitching_stats.home_runs_allowed, 0.4)),
     )
 
 
@@ -75,9 +90,8 @@ def resolve_pitcher_stats(
 
     NOTE: simulate_half_inning duplicates the fatigue application
     (apply_fatigue_modifier per AB) because its signature accepts a
-    caller-supplied pitching_stats rather than a team. If the fatigue formula
-    changes (currently hits *= 1+f*0.5, walks *= 1+f*0.3, HRs *= 1+f*0.4),
-    BOTH this function AND simulate_half_inning's per-AB loop must be updated.
+    caller-supplied pitching_stats rather than a team. Both call
+    apply_fatigue_modifier, so a formula change belongs there.
 
     Args:
         state: Current GameState
@@ -458,8 +472,8 @@ class GameEngine:
 
             # NOTE: This duplicates the fatigue application in resolve_pitcher_stats
             # (used by the TUI hot path). simulate_half_inning intentionally keeps
-            # its pitching_stats signature; if the fatigue formula changes, update
-            # BOTH this call site AND resolve_pitcher_stats.
+            # its pitching_stats signature; the formula itself lives in
+            # apply_fatigue_modifier.
             current_fatigue = (
                 current_state.current_pitcher_fatigue.current_fatigue
                 if current_state.current_pitcher_fatigue
