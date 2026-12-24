@@ -188,8 +188,8 @@ class Service:
         except sqlite3.Error:
             return None
 
-    def substitute(self, game_id: str, player_in: str) -> dict:
-        return self._change_game(game_id, lambda game: game.substitute(player_in))
+    def substitute(self, game_id: str, player_in: str, replaces: Optional[str] = None) -> dict:
+        return self._change_game(game_id, lambda game: game.substitute(player_in, replaces))
 
     def delete_game(self, game_id: str) -> None:
         with self._lock, self.store.session() as db:
@@ -254,11 +254,15 @@ class Service:
     def _game_view(
         self, game_id: str, game: WebGame, link: Optional[dict] = None, since: int = 0
     ) -> dict:
+        """A line has its own ``board`` when more lines followed it in the same
+        play. The last line's board is the view itself."""
         view = game.view(since)
+        boards = {entry: {"board": board} for entry, board in game.boards.items()
+                  if entry < view["log_size"] - 1}
         with self.store.session() as db:
             calls = db.call_texts(game_id, since)
         view["log"] = [
-            {**line, **calls.get(entry, {"state": None})}
+            {**line, **calls.get(entry, {"state": None}), **boards.get(entry, {})}
             for entry, line in enumerate(view["log"], since)
         ]
         view["id"] = game_id

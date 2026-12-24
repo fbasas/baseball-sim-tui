@@ -1,0 +1,96 @@
+// Runs the browser screen without a browser, on a pretend page and clock.
+// Reads {game, options, replies} from stdin, opens the game, presses "Next play"
+// once for each reply and prints every state of the screen on the way.
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+const realTurn = () => new Promise((done) => { setImmediate(done); });
+
+class Node_ {
+  constructor(tag) {
+    Object.assign(this, { tag, children: [], parent: null, listeners: {}, className: "", hidden: false, disabled: false, value: "", checked: false, title: "", type: "", tabIndex: 0 });
+  }
+  get textContent() { return this.children.map((c) => (typeof c === "string" ? c : c.textContent)).join(""); }
+  set textContent(text) { this.children = [String(text)]; }
+  get firstChild() { return this.children[0] ?? null; }
+  setAttribute(name, value) { if (name === "class") this.className = value; }
+  addEventListener(name, run) { this.listeners[name] = run; }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
+  adopt(items) { return items.map((c) => { if (c instanceof Node_) { c.remove(); c.parent = this; return c; } return String(c); }); }
+  append(...items) { this.children.push(...this.adopt(items)); }
+  prepend(...items) { this.children.unshift(...this.adopt(items)); }
+  replaceChildren(...items) { this.children = []; this.append(...items); }
+  replaceWith(other) { const at = this.parent.children.indexOf(this); other.parent = this.parent; this.parent.children[at] = other; this.parent = null; }
+  all(test) { return this.children.flatMap((c) => (c instanceof Node_ ? [...(test(c) ? [c] : []), ...c.all(test)] : [])); }
+  querySelector(tag) { return this.all((c) => c.tag === tag)[0] ?? null; }
+  focus() {}
+}
+
+let clock = 0;
+let timers = [];
+let nextId = 1;
+const screen = new Node_("main");
+const document = {
+  title: "", body: new Node_("body"), activeElement: null,
+  getElementById: (id) => (id === "screen" ? screen : new Node_("p")),
+  createElement: (tag) => new Node_(tag), createElementNS: (_, tag) => new Node_(tag),
+  addEventListener() {}, removeEventListener() {},
+};
+const answer = (data) => ({ ok: true, status: 200, json: async () => structuredClone(data) });
+const context = vm.createContext({
+  document, console, structuredClone,
+  location: { hash: `#/game/${input.game.id}` },
+  HTMLButtonElement: Node_,
+  Date: { now: () => clock }, performance: { now: () => clock },
+  setTimeout: (run, ms) => { timers.push({ at: clock + ms, id: nextId, run }); return nextId++; },
+  clearTimeout: (id) => { timers = timers.filter((t) => t.id !== id); },
+  fetch: async (url, { method }) => answer(
+    url.endsWith("/options") ? input.options : method === "POST" ? input.replies.shift() : input.game),
+});
+context.window = { addEventListener() {}, scrollTo() {} };
+
+const states = [];
+const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
+function look() {
+  const [onair] = screen.all((c) => c.className === "onair");
+  if (!onair) return;
+  const [board] = screen.all((c) => c.className === "linescore");
+  const [situation] = screen.all((c) => c.className === "situation");
+  const cards = screen.all((c) => c.className === "card").map(text);
+  const lines = onair.children.map((line) => {
+    const words = line.children.filter((c) => c.tag === "span" && (c.className === "unsaid" || c.className === ""));
+    return words.length ? words.filter((w) => w.className === "").length : -1; // -1: told in full
+  });
+  const state = { lines, board: text(board), situation: text(situation), cards, button: text(screen.all((c) => c.className === "main")[0]) };
+  if (JSON.stringify(state) !== JSON.stringify(states.at(-1))) states.push(state);
+}
+
+async function settle() {
+  for (let quiet = 0; quiet < 3;) {
+    for (let i = 0; i < 4; i++) await realTurn();
+    look();
+    if (!timers.length) { quiet++; continue; }
+    quiet = 0;
+    timers.sort((a, b) => a.at - b.at || a.id - b.id);
+    const timer = timers.shift();
+    clock = Math.max(clock, timer.at);
+    timer.run();
+  }
+}
+
+(async () => {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../src/web/static/app.js"), "utf8"), context);
+  await settle();
+  const plays = [];
+  while (input.replies.length) {
+    states.length = 0;
+    look();
+    screen.all((c) => c.className === "main")[0].listeners.click();
+    await settle();
+    plays.push([...states]);
+  }
+  process.stdout.write(JSON.stringify(plays));
+})();

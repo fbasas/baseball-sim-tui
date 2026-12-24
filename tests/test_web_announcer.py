@@ -162,9 +162,16 @@ def test_the_canned_line_comes_first_and_the_call_replaces_it(serve, model):
     opening = game["log"][0]
     assert opening["state"] == "waiting" and opening["text"]
     model.gate.set()
-    assert settled(client, game) == [{"entry": 0, "text": "Call 1", "state": "ai"}]
+    assert settled(client, game) == [{"entry": 0, "text": "Call 1", "state": "ai", "told": 2}]
     saved = ok(client.get(f"/api/games/{game['id']}"))["log"][0]
     assert (saved["text"], saved["state"]) == ("Call 1", "ai")
+
+
+def test_each_call_says_how_far_in_its_result_comes(serve, model):
+    client = serve(model)
+    game = advance(client, new_game(client, voice="storyteller"))
+    for call in settled(client, game):  # "Call 2" tells nothing, so all of it
+        assert call["told"] == len(call["text"].split())
 
 
 def test_calls_are_made_in_order_and_remember_the_earlier_ones(serve, model):
@@ -337,7 +344,7 @@ def test_an_outage_keeps_the_canned_line_and_the_model_is_tried_again(serve, mod
     model.error = ModelError("RateLimitError: secret details")
     game = new_game(client, voice="storyteller")
     canned = game["log"][0]["text"]
-    assert settled(client, game) == [{"entry": 0, "text": canned, "state": "trouble"}]
+    assert settled(client, game) == [{"entry": 0, "text": canned, "state": "trouble", "told": len(canned.split())}]
     assert "secret" not in client.get(f"/api/games/{game['id']}").text
     model.error = None
     advance(client, game)
@@ -364,7 +371,7 @@ def test_a_rejected_call_is_logged_and_never_shown(serve, model, monkeypatch, ca
     monkeypatch.setattr(checker, "check", lambda *_: ["wrong score"])
     game = new_game(client, voice="storyteller")
     canned = game["log"][0]["text"]
-    assert settled(client, game) == [{"entry": 0, "text": canned, "state": "canned"}]
+    assert settled(client, game) == [{"entry": 0, "text": canned, "state": "canned", "told": len(canned.split())}]
     assert len(model.asked) == 2  # one retry
     page = client.get(f"/api/games/{game['id']}").text
     assert "Call 1" not in page and "wrong score" not in page

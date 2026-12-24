@@ -91,6 +91,7 @@ class VoiceChoice(BaseModel):
 
 class Substitution(BaseModel):
     player_in: Text = Field(max_length=20)
+    replaces: Optional[Text] = Field(default=None, max_length=20)
 
 
 class NewSeason(BaseModel):
@@ -255,7 +256,7 @@ def create_app(
 
     @app.post("/api/games/{game_id}/substitute")
     def substitute(game_id: str, body: Substitution):
-        return service.substitute(game_id, body.player_in)
+        return service.substitute(game_id, body.player_in, body.replaces)
 
     @app.post("/api/games/{game_id}/voice")
     def set_voice(game_id: str, body: VoiceChoice):
