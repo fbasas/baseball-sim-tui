@@ -10,6 +10,7 @@ import dataclasses
 from typing import Dict, List, Optional, Tuple
 
 from src.announcer import GameReporter, fallback
+from src.announcer.reveal import told_after
 from src.data.models import BattingStats, PitchingStats
 from src.game.autoplay import _starter_throws
 from src.game.config import GameConfig
@@ -150,6 +151,10 @@ class WebGame:
         self.voice = voice
         self.reporter: Optional[GameReporter] = GameReporter(away, home, background)
         self.new_calls: List[Tuple[int, dict]] = []  # (log entry, facts), to be saved
+        # Log entry -> the board as it stood after it, for a listener who follows
+        # play by play: the screen must not get ahead of the announcer.
+        self.boards: Dict[int, dict] = {}
+        self._following = False
         # Running counts for the announcer; reset as the comments below say.
         self.retired_in_a_row = 0  # by the current pitchers' side
         self.half_hits = 0  # this half-inning
@@ -276,7 +281,10 @@ class WebGame:
             "outs": self.state.outs,
             "score": [self.state.away_score, self.state.home_score],
             "facts": facts,
+            "told": told_after(text, moment),
         })
+        if self._following:
+            self.boards[len(self.log) - 1] = self.board()
 
     # --- Playing -------------------------------------------------------------
 
@@ -285,6 +293,7 @@ class WebGame:
         if self.finished:
             raise Conflict("This game is over.")
         start = (self.state.inning, self.state.half)
+        self._following = until == "play"
         for _ in range(_MAX_PLATE_APPEARANCES):
             self._play_one()
             if self.finished or until == "play":
@@ -533,8 +542,8 @@ class WebGame:
 
     # --- What the browser sees -------------------------------------------------
 
-    def view(self, since: int = 0) -> dict:
-        """The whole screen as JSON; ``since`` trims the log to newer entries."""
+    def board(self) -> dict:
+        """The scoreboard, the situation and the box score as they stand."""
         state = self.state
         at_bat = None
         if not self.finished:
@@ -560,11 +569,7 @@ class WebGame:
             }
         runners = state.base_state
         return {
-            "label": self.label,
-            "user_side": self.user_side,
             "finished": self.finished,
-            "voice": self.voice,
-            "can_announce": self.reporter is not None and not self.finished,
             "inning": state.inning,
             "half": state.half.name.lower(),
             "batting": self.batting_side,
@@ -575,6 +580,16 @@ class WebGame:
             ],
             "at_bat": at_bat,
             "teams": {side: self._team_view(side) for side in SIDES},
+        }
+
+    def view(self, since: int = 0) -> dict:
+        """The whole screen as JSON; ``since`` trims the log to newer entries."""
+        return {
+            **self.board(),
+            "label": self.label,
+            "user_side": self.user_side,
+            "voice": self.voice,
+            "can_announce": self.reporter is not None and not self.finished,
             "options": self.options(),
             "log": self.log[since:],
             "log_size": len(self.log),

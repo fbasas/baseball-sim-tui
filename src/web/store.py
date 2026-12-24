@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
+from src.announcer.reveal import told_after
 from src.web.errors import NotFound
 
 _NO_GAME = "That game doesn't exist. It may have been deleted."
@@ -172,10 +173,15 @@ class StoreSession:
     def call_texts(self, game_id: str, since: int = 0) -> Dict[int, dict]:
         """What the listener needs of each call, by log entry."""
         rows = self.conn.execute(
-            "SELECT entry, text, state FROM calls WHERE game_id = ? AND entry >= ? "
+            "SELECT entry, moment, text, state FROM calls WHERE game_id = ? AND entry >= ? "
             "ORDER BY entry", (game_id, since),
         )
-        return {row["entry"]: {"text": row["text"], "state": row["state"]} for row in rows}
+        return {
+            row["entry"]: {
+                "text": row["text"], "state": row["state"],
+                "told": told_after(row["text"], json.loads(row["moment"])),
+            } for row in rows
+        }
 
     def finish_call(self, game_id: str, entry: int, text: str, state: str) -> bool:
         """Save a call, unless it is no longer wanted."""
