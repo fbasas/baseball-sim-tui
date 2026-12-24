@@ -16,6 +16,7 @@ saves; it is kept out of ``SeasonController`` (which stays headless and DB-free)
 and out of ``persistence`` (which stays free of the manager/inference layer).
 """
 
+import json
 from pathlib import Path
 from typing import Dict, Tuple
 
@@ -64,19 +65,19 @@ def _gather_role_card_inputs(repo, team_id: str, year: int) -> Tuple:
     return team_season, roster, batting, pitching, appearances
 
 
-def _ensure_manager(repo, team: Team, roles_dir: Path):
+def ensure_manager(repo, team: Team, roles_dir: Path):
     """Load a team's manager, rebuilding its role card in-process if missing.
 
     In the normal flow every league team's card was written to ``roles_dir`` at
     season setup and persists on disk, so this loads it directly; a card that
-    has since gone missing — or was left on disk by an older schema (cards are
+    has since gone missing or been damaged — or was left on disk by an older schema (cards are
     regenerated, never migrated) — is rebuilt from the team's Lahman inputs (the
     setup behaviour) rather than crashing or degrading the dugout to manual
     control.
     """
     try:
         return load_manager_for_team(team, roles_dir)
-    except (FileNotFoundError, RoleCardVersionError):
+    except (FileNotFoundError, RoleCardVersionError, json.JSONDecodeError):
         inputs = _gather_role_card_inputs(repo, team.info.team_id, team.info.year)
         card = build_role_card(*inputs)
         save_role_card(card, roles_dir)
@@ -90,7 +91,7 @@ def rehydrate_season_teams(
 
     Returns ``(teams, contexts)`` for :meth:`SeasonSnapshot.to_controller`. A
     missing team raises :class:`MissingTeamError` naming it; a missing role card
-    is rebuilt in-process (see :func:`_ensure_manager`).
+    is rebuilt in-process (see :func:`ensure_manager`).
     """
     teams: Dict[str, Team] = {}
     contexts: Dict[str, TeamManagerContext] = {}
@@ -98,6 +99,6 @@ def rehydrate_season_teams(
         team = _rehydrate_team(repo, league_team.team_id, league_team.year)
         teams[league_team.key] = team
         contexts[league_team.key] = TeamManagerContext(
-            manager=_ensure_manager(repo, team, roles_dir)
+            manager=ensure_manager(repo, team, roles_dir)
         )
     return teams, contexts

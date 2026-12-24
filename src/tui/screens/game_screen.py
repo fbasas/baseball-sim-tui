@@ -709,16 +709,17 @@ class GameScreen(Screen):
     def _update_lineup_cards(self) -> None:
         """Update lineup card widgets with real team data."""
         if self.away_team and self.away_team.lineup:
-            self._update_single_lineup("away-lineup", self.away_team)
+            self._update_single_lineup("away-lineup", self.away_team, "away")
         if self.home_team and self.home_team.lineup:
-            self._update_single_lineup("home-lineup", self.home_team)
+            self._update_single_lineup("home-lineup", self.home_team, "home")
 
-    def _update_single_lineup(self, widget_id: str, team: Team) -> None:
+    def _update_single_lineup(self, widget_id: str, team: Team, side: str) -> None:
         """Update a single lineup card widget.
 
         Args:
             widget_id: CSS ID of the LineupCard widget.
             team: Team with lineup to display.
+            side: ``"away"`` or ``"home"``.
         """
         card = self.query_one(f"#{widget_id}", LineupCard)
         lineup_data = []
@@ -731,7 +732,7 @@ class GameScreen(Screen):
             pos = slot.position.abbreviation if hasattr(slot.position, 'abbreviation') else 'DH'
             avg = slot.batting_stats.hits / slot.batting_stats.at_bats if slot.batting_stats.at_bats > 0 else 0
             # Today's line (H-AB) once the player has come to the plate.
-            bl = self._batting_lines.get(slot.player_id)
+            bl = self._box.batting_line(slot.player_id, side)
             if bl and (bl["AB"] > 0 or bl["BB"] > 0):
                 today = f"{bl['H']}-{bl['AB']}"
             else:
@@ -1034,8 +1035,8 @@ class GameScreen(Screen):
         ctx = self._away_ctx if fielding_is_away else self._home_ctx
         team = self.away_team if fielding_is_away else self.home_team
         if ctx is not None and state.current_pitcher_id:
-            runs_allowed = self._pitching_lines.get(
-                state.current_pitcher_id, {}
+            runs_allowed = self._box.pitching_line(
+                state.current_pitcher_id, "away" if fielding_is_away else "home"
             ).get("R", 0)
             view = build_view(
                 state, team, fielding_is_away, self.sub_manager, ctx,
@@ -1130,9 +1131,10 @@ class GameScreen(Screen):
         """
         away: Dict[str, int] = {}
         home: Dict[str, int] = {}
-        for pid, line in self._pitching_lines.items():
+        for key, line in self._pitching_lines.items():
+            pid = self._box.player_id(key)
             bf = line["outs"] + line["H"] + line["BB"]
-            if self._pitcher_teams.get(pid) == "away":
+            if self._pitcher_teams.get(key) == "away":
                 away[pid] = bf
             else:
                 home[pid] = bf
@@ -1235,21 +1237,22 @@ class GameScreen(Screen):
         home_name = self.home_team.info.team_name if self.home_team else "Home"
 
         # Build batting data ordered by lineup position
-        def _build_batting(team):
+        def _build_batting(label, team):
             lines = []
             for slot in team.lineup.slots:
                 p = team.get_player(slot.player_id)
                 name = p.name_last if p else slot.player_id
                 pos = slot.position.abbreviation if hasattr(slot.position, 'abbreviation') else 'DH'
-                stats = self._batting_lines.get(slot.player_id, {"AB": 0, "R": 0, "H": 0, "RBI": 0, "BB": 0, "K": 0})
+                stats = self._box.batting_line(slot.player_id, label) or {"AB": 0, "R": 0, "H": 0, "RBI": 0, "BB": 0, "K": 0}
                 lines.append((f"{name} {pos.lower()}", stats))
             return lines
 
         # Build pitching data using tracked team association
         def _build_pitching(label, team, is_winner):
             lines = []
-            for pid, stats in self._pitching_lines.items():
-                if self._pitcher_teams.get(pid) == label:
+            for key, stats in self._pitching_lines.items():
+                if self._pitcher_teams.get(key) == label:
+                    pid = self._box.player_id(key)
                     p = team.get_player(pid)
                     name = p.name_last if p else pid
                     lines.append((name, stats, is_winner))
@@ -1268,8 +1271,8 @@ class GameScreen(Screen):
                 away_errors=self._away_errors,
                 home_errors=self._home_errors,
                 inning_scores=self._inning_scores,
-                away_batting=_build_batting(self.away_team),
-                home_batting=_build_batting(self.home_team),
+                away_batting=_build_batting("away", self.away_team),
+                home_batting=_build_batting("home", self.home_team),
                 away_pitching=_build_pitching("away", self.away_team, away_won),
                 home_pitching=_build_pitching("home", self.home_team, not away_won),
                 winner="away" if away_won else "home",
