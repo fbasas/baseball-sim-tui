@@ -395,24 +395,29 @@ async function game(id, onLeave) {
 
     let speech = voice.checked && !turn.skip ? utter(`${entry.text} ${changeNote(entry)}`) : null;
     const begun = performance.now();
+    const giveUp = begun + VOICE_START_MS + 3 * words.reduce((sum, word) => sum + wordMs(word), 0);
     let due = begun + 300;
+    let quiet = 0; // since when the voice has said nothing
     while (!turn.skip && !left && !speech?.ended && (said < words.length || speech)) {
       const time = performance.now();
-      if (speech?.failed || (speech && !speech.started && time - begun > VOICE_START_MS)) {
+      quiet = speech?.started && !speechSynthesis.speaking ? quiet || time : 0;
+      if (speech && (speech.failed || time > giveUp || (quiet && time - quiet > 500)
+          || (!speech.started && time - begun > VOICE_START_MS))) {
         if (!speech.failed) speechSynthesis.cancel();
-        speech = null; // turned off, or no voice after all: go on in silence
+        speech = null; // turned off, stuck, or no voice after all: go on in silence
         due = time;
       } else if (speech?.word) {
         sayTo(Math.min(speech.word, words.length)); // the voice says where it is
       } else if (speech && !speech.started) {
         due = time;
       } else {
-        while (said < words.length && time >= due) {
+        // A voice that doesn't say where it is may be behind: the news waits for its end.
+        const limit = speech ? Math.max(0, told - 1) : words.length;
+        while (said < limit && time >= due) {
           due += wordMs(words[said]);
           sayTo(said + 1);
         }
       }
-      if (said === words.length && speech?.started && !speechSynthesis.speaking) break; // some voices never say they ended
       await sleep(40);
     }
     if (left) return;
@@ -468,7 +473,8 @@ async function game(id, onLeave) {
   function drawBooth() {
     // Another tab may have changed it. Don't move it under someone choosing.
     if (document.activeElement !== announcer) announcer.value = view.voice ?? "";
-    booth.hidden = !voices.length || !view.can_announce;
+    // It goes when the game is over, so not before the last play has been told.
+    if (!speaking) booth.hidden = !voices.length || !view.can_announce;
     const last = log.findLast((e) => e.state && !waiting(e));
     boothNote.hidden = booth.hidden || !view.voice;
     const trouble = {
@@ -627,11 +633,13 @@ async function game(id, onLeave) {
 
   let benchShown = "";
   let benchKind = null;
+  let benchFor = null; // the man the choice would replace
   function drawBench() {
-    const { kind, players } = view.options;
+    const { kind, players, replaces } = view.options;
     bench.hidden = !kind;
+    benchFor = replaces;
     // Leave the menu alone while it is still right: the user may be choosing.
-    const wanted = JSON.stringify(view.options);
+    const wanted = JSON.stringify([kind, players]);
     if (!kind || wanted === benchShown) return;
     benchShown = wanted;
     // A choice holds only for the same job: a chosen reliever isn't a pinch hitter.
@@ -643,7 +651,7 @@ async function game(id, onLeave) {
         option(p.id, kind === "pitcher" ? `${p.name}, ${p.record}, ${p.era} ERA` : `${p.name}, ${p.avg}, ${p.hr} HR`, p.id === chosen)));
     fill(bench, choice, h("button", { disabled: players.length === 0 },
       kind === "pitcher" ? "Change pitcher" : "Send up to hit"));
-    bench.onsubmit = action(() => change("substitute", { player_in: choice.value }));
+    bench.onsubmit = action(() => change("substitute", { player_in: choice.value, replaces: benchFor }));
   }
 
   /** Who made a pitching change and why, under the announcer's line. */
@@ -686,6 +694,7 @@ async function game(id, onLeave) {
 
   document.title = view.label;
   showBoard(view, false);
+  drawBooth();
   if (log.length === 1 && !view.finished) telling = tell(log).catch(warn); // a new game: say hello
   else showAtOnce(log);
   collectCalls();

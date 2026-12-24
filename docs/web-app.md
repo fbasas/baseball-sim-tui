@@ -51,17 +51,19 @@ changing the same game at once.
 
 ## The pace of a call
 
-A play is told word by word, at about 170 words a minute, or in step with the
-browser's voice if "Read aloud" is on. The scoreboard, bases, outs and box score
+A play is told word by word, at about 170 words a minute. With "Read aloud" on it
+keeps step with the browser's voice; if that voice doesn't report each word, the
+result waits until it has finished. The scoreboard, bases, outs and box score
 wait for the word that gives the result away. The batter and pitcher stay up
 until the call is over. "Skip ahead" (or Space) finishes a call at once. "Finish
 half" and "Finish game" show everything at once.
 
 The server plays the whole plate appearance first. For each line it sends `told`,
 how many words must be spoken before the result is out, and `board`, the screen
-as it stood after that line. `src/announcer/reveal.py` finds the word with the
-same kind of rules as the checker. If it isn't sure, the board waits for the end
-of the call. The speed is set by `wordMs` in `src/web/static/app.js`.
+as it stood after that line. `src/announcer/reveal.py` finds the word from
+phrases that settle the play, or from what follows it, such as the new score. On
+a hit it also waits for the runners' part of the story. If it isn't sure, the
+board waits for the end of the call. The speed is set by `wordMs` in `src/web/static/app.js`.
 
 ## The AI announcer
 

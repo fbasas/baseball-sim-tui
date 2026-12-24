@@ -188,8 +188,8 @@ class Service:
         except sqlite3.Error:
             return None
 
-    def substitute(self, game_id: str, player_in: str) -> dict:
-        return self._change_game(game_id, lambda game: game.substitute(player_in))
+    def substitute(self, game_id: str, player_in: str, replaces: Optional[str] = None) -> dict:
+        return self._change_game(game_id, lambda game: game.substitute(player_in, replaces))
 
     def delete_game(self, game_id: str) -> None:
         with self._lock, self.store.session() as db:

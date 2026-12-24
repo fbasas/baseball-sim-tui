@@ -436,7 +436,7 @@ class WebGame:
         """The substitutions the user could make right now."""
         side = self.user_side
         if side is None or self.finished:
-            return {"kind": None, "players": []}
+            return {"kind": None, "players": [], "replaces": None}
         team, view = self.teams[side], self._view(side)
         if side == self.fielding_side:
             in_lineup = set(view.lineup)
@@ -446,7 +446,7 @@ class WebGame:
                 for pid in view.available_pitchers if pid not in in_lineup
             ]
             players.sort(key=lambda p: (-p["saves"], p["starts"], p["name"]))
-            return {"kind": "pitcher", "players": players}
+            return {"kind": "pitcher", "players": players, "replaces": self._pitcher(side)}
         players = [
             {"id": pid, "name": full_name(team, pid),
              **_season_batting(team.batting_stats[pid])}
@@ -456,15 +456,23 @@ class WebGame:
         players.sort(
             key=lambda p: (-team.batting_stats[p["id"]].at_bats, p["name"])
         )
-        return {"kind": "hitter", "players": players}
+        batter = team.lineup.get_batter(self.state.current_batting_index).player_id
+        return {"kind": "hitter", "players": players, "replaces": batter}
 
-    def substitute(self, player_in: str) -> None:
-        """Bring in a reliever or a pinch hitter for the user's team."""
+    def substitute(self, player_in: str, replaces: Optional[str] = None) -> None:
+        """Bring in a reliever or a pinch hitter for the user's team.
+
+        ``replaces`` is the man the user meant to take out. They may have chosen
+        while a play was still being told, and by now it can be someone else's turn.
+        """
         if self.finished:
             raise Conflict("This game is over.")
         if self.user_side is None:
             raise Conflict("You're listening to this game, not managing it.")
         options = self.options()
+        if replaces is not None and replaces != options["replaces"]:
+            raise Conflict("That play was already under way, so it was too late for the change. "
+                           "Nobody was replaced.")
         if player_in not in {p["id"] for p in options["players"]}:
             raise Conflict("That player isn't available right now.")
         if options["kind"] == "pitcher":

@@ -298,6 +298,21 @@ def test_the_user_changes_pitchers_and_pinch_hits(client):
     assert game["teams"]["home"]["batters"][1]["position"] == "PH"
 
 
+def test_a_change_meant_for_someone_else_is_refused(client):
+    """The user can choose while a play is still being told; the server is ahead."""
+    game = new_game(client, manage="away")
+    batter = game["options"]["replaces"]
+    assert batter == game["at_bat"]["batter"]["id"]
+    chosen = {"player_in": game["options"]["players"][0]["id"], "replaces": batter}
+    after = advance(client, game)
+    url = f"/api/games/{game['id']}/substitute"
+    refused = client.post(url, json=chosen)
+    assert refused.status_code == 409 and "too late" in refused.json()["detail"]
+    assert ok(client.get(f"/api/games/{game['id']}"))["log_size"] == after["log_size"]
+    chosen["replaces"] = after["options"]["replaces"]
+    ok(client.post(url, json=chosen))
+
+
 def test_the_manager_ai_leaves_the_users_team_alone(client):
     game = new_game(client, manage="home")
     advance(client, game, "end")
@@ -377,7 +392,7 @@ def test_tiredness_and_the_usual_limit_are_separate(client):
 
 def test_listeners_cannot_substitute(client):
     game = new_game(client)
-    assert game["options"] == {"kind": None, "players": []}
+    assert game["options"] == {"kind": None, "players": [], "replaces": None}
     response = client.post(f"/api/games/{game['id']}/substitute", json={"player_in": "x"})
     assert response.status_code == 409
 
