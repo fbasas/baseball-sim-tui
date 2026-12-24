@@ -283,7 +283,8 @@ def play_ai_game(
         # Accumulate the at-bat into the box score (batting/pitching lines, team
         # hits, R crediting, errors) — state.half is the batting half here,
         # before the result is applied.
-        rbi_before = box.batting_lines.get(batter_slot.player_id, {}).get("RBI", 0)
+        batting_side = "away" if batting_is_away else "home"
+        rbi_before = box.batting_line(batter_slot.player_id, batting_side).get("RBI", 0)
         box.record_play(ab, batter_slot.player_id, pitcher_id, state.half)
 
         old_outs = state.outs
@@ -295,7 +296,10 @@ def play_ai_game(
         if on_play is not None:
             on_play(SimulatedPlay(
                 state, new_state, ab, batter_slot.player_id, pitcher_id,
-                rbi=box.batting_lines[batter_slot.player_id]["RBI"] - rbi_before,
+                rbi=(
+                    box.batting_line(batter_slot.player_id, batting_side)["RBI"]
+                    - rbi_before
+                ),
                 decisions=result.decisions[reported:],
             ))
             reported = len(result.decisions)

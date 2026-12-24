@@ -11,6 +11,9 @@ matchups are history but the outcomes are freshly played.
 ./play.sh
 ```
 
+To play in a browser instead, see [the web app](docs/web-app.md). To put it
+online, see [deploying to Railway](docs/deploy-railway.md).
+
 ## AI radio announcer
 
 `src/announcer` calls a simulated game the way a radio announcer would. One
@@ -49,8 +52,8 @@ line = announcer.call(reporter.play(before, result, after, batter_id, pitcher_id
 - **It never blocks a game.** With no key, no network or no budget left, the
   templates in `src/game/narrative.py` take over.
 
-The terminal screens still use the templates directly: a request takes long
-enough that it would freeze them. `docs/samples/announcer` has a recorded game
+The terminal screens and the web app still use the templates: a request takes
+long enough that it would freeze them. `docs/samples/announcer` has a recorded game
 and its template commentary to compare against.
 
 ## Checking realism

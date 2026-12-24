@@ -11,6 +11,10 @@ dependencies = [
 [project.optional-dependencies]
 # The AI radio announcer. Without it, commentary comes from templates.
 announcer = ["anthropic>=2,<3"]
+web = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

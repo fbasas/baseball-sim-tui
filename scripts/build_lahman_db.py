@@ -157,7 +157,7 @@ def download_with_progress(url: str, desc: str = "Downloading", timeout: int = D
                 chunks.append(chunk)
                 downloaded += len(chunk)
 
-                if total_size:
+                if total_size and sys.stdout.isatty():
                     pct = downloaded * 100 / total_size
                     bar_len = 40
                     filled = int(bar_len * downloaded / total_size)
@@ -218,7 +218,7 @@ def download_with_redirect(url: str, desc: str = "Downloading", timeout: int = D
                 chunks.append(chunk)
                 downloaded += len(chunk)
 
-                if total_size:
+                if total_size and sys.stdout.isatty():
                     pct = downloaded * 100 / total_size
                     bar_len = 40
                     filled = int(bar_len * downloaded / total_size)
@@ -278,6 +278,15 @@ def try_download_sqlite(urls: List[str], output_path: Path) -> bool:
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 with open(output_path, 'wb') as f:
                     f.write(data)
+                # The prebuilt file has its own indexes; add the ones this
+                # project's CSV build creates so both routes look alike.
+                conn = sqlite3.connect(str(output_path))
+                try:
+                    for table_name, config in REQUIRED_TABLES.items():
+                        create_indexes(conn, table_name, config.get("indexes", []))
+                    conn.commit()
+                finally:
+                    conn.close()
                 return True
             else:
                 print("  Downloaded file is not a valid SQLite database")

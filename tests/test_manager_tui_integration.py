@@ -382,7 +382,7 @@ class TestRunAiManagers:
         mock = make_screen_mock(team, state=state)
         mock._away_ctx = None
         mock._home_ctx = ctx
-        mock._pitching_lines = {"p1": {"outs": 18, "H": 8, "R": 2, "ER": 2, "BB": 2, "K": 4}}
+        mock._box = BoxScore(pitching_lines={"p1": {"outs": 18, "H": 8, "R": 2, "ER": 2, "BB": 2, "K": 4}})
         mock._run_ai_managers = lambda: GameScreen._run_ai_managers(mock)
         mock._apply_ai_pitching_change = (
             lambda t, a, d: GameScreen._apply_ai_pitching_change(mock, t, a, d)
