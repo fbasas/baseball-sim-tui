@@ -137,6 +137,7 @@ def apply_park_factor(probs: Dict[str, float], park_factor: int) -> Dict[str, fl
 
     adjusted = probs.copy()
     for event in ['single', 'double', 'triple', 'home_run']:
-        adjusted[event] = probs[event] * adjustment
+        # Cap at 1: a tiny sample (1-for-1) would otherwise exceed certainty.
+        adjusted[event] = min(1.0, probs[event] * adjustment)
 
     return adjusted

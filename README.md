@@ -32,6 +32,13 @@ file; re-running for a year is idempotent (it clears and reinserts that year).
 > `lahman.sqlite` built before this column was added **must be rebuilt** with
 > `build_lahman_db.py` for historical season mode to resolve teams.
 
+## Checking realism
+
+```sh
+# Simulated league-wide rates beside the real ones (needs data/lahman.sqlite).
+python scripts/league_rates.py 1968 2019
+```
+
 ## Data sources & attribution
 
 **Lahman Baseball Database** — player, team, and season statistics.

@@ -995,6 +995,8 @@ class GameScreen(Screen):
             pitcher_stats,
             state.base_state,
             year=batter_slot.batting_stats.year,
+            park_factor=self.home_team.info.park_factor_batting,
+            outs=state.outs,
         )
 
         # Log the play (also accumulates the box score, incl. team hits).
