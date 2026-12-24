@@ -49,14 +49,20 @@ changing the same game at once.
 ## The computer manager
 
 Start a game as "Computer vs computer" and it runs both teams, or manage one
-team yourself against it. In a league it runs every team but yours.
+team yourself against it.
 
 It pulls pitchers who are tired, who have gone about as far as they really did
 that season, or who are hit hard early. The call of the game says who came out
 and why.
 
-It never changes your team's pitchers. The screen shows whoever is pitching as
-fresh, tiring or tired, judged by how far that pitcher really used to go.
+In a game you play, it never changes your team's pitchers. The screen shows
+whether the pitcher is fresh, tiring or tired, which is how much easier he is to
+hit, and says when he is near his usual limit, which is how far he really went
+that season.
+
+In a league it runs every other team. It also runs yours in any of your games
+that you simulate instead of playing ("Sim one day", "Sim the rest"). "Sim up to
+your game" stops before your next game so that you can play it.
 
 ## Limits
 

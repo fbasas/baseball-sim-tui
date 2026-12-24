@@ -45,6 +45,10 @@ SIDES = ("away", "home")
 # Runaway-extra-innings backstop, far above any real game (as in autoplay).
 _MAX_PLATE_APPEARANCES = 1500
 
+# Engine fatigue (0 to 1) from which a pitcher is called tiring, then tired. At
+# 0.3 batters get about 15% more hits off him than when fresh, at 0.55 about 27%.
+_TIRING, _TIRED = 0.3, 0.55
+
 
 def other(side: str) -> str:
     return "home" if side == "away" else "away"
@@ -97,17 +101,22 @@ def season_pitching(stats: Optional[PitchingStats]) -> dict:
     }
 
 
+UNKNOWN_REASON = "due to come out"
+
+
 def plain_reason(reason: str) -> str:
     """The manager AI's reason for lifting a pitcher, without its numbers."""
     if reason.startswith("fatigue"):
         return "tired"
     if "past historical leash" in reason:
         return "at his usual limit"
+    if "nobody goes further" in reason:
+        return "as far as anyone goes"
     if reason.startswith("3rd time"):
-        return "tiring, with the hitters seeing him a third time"
+        return "tiring in a close game"
     if reason.startswith("knocked out"):
         return "hit hard early"
-    return "due to come out"
+    return UNKNOWN_REASON
 
 
 class WebGame:
@@ -418,20 +427,26 @@ class WebGame:
             self.state.away_pitcher_id if side == "away" else self.state.home_pitcher_id
         )
 
-    def _condition(self, side: str) -> str:
-        """How close the pitcher is to the point where the manager AI lifts him."""
-        role = self.ctxs[side].card.pitchers.get(self._pitcher(side))
-        if role is None:
-            return ""
+    def _condition(self, side: str) -> dict:
+        """How tired the pitcher is, and whether he usually goes much further.
+
+        Two separate things: a reliever used for four batters a game is near his
+        limit long before he is tired.
+        """
         fatigue = (
             self.state.away_pitcher_fatigue if side == "away"
             else self.state.home_pitcher_fatigue
         )
-        used = max(
-            fatigue.current_fatigue / role.leash_fatigue,
-            fatigue.batters_faced / role.leash_bf,
-        )
-        return "fresh" if used < 0.6 else "tiring" if used < 1 else "tired"
+        tired = fatigue.current_fatigue
+        role = self.ctxs[side].card.pitchers.get(self._pitcher(side))
+        return {
+            "condition": (
+                "fresh" if tired < _TIRING else "tiring" if tired < _TIRED else "tired"
+            ),
+            "near_limit": (
+                role is not None and fatigue.batters_faced >= 0.85 * role.leash_bf
+            ),
+        }
 
     def _change_pitcher(self, side: str, player_in: str, reason: str = "") -> None:
         team, player_out = self.teams[side], self._pitcher(side)
@@ -489,7 +504,7 @@ class WebGame:
                     "id": pitcher,
                     "name": full_name(pitching, pitcher),
                     "faced": self.workloads[self.fielding_side].get(pitcher, 0),
-                    "condition": self._condition(self.fielding_side),
+                    **self._condition(self.fielding_side),
                     **season_pitching(pitching.pitching_stats.get(pitcher)),
                 },
             }

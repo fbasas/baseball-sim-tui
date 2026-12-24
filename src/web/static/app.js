@@ -299,7 +299,7 @@ async function game(id, onLeave) {
   function speak(entries) {
     speechSynthesis.cancel();
     return new Promise((done) => {
-      const words = new SpeechSynthesisUtterance(entries.map((e) => e.text).join(" "));
+      const words = new SpeechSynthesisUtterance(entries.map((e) => `${e.text} ${changeNote(e)}`).join(" "));
       words.onend = words.onerror = done;
       speechSynthesis.speak(words);
     });
@@ -377,8 +377,8 @@ async function game(id, onLeave) {
       h("div", {}, h("span", { class: "dim" }, "At bat"), h("strong", {}, batter.name),
         h("span", { class: "dim" }, `${batter.today} today. Season: ${batter.avg}, ${batter.hr} HR, ${batter.rbi} RBI`)),
       h("div", {}, h("span", { class: "dim" }, "Pitching"), h("strong", {}, pitcher.name),
-        pitcher.condition && h("span", { class: `condition ${pitcher.condition}` }, pitcher.condition),
-        h("span", { class: "dim" }, `${pitcher.faced} faced. Season: ${pitcher.record}, ${pitcher.era} ERA`)),
+        h("span", { class: `condition ${pitcher.condition}` }, pitcher.condition),
+        h("span", { class: "dim" }, `${pitcher.faced} faced${pitcher.near_limit ? ", near his usual limit" : ""}. Season: ${pitcher.record}, ${pitcher.era} ERA`)),
       h("div", { style: "grid-column: 1 / -1" }, words));
   }
 
@@ -421,10 +421,10 @@ async function game(id, onLeave) {
 
   /** Who made a pitching change and why, under the announcer's line. */
   function changeNote({ type, facts }) {
-    if (type !== "change" || !facts.by_computer) return null;
+    if (type !== "change" || !facts.by_computer) return "";
     const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-    return h("span", { class: "why" }, `Computer manager: ${facts.player_out} was ${facts.why}. `
-      + `${plural(facts.batters_faced, "batter")} faced, ${plural(facts.runs_allowed, "run")} allowed.`);
+    return `Computer manager: ${facts.player_out} was ${facts.why}. `
+      + `${plural(facts.batters_faced, "batter")} faced, ${plural(facts.runs_allowed, "run")} allowed.`;
   }
 
   function draw(entries) {
@@ -434,7 +434,7 @@ async function game(id, onLeave) {
     drawCard("home");
     drawBench();
     call.append(...entries.map((e) => h("p", { class: `${e.type} ${e.tone}`.trim() }, e.text,
-      e.type === "play" && e.facts.runs > 0 && h("span", { class: "tally" }, `${e.score[0]}-${e.score[1]}`), changeNote(e))));
+      e.type === "play" && e.facts.runs > 0 && h("span", { class: "tally" }, `${e.score[0]}-${e.score[1]}`), changeNote(e) && h("span", { class: "why" }, changeNote(e)))));
     call.scrollTop = call.scrollHeight;
     if (view.finished) {
       playing = false;
@@ -503,6 +503,8 @@ async function season(id) {
         : h("p", {}, `Day ${s.day + 1} of ${s.days}. `,
           s.next_game && h("span", { class: "dim" }, `Your next game: ${s.next_game.away} at ${s.next_game.home}, day ${s.next_game.day + 1}.`)),
       !s.finished && h("div", { class: "controls" }, buttons),
+      s.next_game && h("p", { class: "dim" }, "If you simulate one of your team's games, the computer manages your team in it, pitchers included. "
+        + "\"Sim up to your game\" leaves the next one for you."),
       h("h2", {}, "Standings"),
       table([["Team", (r) => h("button", { class: "plain", onclick: showTeam(r.key) }, r.team)],
         ...["W", "L", "PCT", "GB", "RS", "RA"].map((k) => [k, k, 1])],
