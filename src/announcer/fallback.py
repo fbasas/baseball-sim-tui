@@ -47,7 +47,7 @@ def _plain(m: Moment) -> str:
         text += f" {' and '.join(m['scored'])} scored." if len(m["scored"]) < 3 else f" {m['runs']} runs scored."
         text += f" {_score(m['teams'], m['score_after'])}."
     if m["game_over"]:
-        text += " The game is over."
+        text += " And that's the ball game."
     return text
 
 
@@ -89,7 +89,7 @@ def call(m: Moment, seed: str) -> str:
         if m["runs"]:
             text += f" {_score(m['teams'], m['score_after'])}."
         if m["game_over"]:
-            text += f" The game is over in the {ordinal(m['inning'])}."
+            text += " And that's the ball game." + ("" if m["runs"] else f" {_score(m['teams'], m['score_after'])}.")
         if not checker.check(text, m, known):
             return text
     return _plain(m)

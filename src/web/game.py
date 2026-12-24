@@ -10,6 +10,7 @@ import dataclasses
 from typing import Dict, List, Optional, Tuple
 
 from src.announcer import GameReporter, fallback
+from src.announcer.reveal import told_after
 from src.data.models import BattingStats, PitchingStats
 from src.game.autoplay import (
     _starter_throws,
@@ -165,6 +166,10 @@ class WebGame:
         self.voice = voice
         self.reporter: Optional[GameReporter] = GameReporter(away, home, background)
         self.new_calls: List[Tuple[int, dict]] = []  # (log entry, facts), to be saved
+        # Log entry -> the board as it stood after it, for a listener who follows
+        # play by play: the screen must not get ahead of the announcer.
+        self.boards: Dict[int, dict] = {}
+        self._following = False
         # Running counts for the announcer; reset as the comments below say.
         self.retired_in_a_row = 0  # by the current pitchers' side
         self.half_hits = 0  # this half-inning
@@ -305,7 +310,10 @@ class WebGame:
             "outs": self.state.outs,
             "score": [self.state.away_score, self.state.home_score],
             "facts": facts,
+            "told": told_after(text, moment),
         })
+        if self._following:
+            self.boards[len(self.log) - 1] = self.board()
 
     # --- Playing -------------------------------------------------------------
 
@@ -314,6 +322,7 @@ class WebGame:
         if self.finished:
             raise Conflict("This game is over.")
         start = (self.state.inning, self.state.half)
+        self._following = until == "play"
         for turn in range(_MAX_PLATE_APPEARANCES):
             if self.needs_pitcher:
                 if turn:
@@ -485,7 +494,7 @@ class WebGame:
         """The substitutions the user could make right now."""
         side = self.user_side
         if side is None or self.finished:
-            return {"kind": None, "players": []}
+            return {"kind": None, "players": [], "replaces": None}
         team, view = self.teams[side], self._view(side)
         if side == self.fielding_side:
             in_lineup = set(view.lineup)
@@ -495,7 +504,7 @@ class WebGame:
                 for pid in view.available_pitchers if pid not in in_lineup
             ]
             players.sort(key=lambda p: (-p["saves"], p["starts"], p["name"]))
-            return {"kind": "pitcher", "players": players}
+            return {"kind": "pitcher", "players": players, "replaces": self._pitcher(side)}
         players = [
             {"id": pid, "name": full_name(team, pid),
              **season_batting(_recorded(team, pid))}
@@ -505,15 +514,28 @@ class WebGame:
         players.sort(
             key=lambda p: (-_recorded(team, p["id"]).at_bats, p["name"])
         )
-        return {"kind": "hitter", "players": players}
+        batter = team.lineup.get_batter(self.state.current_batting_index).player_id
+        return {"kind": "hitter", "players": players, "replaces": batter}
 
-    def substitute(self, player_in: str) -> None:
-        """Bring in a reliever or a pinch hitter for the user's team."""
+    def substitute(
+        self, player_in: str, replaces: Optional[str] = None, kind: Optional[str] = None
+    ) -> None:
+        """Bring in a reliever or a pinch hitter for the user's team.
+
+        ``replaces`` is the man the user meant to take out, and ``kind`` the job
+        ("pitcher" or "hitter"). They may have chosen while a play was still being
+        told, and by now it can be someone else's turn, or the pitcher's own turn
+        to bat.
+        """
         if self.finished:
             raise Conflict("This game is over.")
         if self.user_side is None:
             raise Conflict("You're listening to this game, not managing it.")
         options = self.options()
+        if (replaces is not None and replaces != options["replaces"]) or \
+                (kind is not None and kind != options["kind"]):
+            raise Conflict("That play was already under way, so it was too late for the change. "
+                           "Nobody was replaced.")
         if player_in not in {p["id"] for p in options["players"]}:
             raise Conflict("That player isn't available right now.")
         if options["kind"] == "pitcher":
@@ -594,8 +616,8 @@ class WebGame:
 
     # --- What the browser sees -------------------------------------------------
 
-    def view(self, since: int = 0) -> dict:
-        """The whole screen as JSON; ``since`` trims the log to newer entries."""
+    def board(self) -> dict:
+        """The scoreboard, the situation and the box score as they stand."""
         state = self.state
         at_bat = None
         if not self.finished:
@@ -621,16 +643,7 @@ class WebGame:
             }
         runners = state.base_state
         return {
-            "label": self.label,
-            "real": self.real and {
-                "gid": self.real["gid"], "replay": False, "caution": "",
-                "result": self.real["result"] if self.finished else "",
-            },
-            "needs_pitcher": self.needs_pitcher,
-            "user_side": self.user_side,
             "finished": self.finished,
-            "voice": self.voice,
-            "can_announce": self.reporter is not None and not self.finished,
             "inning": state.inning,
             "half": state.half.name.lower(),
             "batting": self.batting_side,
@@ -641,6 +654,21 @@ class WebGame:
             ],
             "at_bat": at_bat,
             "teams": {side: self._team_view(side) for side in SIDES},
+        }
+
+    def view(self, since: int = 0) -> dict:
+        """The whole screen as JSON; ``since`` trims the log to newer entries."""
+        return {
+            **self.board(),
+            "label": self.label,
+            "real": self.real and {
+                "gid": self.real["gid"], "replay": False, "caution": "",
+                "result": self.real["result"] if self.finished else "",
+            },
+            "needs_pitcher": self.needs_pitcher,
+            "user_side": self.user_side,
+            "voice": self.voice,
+            "can_announce": self.reporter is not None and not self.finished,
             "options": self.options(),
             "log": self.log[since:],
             "log_size": len(self.log),

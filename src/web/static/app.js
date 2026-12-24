@@ -365,29 +365,45 @@ async function newSeason() {
 
 // --- A game ----------------------------------------------------------------
 
-const PACE_MS = 3500; // between plays when listening without the voice
-const READING_MS = 240; // a word, so that longer calls stay up long enough to read
 const CALL_WAIT_MS = 9000; // then the canned line will have to do
+const LINE_GAP_MS = 900; // between two lines about the same play
+const PLAY_GAP_MS = 1700; // between plays when listening
+const VOICE_START_MS = 4000; // for the browser's voice to say something
+
+/** How long a word takes to say, with the breath after it: about 170 words a minute. */
+function wordMs(word) {
+  const breath = /(\.\.\.|\u2026|-|\u2014)$/.test(word) ? 600 : /[.!?]["')]*$/.test(word) ? 420 : /[,;:]$/.test(word) ? 160 : 0;
+  return 180 + 28 * Math.min(word.length, 12) + breath;
+}
 const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 async function game(id, onLeave) {
   let [view, { voices }] = await Promise.all([api(`games/${id}`), api("options")]);
+  // The server is always a play ahead. `shown` is the board as the announcer has
+  // told it so far, and `matchup` is the board at the start of the present play:
+  // its batter and pitcher stay up until the call is over.
+  let shown = view;
+  let matchup = view;
   const log = view.log;
   const lines = []; // the element showing each log entry
+  let nowFrom = 0; // the first entry of the play in front; older ones are in the log
   let playing = false;
   let timer = null;
 
   const board = h("div", { class: "scroll" });
   const situation = h("section", { class: "situation", "aria-label": "Situation" });
   const cards = { away: h("section", {}), home: h("section", {}) };
-  const call = h("div", { class: "call", role: "log", tabIndex: 0, "aria-label": "Play by play" });
+  const now = h("div", { class: "onair" });
+  const heard = h("p", { class: "unseen", role: "status" }); // for screen readers: whole lines, not words
+  const call = h("div", { class: "call", tabIndex: 0, role: "region", "aria-label": "Earlier plays, latest first" });
   const bench = h("form", { class: "bench" });
   const mustChange = h("p", { role: "status", hidden: true }, "Your pitcher left the game for a pinch hitter. Choose a new one to go on.");
   const after = h("div", {});
+  const earlier = h("h2", { hidden: true }, "Earlier");
 
   const voice = h("input", { type: "checkbox", onchange: () => { if (!voice.checked) speechSynthesis.cancel(); } });
   const listen = h("button", { type: "button", "aria-pressed": "false", onclick: () => setPlaying(!playing) }, "Listen");
-  const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => advance("play")) }, "Next play");
+  const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => (speaking ? skip() : advance("play"))) }, "Next play");
   const half = h("button", { type: "button", onclick: action(() => advance("half")) }, "Finish half");
   const end = h("button", { type: "button", onclick: action(() => { setPlaying(false); return advance("end"); }) }, "Finish game");
   const announcer = voiceMenu(voices, view.voice, { "aria-label": "Announcer", onchange: () => chooseVoice() });
@@ -398,15 +414,18 @@ async function game(id, onLeave) {
 
   // One request at a time, whichever button, key or timer asked for it.
   let pending = Promise.resolve();
-  function show(fresh, whole) {
-    if (whole) {
+  function show(fresh, how) {
+    if (how === "whole") {
       log.length = 0;
       lines.length = 0;
+      nowFrom = 0;
+      fill(now);
       fill(call);
     }
     log.push(...fresh.log);
     view = fresh;
-    draw(fresh.log);
+    if (how === "spoken") telling = tell(fresh.log).catch(warn);
+    else showAtOnce(fresh.log);
     collectCalls();
     return fresh.log;
   }
@@ -431,17 +450,140 @@ async function game(id, onLeave) {
     }
     collecting = false;
   }
-  function putCall({ entry, text, state }) {
-    const spoken = log[entry];
-    if (!spoken || !waiting(spoken) || state === "waiting") return;
-    Object.assign(spoken, { text, state });
-    const atEnd = call.scrollHeight - call.scrollTop - call.clientHeight < 40;
-    lines[entry].replaceWith(lines[entry] = drawLine(spoken));
-    if (atEnd) call.scrollTop = call.scrollHeight;
+  function putCall({ entry, text, state, told }) {
+    const line = log[entry];
+    if (!line || !waiting(line) || state === "waiting") return;
+    Object.assign(line, { text, state, told });
+    if (lines[entry] && entry !== speaking?.entry) redraw(entry); // else when it has been said
     drawBooth();
   }
-  async function called(entries) {
-    for (const give = Date.now() + CALL_WAIT_MS; entries.some(waiting) && !left && Date.now() < give;) await sleep(100);
+  async function called(entries, turn = {}) {
+    for (const give = Date.now() + CALL_WAIT_MS; entries.some(waiting) && !left && !turn.skip && Date.now() < give;) await sleep(100);
+  }
+
+  // --- Telling a play: the words come at the pace of speech, and the board
+  // changes only when the announcer has given the result away.
+
+  let speaking = null; // {skip, entry} while a play is being told
+  let telling = Promise.resolve();
+  const skip = () => { if (speaking) speaking.skip = true; };
+
+  async function tell(entries) {
+    const turn = speaking = { skip: false, entry: -1 };
+    const first = log.length - entries.length;
+    latest++; // whatever was being read aloud is old news
+    moveDown();
+    drawControls();
+    mustChange.hidden = true; // until this has been told
+    try {
+      for (const [i, entry] of entries.entries()) {
+        if (left) return;
+        if (i > 0) await rest(LINE_GAP_MS, turn);
+        await sayLine(entry, first + i, turn, entry.board ?? (i === entries.length - 1 ? view : null));
+      }
+    } finally {
+      speaking = null;
+      if (!left) caughtUp();
+    }
+  }
+
+  /** Wait, unless the listener skips ahead. */
+  async function rest(ms, turn) {
+    for (const until = Date.now() + ms; !turn.skip && !left && Date.now() < until;) await sleep(50);
+  }
+
+  async function sayLine(entry, index, turn, board) {
+    if (waiting(entry)) {
+      const pause = h("p", { class: "dim" }, "\u2026");
+      now.append(pause);
+      await called([entry], turn);
+      pause.remove();
+    }
+    turn.entry = index;
+    const words = entry.text.split(/\s+/).filter(Boolean);
+    const spans = words.map((word) => h("span", { class: "unsaid" }, `${word} `));
+    lines[index] = h("p", { class: entry.type, "aria-hidden": "true" }, spans);
+    now.append(lines[index]);
+    const told = Math.min(entry.told ?? words.length, words.length);
+    let said = 0;
+    let open = false;
+    const sayTo = (count) => {
+      while (said < count) spans[said++].className = "";
+      if (open || said < told || !board) return;
+      open = true;
+      // The man at bat stays up while the announcer is still talking about him.
+      showBoard(board, entry.type === "play");
+    };
+
+    let speech = voice.checked && !turn.skip ? utter(`${entry.text} ${changeNote(entry)}`) : null;
+    const begun = performance.now();
+    const giveUp = begun + VOICE_START_MS + 3 * words.reduce((sum, word) => sum + wordMs(word), 0);
+    let due = begun + 300;
+    let quiet = 0; // since when the voice has said nothing
+    while (!turn.skip && !left && !speech?.ended && (said < words.length || speech)) {
+      const time = performance.now();
+      quiet = speech?.started && !speechSynthesis.speaking ? quiet || time : 0;
+      if (speech && (speech.failed || time > giveUp || (quiet && time - quiet > 500)
+          || (!speech.started && time - begun > VOICE_START_MS))) {
+        if (!speech.failed) speechSynthesis.cancel();
+        speech = null; // turned off, stuck, or no voice after all: go on in silence
+        due = time;
+      } else if (speech?.word) {
+        sayTo(Math.min(speech.word, words.length)); // the voice says where it is
+      } else if (speech && !speech.started) {
+        due = time;
+      } else {
+        // A voice that doesn't say where it is may be behind: the news waits for its end.
+        const limit = speech ? Math.max(0, told - 1) : words.length;
+        while (said < limit && time >= due) {
+          due += wordMs(words[said]);
+          sayTo(said + 1);
+        }
+      }
+      await sleep(40);
+    }
+    if (left) return;
+    if (speech && !speech.ended) speechSynthesis.cancel();
+    sayTo(words.length);
+    turn.entry = -1;
+    redraw(index);
+    heard.textContent = `${entry.text} ${changeNote(entry)}`;
+    // Bring up the next batter, unless the inning or the game is over.
+    if (board && shown.outs < 3 && !view.finished) showBoard(shown, false);
+  }
+
+  function utter(text) {
+    const words = new SpeechSynthesisUtterance(text);
+    const speech = { words, started: false, ended: false, failed: false, word: 0 };
+    words.onstart = () => { speech.started = true; };
+    words.onend = () => { speech.ended = true; };
+    words.onerror = () => { speech.failed = true; };
+    words.onboundary = (event) => {
+      if (event.name !== "sentence") speech.word = text.slice(0, event.charIndex).split(/\s+/).filter(Boolean).length + 1;
+    };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(words);
+    return speech;
+  }
+
+  /** Clear the front for the next play. */
+  function moveDown() {
+    for (; nowFrom < lines.length; nowFrom++) call.prepend(lines[nowFrom]);
+    fill(now);
+    earlier.hidden = !call.firstChild;
+  }
+  function redraw(index) {
+    lines[index].replaceWith(lines[index] = drawLine(log[index]));
+  }
+  /** Show lines without telling them: a jump ahead, or a game just opened. */
+  function showAtOnce(entries) {
+    moveDown();
+    lines.push(...entries.map(drawLine));
+    const last = Math.max(0, log.findLastIndex((e) => e.type === "play" || e.type === "opening"));
+    for (; nowFrom < last; nowFrom++) call.prepend(lines[nowFrom]);
+    now.append(...lines.slice(nowFrom));
+    showBoard(view, false);
+    caughtUp();
   }
   const chooseVoice = action(async () => {
     try {
@@ -453,7 +595,8 @@ async function game(id, onLeave) {
   function drawBooth() {
     // Another tab may have changed it. Don't move it under someone choosing.
     if (document.activeElement !== announcer) announcer.value = view.voice ?? "";
-    booth.hidden = !voices.length || !view.can_announce;
+    // It goes when the game is over, so not before the last play has been told.
+    if (!speaking) booth.hidden = !voices.length || !view.can_announce;
     const last = log.findLast((e) => e.state && !waiting(e));
     boothNote.hidden = booth.hidden || !view.voice;
     const trouble = {
@@ -464,8 +607,12 @@ async function game(id, onLeave) {
     const text = trouble ?? `${about} ${AI_COST} If you finish a half or a game at once, it calls only the last play.`;
     if (boothNote.textContent !== text) boothNote.textContent = text;
   }
-  function change(path, body) {
+  /** Change the game and tell what happened. A call still going on is cut short,
+      unless `polite`. */
+  function change(path, body, { polite = false, spoken = true } = {}) {
     const run = pending.then(async () => {
+      if (!polite) skip();
+      await telling;
       if (view.finished) return [];
       let fresh;
       try {
@@ -473,13 +620,13 @@ async function game(id, onLeave) {
       } catch (error) {
         // Refused, perhaps because another tab moved this game on: catch up.
         if (!(error instanceof TypeError)) {
-          const now = await api(`games/${id}`).catch(() => null);
-          if (now && now.log_size !== log.length) show(now, true);
+          const current = await api(`games/${id}`).catch(() => null);
+          if (current && current.log_size !== log.length) show(current, "whole");
         }
         throw error;
       }
-      if (fresh.log_size === log.length + fresh.log.length) return show(fresh, false);
-      show(await api(`games/${id}`), true); // another tab played some of it
+      if (fresh.log_size === log.length + fresh.log.length) return show(fresh, spoken ? "spoken" : "at once");
+      show(await api(`games/${id}`), "whole"); // another tab played some of it
       return log.slice(-fresh.log.length || log.length);
     });
     pending = run.catch(() => {});
@@ -487,33 +634,23 @@ async function game(id, onLeave) {
   }
 
   async function advance(until) {
-    const heard = await change("advance", { until });
-    if (!playing && voice.checked) readOut(heard.slice(-2));
+    const jump = until !== "play";
+    const lately = await change("advance", { until }, { spoken: !jump });
+    if (jump && voice.checked) readOut(lately.slice(-2));
   }
 
+  /** Read out the end of a jump, which is on the screen already. */
   let latest = 0;
   async function readOut(entries) {
     const turn = ++latest;
-    speechSynthesis.cancel();
     await called(entries);
-    if (turn === latest && !left && !playing && voice.checked) speak(entries);
-  }
-
-  function speak(entries) {
-    speechSynthesis.cancel();
-    return new Promise((done) => {
-      const words = new SpeechSynthesisUtterance(entries.map((e) => `${e.text} ${changeNote(e)}`).join(" "));
-      words.onend = words.onerror = done;
-      speechSynthesis.speak(words);
-    });
+    if (turn === latest && !left && voice.checked) utter(entries.map((e) => `${e.text} ${changeNote(e)}`).join(" "));
   }
 
   function setPlaying(on) {
     playing = on && !view.finished;
     clearTimeout(timer);
-    listen.textContent = playing ? "Pause" : "Listen";
-    listen.setAttribute("aria-pressed", String(playing));
-    if (!playing && "speechSynthesis" in window) speechSynthesis.cancel();
+    drawControls();
     if (playing) keepPlaying(++listening);
   }
 
@@ -521,31 +658,41 @@ async function game(id, onLeave) {
   async function keepPlaying(turn) {
     const stopped = () => !playing || turn !== listening;
     try {
-      const heard = await change("advance", { until: "play" });
-      if (view.finished) {
-        if (voice.checked) readOut(heard); // the sign-off
-        return;
-      }
+      await telling;
       if (stopped()) return;
-      await called(heard);
+      await change("advance", { until: "play" }, { polite: true });
+      await telling;
       if (stopped()) return;
-      if (voice.checked) await speak(heard);
-      if (stopped()) return;
-      const words = heard.map((e) => e.text).join(" ").split(" ").length;
-      timer = setTimeout(() => keepPlaying(turn), voice.checked ? 400 : Math.max(PACE_MS, words * READING_MS));
+      timer = setTimeout(() => keepPlaying(turn), PLAY_GAP_MS);
     } catch (error) {
       setPlaying(false);
       warn(error);
     }
   }
 
+  function drawControls() {
+    next.textContent = speaking ? "Skip ahead" : "Next play";
+    listen.textContent = playing ? "Pause" : "Listen";
+    listen.setAttribute("aria-pressed", String(playing));
+  }
+
+  /** `during` a play, its batter and pitcher stay up. */
+  function showBoard(board, during) {
+    shown = board;
+    if (!during) matchup = board;
+    drawBoard();
+    drawSituation();
+    drawCard("away");
+    drawCard("home");
+  }
+
   function drawBoard() {
-    const shown = Math.max(9, view.inning);
+    const columns = Math.max(9, shown.inning);
     const row = (side) => {
-      const team = view.teams[side];
-      const cells = Array.from({ length: shown }, (_, i) => {
+      const team = shown.teams[side];
+      const cells = Array.from({ length: columns }, (_, i) => {
         const runs = team.innings[i];
-        const now = !view.finished && side === view.batting && i === view.inning - 1;
+        const now = !shown.finished && side === shown.batting && i === shown.inning - 1;
         return h("td", { class: now ? "now" : null }, runs === null ? "X" : runs ?? "");
       });
       return h("tr", {}, h("th", { scope: "row" }, h("span", { class: "long" }, `${team.year} ${team.name}`),
@@ -553,14 +700,14 @@ async function game(id, onLeave) {
         h("td", { class: "total gap" }, team.runs), h("td", {}, team.hits), h("td", {}, team.errors));
     };
     fill(board, h("table", { class: "linescore" },
-      h("thead", {}, h("tr", {}, h("th", {}), Array.from({ length: shown }, (_, i) => h("th", { scope: "col" }, i + 1)),
+      h("thead", {}, h("tr", {}, h("th", {}), Array.from({ length: columns }, (_, i) => h("th", { scope: "col" }, i + 1)),
         h("th", { class: "gap", scope: "col" }, "R"), h("th", { scope: "col" }, "H"), h("th", { scope: "col" }, "E"))),
       h("tbody", {}, row("away"), row("home"))));
   }
 
   function diamond() {
     const names = ["first", "second", "third"];
-    const on = view.bases.map((name, i) => name && `${name} on ${names[i]}`).filter(Boolean);
+    const on = shown.bases.map((name, i) => name && `${name} on ${names[i]}`).filter(Boolean);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 54 44");
     svg.setAttribute("class", "diamond");
@@ -570,21 +717,21 @@ async function game(id, onLeave) {
       const base = document.createElementNS("http://www.w3.org/2000/svg", "rect");
       Object.entries({ x, y, width: 12, height: 12, transform: `rotate(45 ${x + 6} ${y + 6})` })
         .forEach(([k, v]) => base.setAttribute(k, v));
-      if (view.bases[i]) base.setAttribute("class", "on");
+      if (shown.bases[i]) base.setAttribute("class", "on");
       svg.append(base);
     });
     return { svg, words: on.join(", ") || "Bases empty" };
   }
 
   function drawSituation() {
-    situation.hidden = view.finished;
-    if (view.finished) return;
-    const { batter, pitcher } = view.at_bat;
+    situation.hidden = shown.finished;
+    if (shown.finished) return;
+    const { batter, pitcher } = matchup.at_bat;
     const { svg, words } = diamond();
     fill(situation,
       h("div", { class: "count" }, svg, h("div", {},
-        h("strong", {}, `${view.half === "top" ? "Top" : "Bottom"} of the ${ordinal(view.inning)}`),
-        h("span", { class: "dim" }, `${view.outs} out`))),
+        h("strong", {}, `${shown.half === "top" ? "Top" : "Bottom"} of the ${ordinal(shown.inning)}`),
+        h("span", { class: "dim" }, `${shown.outs} out`))),
       h("div", {}, h("span", { class: "dim" }, "At bat"), h("strong", {}, batter.name),
         h("span", { class: "dim" }, `${batter.today} today.`,
           batter.avg && ` Season: ${batter.avg}, ${batter.hr} HR, ${batter.rbi} RBI`)),
@@ -596,8 +743,8 @@ async function game(id, onLeave) {
   }
 
   function drawCard(side) {
-    const team = view.teams[side];
-    const upNow = (b) => !view.finished && side === view.batting && b.active && b.slot === team.up;
+    const team = shown.teams[side];
+    const upNow = (b) => !shown.finished && side === matchup.batting && b.active && b.slot === matchup.teams[side].up;
     fill(cards[side],
       h("h2", {}, `${team.year} ${team.name}`, !view.real?.replay && h("span", { class: "dim" }, view.user_side === side ? " (you)" : " (computer)")),
       h("div", { class: "card" },
@@ -610,12 +757,14 @@ async function game(id, onLeave) {
 
   let benchShown = "";
   let benchKind = null;
+  let benchFor = null; // the man the choice would replace
   function drawBench() {
-    const { kind, players } = view.options;
+    const { kind, players, replaces } = view.options;
     bench.hidden = !kind;
     mustChange.hidden = !view.needs_pitcher;
+    benchFor = replaces;
     // Leave the menu alone while it is still right: the user may be choosing.
-    const wanted = JSON.stringify(view.options);
+    const wanted = JSON.stringify([kind, players]);
     if (!kind || wanted === benchShown) return;
     benchShown = wanted;
     // A choice holds only for the same job: a chosen reliever isn't a pinch hitter.
@@ -627,10 +776,7 @@ async function game(id, onLeave) {
         option(p.id, kind === "pitcher" ? `${p.name}, ${p.record}, ${p.era} ERA` : `${p.name}, ${p.avg}, ${p.hr} HR`, p.id === chosen)));
     fill(bench, choice, h("button", { disabled: players.length === 0 },
       kind === "pitcher" ? "Change pitcher" : "Send up to hit"));
-    bench.onsubmit = action(async () => {
-      const heard = await change("substitute", { player_in: choice.value });
-      if (voice.checked && !playing) readOut(heard);
-    });
+    bench.onsubmit = action(() => change("substitute", { player_in: choice.value, replaces: benchFor, kind }));
   }
 
   /** Who made a pitching change and why, under the announcer's line. */
@@ -645,20 +791,14 @@ async function game(id, onLeave) {
     e.type === "play" && e.facts.runs > 0 && h("span", { class: "tally" }, `${e.score[0]}-${e.score[1]}`),
     changeNote(e) && h("span", { class: "why" }, changeNote(e)));
 
-  function draw(entries) {
+  /** The announcer has told everything the server has. */
+  function caughtUp() {
+    if (view.finished) playing = false;
     drawBooth();
-    drawBoard();
-    drawSituation();
-    drawCard("away");
-    drawCard("home");
     drawBench();
-    const fresh = entries.map(drawLine);
-    lines.push(...fresh);
-    call.append(...fresh);
-    call.scrollTop = call.scrollHeight;
+    drawControls();
+    controls.hidden = view.finished;
     if (view.finished) {
-      playing = false;
-      controls.hidden = true;
       const [href, text] = view.season_id ? [`#/season/${view.season_id}`, "Back to the league"]
         : view.real ? ["#/real", "Find another real game"] : ["#/new-game", "Play another game"];
       fill(after, view.real?.result && h("p", {}, view.real.result), h("p", {}, h("a", { href }, text)));
@@ -668,24 +808,27 @@ async function game(id, onLeave) {
   const onKey = (event) => {
     if (event.code !== "Space" || event.target.closest("button, select, input, a")) return;
     event.preventDefault();
-    if (!view.finished && !event.repeat) next.click();
+    if (!controls.hidden && !event.repeat) next.click();
   };
   document.addEventListener("keydown", onKey);
   onLeave(() => {
     left = true;
     setPlaying(false);
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
     document.removeEventListener("keydown", onKey);
   });
 
   document.title = view.label;
-  draw(log);
+  showBoard(view, false);
+  drawBooth();
+  if (log.length === 1 && !view.finished) telling = tell(log).catch(warn); // a new game: say hello
+  else showAtOnce(log);
   collectCalls();
-  requestAnimationFrame(() => { call.scrollTop = call.scrollHeight; });
   return [
     board, situation,
     h("div", { class: "booth" }, cards.away,
       h("section", { class: "radio" }, view.real?.caution && h("p", { class: "dim" }, view.real.caution),
-        controls, booth, boothNote, mustChange, bench, after, call), cards.home),
+        controls, mustChange, bench, now, heard, after, earlier, call, booth, boothNote), cards.home),
   ];
 }
 

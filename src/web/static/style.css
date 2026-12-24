@@ -87,18 +87,28 @@ tbody tr { border-top: 1px solid var(--rule); }
 .controls input[type=checkbox] { min-height: 0; accent-color: var(--lamp); }
 .announcer label { display: flex; align-items: center; gap: 8px; }
 .announcer select { flex: 0 1 280px; min-width: 0; }
+.announcer { margin-top: 12px; }
 .announcer + p { margin: 6px 0 0; font-size: 12px; }
-.call .waiting { color: var(--dim); }
 .bench { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .bench select { flex: 1 1 220px; min-width: 0; }
-.call { font: 17px/1.55 var(--voice); height: max(260px, calc(100vh - 430px)); overflow-y: auto; border-top: 1px solid var(--rule); padding: 4px 8px 4px 0; }
-.call p { margin: 10px 0; max-width: 62ch; }
-.call .half { color: var(--dim); border-bottom: 1px solid var(--rule); padding-bottom: 12px; }
-.call .change { font-style: italic; border-left: 3px solid var(--lamp); padding-left: 10px; }
-.call .why { display: block; font: 13px/1.5 var(--board); color: var(--lamp); }
+/* The play being called: large, and alone at the top. Its words are laid out from
+   the start and hidden until they are said, so that nothing moves. */
+.onair { font: 25px/1.4 var(--voice); min-height: 7.4em; border-top: 1px solid var(--rule); padding-top: 14px; }
+.onair p { margin: 0 0 10px; max-width: 46ch; }
+.onair .half { font-size: 18px; color: var(--dim); }
+.onair .change { font-size: 20px; }
+.onair .unsaid { visibility: hidden; }
+.radio .waiting { color: var(--dim); }
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.radio h2 { font: 14px/1.5 var(--board); color: var(--dim); margin: 0 0 4px; }
+.call { font: 16px/1.5 var(--voice); height: max(200px, calc(100vh - 660px)); overflow-y: auto; border-block: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+.call p { margin: 8px 0; max-width: 62ch; }
+.call .half { color: var(--dim); border-top: 1px solid var(--rule); padding-top: 10px; margin-top: 12px; }
+.call p:first-child { border-top: 0; }
+.radio .change { font-style: italic; border-left: 3px solid var(--lamp); padding-left: 10px; }
+.radio .why { display: block; font: 13px/1.5 var(--board); color: var(--lamp); }
 .call .homer, .call .run, .call .final { font-weight: 700; }
-.call p:last-child { font-size: 21px; line-height: 1.45; }
-.call .tally { font: 13px var(--board); color: var(--lamp); white-space: nowrap; margin-left: 8px; }
+.radio .tally { font: 13px var(--board); color: var(--lamp); white-space: nowrap; margin-left: 8px; }
 
 /* Lists and forms */
 .list { list-style: none; margin: 0; padding: 0; }
@@ -133,5 +143,6 @@ legend { font: 700 17px var(--voice); padding: 0 10px 0 0; }
   .linescore .short { display: inline; }
   .linescore th, .linescore td { padding-inline: 4px; }
   .linescore .gap { padding-left: 10px; }
-  .call { height: 46vh; }
+  .onair { font-size: 21px; }
+  .call { height: 40vh; }
 }

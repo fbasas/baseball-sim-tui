@@ -84,6 +84,23 @@ added. If an import is cut off, run it again: until then no real game can be rea
 - When pitchers bat and you pinch-hit for yours, the game waits for you to choose
   a new one before your team takes the field.
 
+## The pace of a call
+
+A play is told word by word, at about 170 words a minute. With "Read aloud" on it
+keeps step with the browser's voice; if that voice doesn't report each word, the
+result waits until it has finished. The scoreboard, bases, outs and box score
+wait for the word that gives the result away. The batter and pitcher stay up
+until the call is over. "Skip ahead" (or Space) finishes a call at once. "Finish
+half" and "Finish game" show everything at once.
+
+The server plays the whole plate appearance first. For each line it sends `told`,
+how many words must be spoken before the result is out, and `board`, the screen
+as it stood after that line. `src/announcer/reveal.py` finds the word from
+phrases that settle the play, or from what follows it, such as the new score. On
+a hit it also waits for the runners' part of the story. If it isn't sure, the
+board waits for the end of the call, as it always does in a replay of a real
+game. The speed is set by `wordMs` in `src/web/static/app.js`.
+
 ## The AI announcer
 
 It is off until a listener picks an AI voice, in the new-game form or during a
@@ -92,10 +109,9 @@ The menu appears only if `ANNOUNCER_API_KEY` is set. On Railway it also needs
 `APP_PASSWORD`, so that strangers can't spend your money. `ANTHROPIC_API_KEY` is
 ignored, because it may be there for another tool.
 
-Each play shows a canned line at once. The model's words take its place, usually
-within a few seconds, and are saved with the game. "Listen" and "Read aloud"
-wait up to nine seconds for them. If you finish a half or a game at once, the AI
-calls only the last play. A voice turned on in mid-game is told the score, the
+The screen waits up to nine seconds for the model's words, which usually take two,
+and then makes do with a canned line. The words are saved with the game. If you
+finish a half or a game at once, the AI calls only the last play. A voice turned on in mid-game is told the score, the
 bases and each player's day so far.
 
 Spending:

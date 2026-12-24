@@ -119,6 +119,11 @@ class ReplayGame:
         self._played = 0
         self.log: List[dict] = []
         self.new_calls: list = []  # the AI announcer doesn't call real games
+        # Log entry -> the screen after it, as in ``WebGame``. The last line's is
+        # the view, so new players and the next inning wait until they are told.
+        self.boards: Dict[int, dict] = {}
+        self._board_told: Optional[dict] = None
+        self._following = False
 
         # Counts as of now. A "side" is "away" or "home" throughout.
         self._batting: Dict[Tuple[str, int], Counter] = {}
@@ -173,7 +178,11 @@ class ReplayGame:
             "type": kind, "text": text, "tone": tone,
             "inning": play.inning, "half": play.half, "outs": play.outs_before,
             "score": list(self._score.values()), "facts": facts,
+            # These lines are short, so the news waits for the last word.
+            "told": len(text.split()),
         })
+        if self._following:
+            self.boards[len(self.log) - 1] = self._board_told
 
     # --- Playing -------------------------------------------------------------
 
@@ -181,6 +190,7 @@ class ReplayGame:
         if self.finished:
             raise Conflict("This game is over.")
         start = self._half_now()
+        self._following = until == "play"
         while True:
             self._play_one()
             if self.finished or until == "play":
@@ -197,6 +207,8 @@ class ReplayGame:
         while True:
             row, play = self._now()
             self._count(row, play)
+            if self._following:
+                self._board_told = self._board(play.outs_after, play.bases_after)
             quiet = play.outcome == "NO_PLAY" and not play.runs
             if not quiet:
                 tone = (
@@ -332,38 +344,47 @@ class ReplayGame:
         if voice:
             raise Conflict("The AI announcer can't call a replay of a real game yet.")
 
-    def substitute(self, player_in: str) -> None:
+    def substitute(
+        self, player_in: str, replaces: Optional[str] = None, kind: Optional[str] = None
+    ) -> None:
         raise Conflict("This game is being replayed as it happened.")
 
     # --- What the browser sees -------------------------------------------------
 
     def view(self, since: int = 0) -> dict:
         """The same shape as ``WebGame.view``."""
-        row, play = self._now()
-        side = SIDES[play.batting_side]
+        play = self._now()[1]
         return {
+            **self._board(play.outs_before, play.bases_before),
             "label": self.label,
             "real": {
                 "gid": self.summary.gid, "replay": True, "result": "",
                 "caution": DEDUCED if self.summary.pbp == "deduced" else "",
             },
             "user_side": None,
-            "finished": self.finished,
             "voice": None,
             "can_announce": False,
+            "needs_pitcher": False,
+            "options": {"kind": None, "players": [], "replaces": None},
+            "log": self.log[since:],
+            "log_size": len(self.log),
+        }
+
+    def _board(self, outs: int, bases: Tuple[Optional[str], ...]) -> dict:
+        row, play = self._now()
+        side = SIDES[play.batting_side]
+        return {
+            "finished": self.finished,
             "inning": play.inning,
             "half": play.half,
             "batting": side,
-            "outs": play.outs_before,
-            "bases": list(play.bases_before),
+            "outs": outs,
+            "bases": list(bases),
             "at_bat": None if self.finished else {
                 "batter": self._batter_up(side, row["batter"]),
                 "pitcher": self._pitcher_now(other(side), row["pitcher"]),
             },
             "teams": {s: self._team_view(s) for s in SIDES},
-            "options": {"kind": None, "players": []},
-            "log": self.log[since:],
-            "log_size": len(self.log),
         }
 
     def _batter_up(self, side: str, key: int) -> dict:

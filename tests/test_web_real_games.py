@@ -1,7 +1,11 @@
 """Finding, replaying and re-simulating real games in the web app."""
 
+import json
+import shutil
 import sqlite3
+import subprocess
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -161,7 +165,9 @@ def test_a_replay_tells_the_real_game(client):
     assert seen[3]["at_bat"]["batter"]["name"] == "Vpin 1"
 
     whole = ok(client.get(f"/api/games/{game['id']}"))
-    assert whole["log"] == [entry for view in seen for entry in view["log"]]
+    assert whole["log"] == [
+        {key: value for key, value in entry.items() if key != "board"}
+        for view in seen for entry in view["log"]]
     away, home = whole["teams"]["away"], whole["teams"]["home"]
     assert (away["runs"], away["hits"], home["runs"], home["hits"]) == (2, 2, 1, 1)
     lines = {b["name"]: b for b in away["batters"]}
@@ -170,6 +176,50 @@ def test_a_replay_tells_the_real_game(client):
     # The run belongs to the pitcher who left, not the one it scored on.
     assert [(p["name"], p["R"]) for p in away["pitchers"]] == [("Visi 9", 1), ("Vrel 1", 0)]
     assert client.post(f"/api/games/{game['id']}/advance", json={}).status_code == 409
+
+
+def test_a_replay_keeps_its_news_until_it_is_told(client):
+    game = play_real(client, "replay")
+    for _ in range(3):
+        reply = advance(client, game)
+    # Visi 3 strikes out, and then a pinch hitter is announced.
+    play, change = reply["log"]
+    assert (play["type"], change["type"]) == ("play", "change")
+    assert play["told"] == len(play["text"].split())
+    assert (play["board"]["outs"], play["board"]["at_bat"]["batter"]["name"]) == (1, "Visi 3")
+    assert "Vpin 1" not in [b["name"] for b in play["board"]["teams"]["away"]["batters"]]
+    assert "board" not in change  # the last line's is the screen itself
+    assert reply["at_bat"]["batter"]["name"] == "Vpin 1"
+
+    reply = advance(client, game)  # a double play, the end of the half, a new pitcher
+    assert [entry["type"] for entry in reply["log"]] == ["play", "half", "change"]
+    for entry in reply["log"][:2]:
+        assert (entry["board"]["half"], entry["board"]["outs"]) == ("top", 3)
+        assert [p["name"] for p in entry["board"]["teams"]["away"]["pitchers"]] == ["Visi 9"]
+    assert (reply["half"], reply["outs"]) == ("bottom", 0)
+    while not reply["finished"]:
+        reply = advance(client, game)
+    assert not reply["log"][0]["board"]["finished"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_the_screen_shows_a_replay_as_it_is_told(client):
+    game = play_real(client, "replay")
+    replies = [advance(client, game)]
+    while not replies[-1]["finished"]:
+        replies.append(advance(client, game))
+    done = subprocess.run(
+        ["node", str(Path(__file__).parent / "support" / "screen.js")],
+        capture_output=True, text=True, timeout=60, check=True, encoding="utf-8",
+        input=json.dumps({"game": game, "options": ok(client.get("/api/options")), "replies": replies}))
+    changed = 0
+    for reply, states in zip(replies, json.loads(done.stdout), strict=True):
+        told = reply["log"][0]["told"]
+        for state in states[1:]:
+            if state["lines"] and 0 <= state["lines"][0] < told:
+                assert (state["board"], state["cards"]) == (states[0]["board"], states[0]["cards"])
+        changed += states[-1]["cards"] != states[0]["cards"]
+    assert changed == len(replies)
 
 
 def test_a_replay_cannot_be_changed(client):
@@ -326,6 +376,20 @@ def test_a_lifted_pitcher_waits_for_the_user_to_choose_another(client, tmp_path)
     slot = [(b["id"], b["position"]) for b in game["teams"]["away"]["batters"] if b["slot"] == 8]
     assert slot == [(f"L{VIS_P}", "P"), (f"L{PINCH}", "PH"), (f"L{RELIEVER}", "P")]
     assert advance(client, game, "end")["finished"]
+
+
+def test_a_change_of_pitcher_is_never_taken_for_a_pinch_hitter(client):
+    """The pitcher who ends a half can be the first man up in the next."""
+    game = play_real(client, "resim", manage="away")
+    url = f"/api/games/{game['id']}/substitute"
+    while game["at_bat"]["batter"]["id"] != f"L{VIS_P}" or game["batting"] != "away":
+        game = advance(client, game)
+    options = game["options"]
+    assert (options["kind"], options["replaces"]) == ("hitter", f"L{VIS_P}")
+    choice = {"player_in": f"L{PINCH}", "replaces": f"L{VIS_P}"}
+    late = client.post(url, json={**choice, "kind": "pitcher"})
+    assert late.status_code == 409 and "Nobody was replaced" in late.json()["detail"]
+    assert ok(client.post(url, json={**choice, "kind": "hitter"}))
 
 
 def test_the_computer_replaces_its_lifted_pitcher(db, lahman):  # noqa: F811

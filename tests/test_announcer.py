@@ -573,3 +573,144 @@ def test_a_failing_model_rests_longer_each_time_and_recovers():
     outages.failed(fatal=True)
     now[0] += 599
     assert outages.resting()
+
+
+LINER = dict(outcome="LINEOUT", what="Gehrig lined out.", fielder="SS", fielder_name="Reese", fielder_last="Reese")
+POPPED = dict(outcome="POPUP", what="Gehrig popped out.", fielder="SS", fielder_name="Reese", fielder_last="Reese")
+ERROR = dict(outcome="REACHED_ON_ERROR", what="Gehrig reached on an error.", outs_after=1,
+             bases_after=["Gehrig", "Ruth", None], **TO_REESE)
+
+WALK = dict(outcome="WALK", what="Gehrig walked.", outs_after=1, bases_after=["Gehrig", "Ruth", None])
+PLUNKED = {**WALK, "outcome": "HIT_BY_PITCH", "what": "Gehrig was hit by a pitch."}
+
+
+@pytest.mark.parametrize("text,changes", [
+    ("Gehrig hits it to Reese, and he takes care of it. Two down.", TO_REESE),
+    ("Gehrig taps one toward short. Reese throws him out.", TO_REESE),
+    ("Gehrig chops it to Reese, over to first, got him.", TO_REESE),
+    ("Gehrig gets under one. Reese has it, and that's two.", POPPED),
+    ("Gehrig hits it on the nose, but right at Reese. Two away.", LINER),
+    ("Gehrig sends one out to Furillo, who gathers it in. Two gone.", FLY),
+    ("Gehrig drops one into left, and there are two on for New York.", {**SINGLE, "hit_location": "left field"}),
+    ("Gehrig sends one through to center, and New York has two aboard.", {**SINGLE, "hit_location": "center field"}),
+    ("Gehrig hits it to Reese, and he drops it! Everybody's safe.", ERROR),
+    ("Gehrig grounds one to Reese, and the throw to first beats him.", TO_REESE),
+    ("Gehrig bounces to short, Reese to Hodges, and Ruth stays put.", TO_REESE),
+    ("Gehrig rips one down the right-field line for a double!",
+     dict(outcome="DOUBLE", what="Gehrig doubled.", outs_before=2, bases_after=[None, "Gehrig", "Ruth"],
+          hit_location="right-field line")),
+    ("Gehrig hits it to Reese, over for one, back to first for two!",
+     dict(outcome="GIDP", what="Gehrig grounded into a double play.", **INNING_OVER | {"outs_before": 1}, **TO_REESE)),
+    ("Gehrig bounds one down to Reese, over to first, in time.", TO_REESE),
+    ("Gehrig hits a high drive, and it's in the seats! 4 to 1, Yankees.", HOMER),
+    ("Newcombe blows it by Gehrig, and there are two away.", SWINGING),
+    ("Gehrig pops one up to Reese, and that's the inning.", {**POPPED, **INNING_OVER}),
+    ("Gehrig sends a fly ball to right, and Furillo is waiting for it.", {**FLY, "hit_location": "right field"}),
+    ("Gehrig sends a fly ball out there, and Furillo pulls it in.", FLY),
+    ("Gehrig bounces to Reese, over to Hodges, and Ruth is stranded at first.", {**TO_REESE, **INNING_OVER}),
+    ("Gehrig singles after grounding out his last time.", SINGLE),
+    ("Gehrig singles, and no run scores.", SINGLE),
+    ("Gehrig hits it to Reese for the last out. The Dodgers have beaten the Yankees 4 to 2.",
+     {**TO_REESE, **INNING_OVER, "game_over": True, "score_before": [4, 2], "score_after": [4, 2]}),
+    ("Gehrig grounds out to Reese with one aboard, and New York leaves nobody else to worry about.", TO_REESE),
+    ("Gehrig grounds out to Reese. He had reached base every other time. Two down.", TO_REESE),
+    ("Strike three on Gehrig, swinging. Two down.", SWINGING),
+    ("Gehrig hits it to Reese, who can't get him. He's safe at first.",
+     {**SINGLE, "outcome": "INFIELD_SINGLE", "what": "Gehrig beat out an infield single.", **{k: v for k, v in TO_REESE.items() if "field" in k}}),
+    ("Gehrig bounces it to Reese. There's one, and there's two!",
+     dict(outcome="GIDP", what="Gehrig grounded into a double play.", **INNING_OVER | {"outs_before": 1}, **TO_REESE)),
+])
+def test_a_result_told_in_the_announcers_own_way_is_clear(text, changes):
+    assert problems(text, **changes) == []
+
+
+@pytest.mark.parametrize("text,changes", [
+    ("Gehrig hits it to Reese.", TO_REESE),                                  # and then?
+    ("Gehrig skies one, and Reese has it. Two down.", TO_REESE),             # it was on the ground
+    ("Gehrig sends one to Reese, caught. Two down.", TO_REESE),
+    ("Gehrig bounces one to Reese, and that's two.", LINER),                 # it was in the air
+    ("Gehrig hits it to Reese, over to first, two down.", POPPED),
+    ("Gehrig hits it to Reese, who drops it! One of the two outs gets away.", TO_REESE),
+    ("Gehrig fans. Two down.", TO_REESE),
+    ("Gehrig hits it to Reese, and he legs it out. Two down.", TO_REESE),
+    ("Gehrig sends one to center, and it's caught.", {**SINGLE, "hit_location": "center field"}),
+    ("Gehrig hits it to Reese, who grounded out earlier.", TO_REESE),
+    ("Gehrig draws the walk. Two out.", TO_REESE),
+    ("Gehrig draws the walk. Two out.", FLY),
+    ("Gehrig sends one to Reese, a double play! Two out.", TO_REESE),
+    ("Gehrig goes down swinging, two away.", FLY),
+    ("Gehrig takes a third strike, called out. Two away.", FLY),
+    ("Gehrig sends one down there and beats it out. Two away.", TO_REESE),
+    ("Gehrig hits it on a line, and that's two.", FLY),
+    ("Gehrig sends one to center, and Snider is under it.", {**SINGLE, "hit_location": "center field"}),
+    ("Gehrig lines one to left, right at Meusel.", {**SINGLE, "hit_location": "left field"}),
+    ("Gehrig taps one to Reese, and the throw is late, safe. Two down.", TO_REESE),
+    ("Gehrig sends one to Furillo, and it falls in. Two gone.", FLY),
+    ("Gehrig hits it to Reese, over to Hodges, two away.", LINER),
+    ("Gehrig bunts one to Reese, and that's two.", LINER),
+    ("Newcombe has had enough of Gehrig, and that's two.", TO_REESE),        # nobody hit anything
+    ("Gehrig hits it to center, and he's thrown out.", {**SINGLE, "hit_location": "center field"}),
+    ("Gehrig hits it, and he's aboard on the error.", SINGLE),
+    ("Newcombe hits Gehrig in the ribs, and he's aboard.", SINGLE),
+    ("Gehrig is aboard, and Ruth is forced.", SINGLE),
+    ("Gehrig takes his base after the pitch hits him.", WALK),
+    ("Newcombe got him, and Gehrig is out.", PLUNKED),
+    ("Gehrig hits it to Reese, for one, but they can't get two.",
+     dict(outcome="GIDP", what="Gehrig grounded into a double play.", **INNING_OVER | {"outs_before": 1}, **TO_REESE)),
+])
+def test_an_unclear_or_wrong_result_is_still_refused(text, changes):
+    assert any("result clear" in p for p in problems(text, **changes))
+
+
+def test_the_corner_is_at_the_end_of_the_line():
+    double = dict(outcome="DOUBLE", what="Gehrig doubled.", outs_after=1, bases_after=[None, "Gehrig", "Ruth"])
+    said = "Gehrig rips it into the corner for a double!"
+    assert problems(said, hit_location="right-field line", **double) == []
+    assert problems(said, hit_location="right-center gap", **double)
+
+
+def test_the_last_out_gets_a_proper_line():
+    last = play(**{**TO_REESE, **INNING_OVER, "game_over": True, "inning": 9, "half": "bottom",
+                   "score_before": [3, 2], "score_after": [3, 2]})
+    for seed in "abcdef":
+        line = fallback.call(last, seed)
+        assert "that's the ball game" in line and "Brooklyn Dodgers 3, New York Yankees 2" in line
+        assert checker.check(line, last, checker.Known(last)) == []
+
+
+def test_beaten_names_the_winner():
+    over = {**TO_REESE, **INNING_OVER, "game_over": True, "score_before": [4, 2], "score_after": [4, 2]}
+    assert problems("Gehrig grounds out. The Yankees have beaten the Dodgers 4 to 2.", **over)
+
+
+def test_a_wrong_count_of_men_down_is_still_refused():
+    assert problems("Gehrig grounds out, one down in the fourth.")
+    assert problems("Gehrig grounds out, one down.")
+
+
+@pytest.mark.parametrize("text", [
+    "Gehrig hits it to Reese, one down.",                                    # the count from before the play
+    "Gehrig hits it to Reese, and there's one out.",
+    "Gehrig hits it to Reese, and that'll do it for the Yankees.",           # two out, not three
+    "Gehrig grounds out, and the inning's over.",
+    "Gehrig hits it to Reese, and that's the side.",
+    "Gehrig hits it to Reese. Ballgame.",
+    "Gehrig hits it to Reese, and Ruth is out at second. Two down.",         # wrong man
+    "Hodges scoops it and Reese throws. Two down.",
+    "Gehrig grounds to Reese, and there are three on. Two down.",
+    "Gehrig grounds out to Reese. Two down, two on.",
+])
+def test_a_wrong_count_inning_or_man_is_refused_after_a_loosely_told_out(text):
+    assert problems(text, **TO_REESE)
+
+
+def test_an_earlier_time_up_must_have_happened():
+    said = "Gehrig grounds out to Reese after {} his last time. Two down."
+    assert problems(said.format("homering"), earlier=["flied out in the 1st"], **TO_REESE)
+    assert problems(said.format("flying out"), earlier=["flied out in the 1st"], **TO_REESE) == []
+
+
+def test_a_ball_hit_down_the_line_is_not_a_count():
+    double = dict(outcome="DOUBLE", what="Gehrig doubled.", outs_before=0, outs_after=0,
+                  bases_after=[None, "Gehrig", "Ruth"], hit_location="right-field line")
+    assert problems("Gehrig hits one down the line, and it's a double.", **double) == []

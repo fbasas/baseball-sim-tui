@@ -113,6 +113,35 @@ def test_advance_returns_only_the_new_log_lines(client):
     assert after["log_size"] == len(game["log"]) + len(after["log"])
 
 
+def test_each_line_of_a_play_comes_with_the_board_as_it_stood(client):
+    """The screen may not run ahead of the announcer, so it needs every step."""
+    game = new_game(client)
+    turned = False
+    while not game["finished"]:
+        before, game = game, advance(client, game)
+        *earlier, last = game["log"]
+        assert "board" not in last  # that is the reply itself
+        assert all(0 < line["told"] <= len(line["text"].split()) for line in game["log"])
+        for line in earlier:
+            board = line["board"]
+            assert not board["finished"]
+            if line["type"] == "change":  # nothing has happened yet
+                assert [board["outs"], board["teams"]["away"]["runs"]] == \
+                    [before["outs"], before["teams"]["away"]["runs"]]
+                assert line["facts"]["player_in"] in \
+                    {man["name"] for man in board["at_bat"].values()}
+            elif last["type"] == "half":
+                turned = True
+                assert (board["outs"], game["outs"]) == (3, 0)
+                assert board["half"] == before["half"] != game["half"]
+    assert turned
+
+
+def test_a_jump_sends_no_boards_in_between(client):
+    game = advance(client, new_game(client), "end")
+    assert not any("board" in line for line in game["log"])
+
+
 def test_half_stops_at_the_next_half_inning(client):
     game = advance(client, new_game(client), "half")
     assert (game["inning"], game["half"], game["outs"]) == (1, "bottom", 0)
@@ -138,7 +167,7 @@ def test_a_game_survives_a_restart_and_continues_identically(lahman, tmp_path):
                 if reload_each_time:
                     game = WebGame.from_doc(game.to_doc(), *load())
             return [
-                {k: v for k, v in entry.items() if k != "text"} for entry in game.log
+                {k: v for k, v in entry.items() if k not in ("text", "told")} for entry in game.log
             ], game.view()["teams"]
 
     assert play(True) == play(False)
@@ -269,6 +298,21 @@ def test_the_user_changes_pitchers_and_pinch_hits(client):
     assert game["teams"]["home"]["batters"][1]["position"] == "PH"
 
 
+def test_a_change_meant_for_someone_else_is_refused(client):
+    """The user can choose while a play is still being told; the server is ahead."""
+    game = new_game(client, manage="away")
+    batter = game["options"]["replaces"]
+    assert batter == game["at_bat"]["batter"]["id"]
+    chosen = {"player_in": game["options"]["players"][0]["id"], "replaces": batter}
+    after = advance(client, game)
+    url = f"/api/games/{game['id']}/substitute"
+    refused = client.post(url, json=chosen)
+    assert refused.status_code == 409 and "too late" in refused.json()["detail"]
+    assert ok(client.get(f"/api/games/{game['id']}"))["log_size"] == after["log_size"]
+    chosen["replaces"] = after["options"]["replaces"]
+    ok(client.post(url, json=chosen))
+
+
 def test_the_manager_ai_leaves_the_users_team_alone(client):
     game = new_game(client, manage="home")
     advance(client, game, "end")
@@ -348,7 +392,7 @@ def test_tiredness_and_the_usual_limit_are_separate(client):
 
 def test_listeners_cannot_substitute(client):
     game = new_game(client)
-    assert game["options"] == {"kind": None, "players": []}
+    assert game["options"] == {"kind": None, "players": [], "replaces": None}
     response = client.post(f"/api/games/{game['id']}/substitute", json={"player_in": "x"})
     assert response.status_code == 409
 
