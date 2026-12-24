@@ -130,6 +130,8 @@ class TestChecker:
         ("Gehrig goes down swinging, the 7th strikeout for Newcombe.", {**SWINGING, **SEVEN_K}),
         ("Gehrig, who doubled in the 2nd, grounds out.", {"earlier": ["doubled in the 2nd"]}),
         ("Gehrig homers, and the Yankees take it, 3 to 1!", WALK_OFF),
+        ("Gehrig singles, and here comes trouble.", {**SINGLE, "due": "Meusel"}),
+        ("Gehrig lifts it, sacrifice fly, Ruth all the way around to the plate. New York 3, Brooklyn 1.", SAC_FLY),
         ("They scored twice in the top of the 2nd, and now Gehrig grounds out.", {}),
     ])
     def test_accepts_true_calls(self, text, changes):

@@ -512,12 +512,13 @@ def _check_where(t: str, m: Moment, known: Known) -> List[str]:
     return problems
 
 
-def _check_next(t: str, m: Moment) -> List[str]:
+def _check_next(t: str, m: Moment, known: Known) -> List[str]:
     """"That brings up Ruth" must name the man the facts say is due up."""
     due = m.get("due")
     for sentence in re.split(r"(?<=[^\d])[.!?;](?=\s|$)", t):
-        if not _claims(_NEXT, sentence):
-            continue
+        cues = _claims(_NEXT, sentence)
+        if all("here come" in c.group() for c in cues) and not any(_said(p, sentence) for p in known.people):
+            continue  # nothing said, or "here comes more trouble"
         if due:
             named = [due, *(m["scored"] if "here come" in sentence else [])]
             if not any(_said(m["last_names"].get(p, p), sentence) for p in named) and "top of the order" not in sentence:
@@ -627,7 +628,7 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
             problems.append(f'"{hit.group()}" is wrong. {m["what"]}')
 
     if m["runs"]:
-        if not re.search(_SCORING + "|" + _SCORED + "|" + _HR + rf"|\brun|\blead|\btie|\bahead|\bhome\b|{_NUM} to {_NUM}", now):
+        if not re.search(_SCORING + "|" + _SCORED + "|" + _HR + rf"|\brun|\blead|\btie|\bahead|\bhome\b|all the way around|{_NUM} to {_NUM}|[a-z] {_NUM}, (?:[a-z]+ )+{_NUM}\b", now):
             problems.append(f"Say that {m['runs']} scored.")
         for said in re.finditer(r"\b(two|three|four)[- ]run (?:home run|homer|shot|blast|double|triple|single)|\b(two|three|four) runs? (?:score|come|in\b)", now):
             if _UNITS[said.group(1) or said.group(2)] != m["runs"]:
@@ -645,7 +646,7 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
         problems.append("The inning is not over.")
     if not m["game_over"] and _claims(_OVER, now):
         problems.append("The game is not over.")
-    problems += _check_next(now, m)
+    problems += _check_next(now, m, known)
     turned = _Teams(m["teams"])
     for i, team in enumerate(m["teams"]):
         if team == m["batting_team"] and re.search(
