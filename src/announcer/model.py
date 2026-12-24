@@ -15,7 +15,7 @@ PRICES = {
 # nine-inning game stays far below it.
 _HAIKU_TIER = 100_000
 
-DEFAULT_MODEL = "claude-haiku-5-5"  # the cheapest; pass another name for better calls
+DEFAULT_MODEL = "claude-opus-5-6"  # Fred's choice after comparing all three on one game
 
 
 class ModelError(Exception):

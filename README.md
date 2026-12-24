@@ -32,7 +32,7 @@ To use it in an app:
 
 ```python
 reporter = GameReporter(away_team, home_team, background)
-announcer = Announcer("storyteller", ClaudeModel(), CommentaryStore(), budget=0.50)
+announcer = Announcer("storyteller", ClaudeModel(), CommentaryStore(), budget=1.50)
 line = announcer.call(reporter.play(before, result, after, batter_id, pitcher_id)).text
 ```
 

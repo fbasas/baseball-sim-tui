@@ -29,13 +29,14 @@ class Announcer:
     """The voice for one game. Give it that game's moments in order.
 
     Each call joins the conversation, which is how the model remembers what it
-    has said. ``budget`` caps the dollars spent on this game; past it, the
+    has said. ``budget`` caps the dollars spent on this game (an 11-inning game cost
+    $0.77 with the default model, so the cap leaves room for a long one). Past it, the
     templates take over. Not safe to share between threads.
     """
 
     def __init__(
         self, style: str = "storyteller", model: Optional[ClaudeModel] = None,
-        store: Optional[CommentaryStore] = None, budget: float = 1.0,
+        store: Optional[CommentaryStore] = None, budget: float = 1.50,
     ):
         self.style = STYLES[style]
         self.model = model or ClaudeModel()
