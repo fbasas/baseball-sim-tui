@@ -514,6 +514,13 @@ class LahmanRepository:
         # (read-only; resolves stale, teamIDretro-less DBs with no rebuild).
         return resolve_retro_alias(retro_id, year)
 
+    def retro_to_lahman_player(self, retro_id: str) -> Optional[str]:
+        """Resolve a Retrosheet player id (e.g. ``ruthb101``) to a playerID."""
+        row = self.conn.execute(
+            "SELECT playerID FROM People WHERE retroID = ? LIMIT 1", (retro_id,)
+        ).fetchone()
+        return row["playerID"] if row else None
+
     def close(self) -> None:
         """Close the database connection."""
         self.conn.close()
