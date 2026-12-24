@@ -86,9 +86,9 @@ and run, for example:
 python scripts/build_retro_db.py --start 1970 --end 1979 --skip-existing
 ```
 
-A season takes 6 to 14 MB. The 1 GB volume can't hold every season (an estimated
-1.1 to 1.2 GB) as well as the saves, so for that raise `sizeMB` in
-`.railway/railway.ts` first. These steps have not been run on Railway.
+A season takes 6 to 14 MB. The 3 GB volume should hold every season (an
+estimated 1.1 to 1.2 GB) as well as the saves. These steps have not been run on
+Railway.
 
 ## Backups
 
