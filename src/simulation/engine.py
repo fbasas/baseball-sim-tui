@@ -16,7 +16,7 @@ from typing import Dict, List, Optional
 from ..data.models import BattingStats, PitchingStats
 from ..data.lahman import LahmanRepository
 from .odds_ratio import calculate_matchup_probabilities, normalize_probabilities
-from .league_averages import get_league_averages
+from .league_averages import get_error_rate, get_league_averages
 from .stats_calculator import (
     calculate_batter_probabilities,
     calculate_pitcher_probabilities,
@@ -137,7 +137,8 @@ class SimulationEngine:
             batter_stats: Batter's season statistics
             pitcher_stats: Pitcher's season statistics
             base_state: Current runners on base (default: empty)
-            year: Year for league averages (default: from batter_stats)
+            year: Season of the batter, for error rates and as a fallback when
+                he has no plate appearances (default: from batter_stats)
             park_factor: Park factor (100 = neutral)
             outs: Outs before the at-bat (0-2). Double plays and sacrifice
                 flies need fewer than two.
@@ -160,8 +161,11 @@ class SimulationEngine:
 
         # Step 1: Calculate probabilities from stats
         batter_probs = calculate_batter_probabilities(batter_stats, year)
-        pitcher_probs = calculate_pitcher_probabilities(pitcher_stats, year)
-        league_probs = get_league_averages(year)
+        # The pitcher is measured against his own season, so in a cross-era game
+        # an average pitcher leaves the batter's season rates unchanged.
+        pitcher_probs = calculate_pitcher_probabilities(
+            pitcher_stats, pitcher_stats.year)
+        league_probs = get_league_averages(pitcher_stats.year)
 
         # Apply park factor to batter (home player)
         batter_probs = apply_park_factor(batter_probs, park_factor)
@@ -176,6 +180,7 @@ class SimulationEngine:
         # Step 3: Calculate conditional probabilities for decision tree
         game_situation = {
             'outs': outs,
+            'error_rate': get_error_rate(year),
             'runners': {
                 'first': base_state.first is not None,
                 'second': base_state.second is not None,
@@ -279,7 +284,8 @@ class SimulationEngine:
         Args:
             batter_stats: Batter's season statistics
             pitcher_stats: Pitcher's season statistics
-            year: Year for league averages (default: from batter_stats)
+            year: Season of the batter, for error rates and as a fallback when
+                he has no plate appearances (default: from batter_stats)
             park_factor: Park factor (100 = neutral)
 
         Returns:
@@ -298,8 +304,11 @@ class SimulationEngine:
             year = batter_stats.year
 
         batter_probs = calculate_batter_probabilities(batter_stats, year)
-        pitcher_probs = calculate_pitcher_probabilities(pitcher_stats, year)
-        league_probs = get_league_averages(year)
+        # The pitcher is measured against his own season, so in a cross-era game
+        # an average pitcher leaves the batter's season rates unchanged.
+        pitcher_probs = calculate_pitcher_probabilities(
+            pitcher_stats, pitcher_stats.year)
+        league_probs = get_league_averages(pitcher_stats.year)
 
         batter_probs = apply_park_factor(batter_probs, park_factor)
 

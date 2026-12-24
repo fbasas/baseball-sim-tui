@@ -9,6 +9,9 @@ The odds-ratio formula requires a league average as the baseline:
 Without proper era-specific league averages, cross-era comparisons
 would be meaningless (1908 deadball vs 2020 would be unfair).
 
+Each season's real averages come from ``season_averages``. The broad era values
+below fill in statistics a season did not record.
+
 Eras defined:
     - Deadball (1901-1919): Low power, few strikeouts, many triples
     - Liveball (1920-1960): More offense after ban on spitball
@@ -16,6 +19,8 @@ Eras defined:
 """
 
 from typing import Dict
+
+from .season_averages import EVENTS, SEASON_AVERAGES, SEASON_ERROR_RATES
 
 
 # Era-specific league average probabilities per plate appearance
@@ -76,8 +81,23 @@ def get_era(year: int) -> str:
         return 'modern'
 
 
+def _nearest_season(year: int) -> int:
+    """Clamp ``year`` to the seasons in the generated tables."""
+    return min(max(year, min(SEASON_AVERAGES)), max(SEASON_AVERAGES))
+
+
+def get_error_rate(year: int) -> float:
+    """Chance that a would-be batted-ball out becomes an error that season.
+
+    Errors were far more common early on: about 11% in 1876 against 2% today.
+    """
+    return SEASON_ERROR_RATES[_nearest_season(year)]
+
+
 def get_league_averages(year: int) -> Dict[str, float]:
-    """Return league averages for a given year's era.
+    """Return the league averages for a given season.
+
+    A year outside the recorded range uses the nearest recorded season.
 
     Args:
         year: The season year (e.g., 1927, 2023)
@@ -88,12 +108,15 @@ def get_league_averages(year: int) -> Dict[str, float]:
     Examples:
         >>> avgs = get_league_averages(2023)
         >>> avgs['strikeout']
-        0.21
-        >>> avgs['home_run']
-        0.03
+        0.22405
+        >>> get_league_averages(1927)['strikeout']
+        0.07205
     """
-    era = get_era(year)
-    return LEAGUE_AVERAGES[era].copy()
+    averages = LEAGUE_AVERAGES[get_era(year)].copy()
+    for event, rate in zip(EVENTS, SEASON_AVERAGES[_nearest_season(year)]):
+        if rate is not None:
+            averages[event] = rate
+    return averages
 
 
 def calculate_out_rate(averages: Dict[str, float]) -> float:
