@@ -7,6 +7,8 @@ Settings come from the environment:
 * ``LAHMAN_DB``     player database (default ``data/lahman.sqlite``)
 * ``APP_DATA_DIR``  where games and seasons are kept (default ``data/web``)
 * ``APP_PASSWORD``  if set, the browser asks for it before showing anything
+* ``ANNOUNCER_API_KEY``    a Claude API key; lets listeners turn on an AI announcer
+* ``ANNOUNCER_DAILY_CAP``  the most it may spend in a day, in dollars (default 5)
 * ``ALLOW_NO_PASSWORD``  set to ``1`` to run on Railway without a password;
   otherwise the app refuses to start there without one
 """
@@ -15,16 +17,19 @@ import base64
 import binascii
 import os
 import secrets
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, List, Literal, Optional
 
-from fastapi import FastAPI, Path as UrlPath, Request, Response
+from fastapi import FastAPI, Path as UrlPath, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field
 
+from src.announcer import STYLES
 from src.season.schedule import VALID_GAMES_PER_OPPONENT, VALID_LEAGUE_SIZES
+from src.web.booth import Booth
 from src.web.errors import WebError
 from src.web.service import Service
 
@@ -55,6 +60,7 @@ def _storable(text: str) -> str:
 
 
 Text = Annotated[str, AfterValidator(_storable)]
+Voice = Literal[tuple(STYLES)]
 Year = Annotated[int, UrlPath(ge=1800, le=2200)]
 
 
@@ -72,10 +78,15 @@ class NewGame(BaseModel):
     home: TeamPick
     manage: Optional[Literal["away", "home"]] = None
     starter_id: Optional[Text] = Field(default=None, max_length=20)
+    voice: Optional[Voice] = None
 
 
 class Advance(BaseModel):
     until: Literal["play", "half", "end"] = "play"
+
+
+class VoiceChoice(BaseModel):
+    voice: Optional[Voice]
 
 
 class Substitution(BaseModel):
@@ -155,14 +166,22 @@ def create_app(
     lahman_path: Optional[Path] = None,
     data_dir: Optional[Path] = None,
     password: Optional[str] = None,
+    make_booth=Booth.from_environment,
 ) -> FastAPI:
     password = (password or os.environ.get("APP_PASSWORD") or "").strip() or None
     _check_password_set(password)
     service = Service(
         lahman_path or Path(os.environ.get("LAHMAN_DB", _ROOT / "data/lahman.sqlite")),
         data_dir or Path(os.environ.get("APP_DATA_DIR", _ROOT / "data/web")),
+        make_booth,
     )
-    app = FastAPI(title="Baseball radio", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        service.booth.close()
+
+    app = FastAPI(title="Baseball radio", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.service = service
 
     # The last one added runs first: headers, then the password, then the body.
@@ -203,6 +222,7 @@ def create_app(
     def options():
         return {
             "years": service.years(),
+            "voices": service.booth.voices(),
             "league_sizes": VALID_LEAGUE_SIZES,
             "games_per_opponent": VALID_GAMES_PER_OPPONENT,
         }
@@ -222,7 +242,7 @@ def create_app(
     @app.post("/api/games", status_code=201)
     def new_game(body: NewGame):
         return service.create_game(
-            body.away.pair, body.home.pair, body.manage, body.starter_id
+            body.away.pair, body.home.pair, body.manage, body.starter_id, body.voice
         )
 
     @app.get("/api/games/{game_id}")
@@ -236,6 +256,14 @@ def create_app(
     @app.post("/api/games/{game_id}/substitute")
     def substitute(game_id: str, body: Substitution):
         return service.substitute(game_id, body.player_in)
+
+    @app.post("/api/games/{game_id}/voice")
+    def set_voice(game_id: str, body: VoiceChoice):
+        return service.set_voice(game_id, body.voice)
+
+    @app.get("/api/games/{game_id}/calls")
+    def calls(game_id: str, since: Annotated[int, Query(ge=0, le=100_000)] = 0):
+        return service.calls(game_id, since)
 
     @app.delete("/api/games/{game_id}", status_code=204)
     def delete_game(game_id: str):

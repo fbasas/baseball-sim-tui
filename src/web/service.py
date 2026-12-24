@@ -2,18 +2,21 @@
 
 Every method opens its own database connections and loads its teams afresh
 (about 10 ms a team), so requests share no state and may run on any thread. A
-lock keeps two requests from changing the same game at once.
+lock keeps two requests from changing the same game at once. AI commentary is
+written by the booth's workers, never while that lock is held.
 
 Simulating a season takes seconds, so it happens outside that lock, one season
 at a time; the result is saved only if the season hasn't changed meanwhile.
 """
 
+import sqlite3
 import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple
 
+from src.announcer.facts import load_background
 from src.data.lahman import LahmanRepository
 from src.game.manager_adapter import TeamManagerContext, ai_pregame
 from src.game.persistence import MissingTeamError, SeasonSnapshot
@@ -21,6 +24,7 @@ from src.game.team import Team
 from src.season.controller import SeasonController
 from src.season.rehydrate import ensure_manager, rehydrate_season_teams
 from src.season.state import LeagueTeam, SeasonState
+from src.web.booth import Booth
 from src.web.errors import Busy, Conflict, NotFound, WebError
 from src.web.game import (
     WebGame,
@@ -37,17 +41,21 @@ from src.web.store import Store, StoreSession, new_id
 TeamPick = Tuple[str, int]  # (team_id, year)
 _LEADERS = 10
 
-# With every slot used, saves come to roughly 200 MB: a game is about 45 KB, and
-# the largest season about 150 KB plus up to 70 games of the user's own.
+# With every slot used and every play called by the AI, saves come to roughly
+# 600 MB: a game is about 45 KB plus 250 KB of calls, and the largest season about
+# 150 KB plus up to 70 games of the user's own.
 MAX_GAMES = 200
 MAX_SEASONS = 50
 
 
 class Service:
-    def __init__(self, lahman_path: Path, data_dir: Path) -> None:
+    def __init__(
+        self, lahman_path: Path, data_dir: Path, make_booth=Booth.from_environment
+    ) -> None:
         self._lahman_path = Path(lahman_path)
         self._roles_dir = Path(data_dir) / "roles"
         self.store = Store(Path(data_dir) / "app.sqlite")
+        self.booth = make_booth(self.store, Path(data_dir) / "commentary.sqlite")
         self._lock = threading.RLock()
         self._sim_slot = threading.Lock()
 
@@ -112,15 +120,18 @@ class Service:
         home: TeamPick,
         manage: Optional[str],
         starter_id: Optional[str] = None,
+        voice: Optional[str] = None,
     ) -> dict:
         if away == home:
             raise WebError("Pick two different teams.")
+        self._require_booth(voice)
         with self._repo() as repo:
             away_team, away_ctx = self._load(repo, *away)
             home_team, home_ctx = self._load(repo, *home)
             game = WebGame.start(
                 away_team, home_team, away_ctx, home_ctx,
-                user_side=manage, user_starter=starter_id,
+                user_side=manage, user_starter=starter_id, voice=voice,
+                background=self._background(repo, away_team, home_team) if voice else None,
             )
         game_id = new_id()
         with self._lock, self.store.session() as db:
@@ -130,6 +141,7 @@ class Service:
                     "this app keeps. Delete some first."
                 )
             self._save_game(db, game_id, game)
+        self.booth.wake(game_id)
         return self._game_view(game_id, game)
 
     def get_game(self, game_id: str) -> dict:
@@ -139,7 +151,42 @@ class Service:
         return self._game_view(game_id, game, doc.get("season"))
 
     def advance(self, game_id: str, until: str) -> dict:
-        return self._change_game(game_id, lambda game: game.advance(until))
+        """After a jump the AI announcer calls only the last play, not the rest."""
+        return self._change_game(
+            game_id, lambda game: game.advance(until), jumped=until != "play")
+
+    def set_voice(self, game_id: str, voice: Optional[str]) -> dict:
+        self._require_booth(voice)
+
+        def change(game: WebGame) -> None:
+            with self._repo() as repo:
+                background = self._background(repo, *game.teams.values()) if voice else None
+            game.set_voice(voice, background)
+
+        return self._change_game(game_id, change, drop_waiting=True)
+
+    def calls(self, game_id: str, since: int) -> dict:
+        """The AI announcer's words so far for the log from ``since`` on."""
+        with self.store.session() as db:
+            db.require_game(game_id)
+            if not self.booth.open:  # the key was taken away
+                db.drop_waiting_calls(game_id, "off")
+            calls = db.call_texts(game_id, since)
+        if any(call["state"] == "waiting" for call in calls.values()):
+            self.booth.wake(game_id)  # in case the server restarted
+        return {"calls": [{"entry": entry, **call} for entry, call in calls.items()]}
+
+    def _require_booth(self, voice: Optional[str]) -> None:
+        if voice and not self.booth.open:
+            raise Conflict("The AI announcer isn't set up on this server.")
+
+    @staticmethod
+    def _background(repo: LahmanRepository, away: Team, home: Team) -> Optional[dict]:
+        """Birthplaces and records are a bonus; an older database may lack them."""
+        try:
+            return load_background(repo.conn, away, home)
+        except sqlite3.Error:
+            return None
 
     def substitute(self, game_id: str, player_in: str) -> dict:
         return self._change_game(game_id, lambda game: game.substitute(player_in))
@@ -148,7 +195,9 @@ class Service:
         with self._lock, self.store.session() as db:
             db.delete_game(game_id)
 
-    def _change_game(self, game_id: str, change) -> dict:
+    def _change_game(
+        self, game_id: str, change, jumped: bool = False, drop_waiting: bool = False
+    ) -> dict:
         """Apply ``change`` and save; the reply carries only the new log lines."""
         with self._lock, self.store.session() as db, self._repo() as repo:
             doc = db.get_game(game_id)
@@ -156,9 +205,12 @@ class Service:
             game = self._load_game(db, repo, doc)
             seen = len(game.log)
             change(game)
-            self._save_game(db, game_id, game, link)
+            if drop_waiting:
+                db.drop_waiting_calls(game_id, "off")
+            self._save_game(db, game_id, game, link, jumped)
             if link and game.finished:
                 self._record_season_game(db, repo, link, game)
+        self.booth.wake(game_id)
         return self._game_view(game_id, game, link, since=seen)
 
     def _load_game(
@@ -178,11 +230,13 @@ class Service:
                 ctx.ledger = snapshot.ledgers[key]
                 ctx.batter_ledger = snapshot.batter_ledgers[key]
                 ctx.day = link["day"]
-        return WebGame.from_doc(doc, away, home, away_ctx, home_ctx)
+        background = self._background(repo, away, home) if doc.get("voice") else None
+        return WebGame.from_doc(
+            doc, away, home, away_ctx, home_ctx, background=background)
 
-    @staticmethod
     def _save_game(
-        db: StoreSession, game_id: str, game: WebGame, link: Optional[dict] = None
+        self, db: StoreSession, game_id: str, game: WebGame, link: Optional[dict] = None,
+        jumped: bool = False,
     ) -> None:
         doc = game.to_doc()
         if link:
@@ -191,12 +245,22 @@ class Service:
             game_id, doc, label=game.label, finished=game.finished,
             season_id=link["id"] if link else None,
         )
+        for i, (entry, moment) in enumerate(game.new_calls, 1):
+            passed_over = jumped and i < len(game.new_calls)
+            state = "off" if not self.booth.open else "canned" if passed_over else "waiting"
+            db.add_call(game_id, entry, game.voice, moment, game.log[entry]["text"], state)
+        game.new_calls = []
 
-    @staticmethod
     def _game_view(
-        game_id: str, game: WebGame, link: Optional[dict] = None, since: int = 0
+        self, game_id: str, game: WebGame, link: Optional[dict] = None, since: int = 0
     ) -> dict:
         view = game.view(since)
+        with self.store.session() as db:
+            calls = db.call_texts(game_id, since)
+        view["log"] = [
+            {**line, **calls.get(entry, {"state": None})}
+            for entry, line in enumerate(view["log"], since)
+        ]
         view["id"] = game_id
         view["season_id"] = link["id"] if link else None
         return view

@@ -22,9 +22,11 @@ python scripts/build_lahman_db.py --sqlite-url https://github.com/jknecht/baseba
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `LAHMAN_DB` | `data/lahman.sqlite` | Player database, only ever read |
-| `APP_DATA_DIR` | `data/web` | Folder for `app.sqlite`, which holds games and leagues |
+| `APP_DATA_DIR` | `data/web` | Folder for `app.sqlite` (games and leagues) and `commentary.sqlite` (AI calls and what they cost) |
 | `APP_PASSWORD` | none | If set, the browser asks for it (any user name works) |
 | `ALLOW_NO_PASSWORD` | none | On Railway the app won't start without a password unless this is `1` |
+| `ANNOUNCER_API_KEY` | none | A Claude API key. With one, listeners can turn on the AI announcer |
+| `ANNOUNCER_DAILY_CAP` | `5` | The most the AI announcer may spend in a day over all games, in dollars |
 
 Or run the container that Railway would run:
 
@@ -39,12 +41,51 @@ docker run -p 8000:8000 -v baseball-saves:/data baseball-radio
 - `src/web/service.py` holds the operations on teams, games and leagues.
 - `src/web/app.py` turns them into HTTP endpoints.
 - `src/web/store.py` saves each game and league as a JSON document in SQLite.
-- `src/web/announcer.py` is where an AI announcer plugs in. Today it uses the
-  existing canned lines.
+- `src/web/announcer.py` writes the canned line for each play.
+- `src/web/booth.py` has the AI announcer (`src/announcer`) call plays, in the
+  background.
 - `src/web/static/` is the screen: plain HTML, CSS and JavaScript, no build step.
 
 Run one server process only. A lock inside the process stops two requests from
 changing the same game at once.
+
+## The AI announcer
+
+It is off until a listener picks an AI voice, in the new-game form or during a
+game. The choice belongs to the game, so everyone who opens that game hears it.
+The menu appears only if `ANNOUNCER_API_KEY` is set. On Railway it also needs
+`APP_PASSWORD`, so that strangers can't spend your money. `ANTHROPIC_API_KEY` is
+ignored, because it may be there for another tool.
+
+Each play shows a canned line at once. The model's words take its place, usually
+within a few seconds, and are saved with the game. "Listen" and "Read aloud"
+wait up to nine seconds for them. If you finish a half or a game at once, the AI
+calls only the last play. A voice turned on in mid-game is told the score, the
+bases and each player's day so far.
+
+Spending:
+
+- Expect about $1 a game. One nine-inning, 23-run game played in the web app
+  with one long pause cost $1.03 (Opus 5.6). A quarter of its calls needed a
+  second try, which costs extra. More long pauses cost more, because the model's
+  memory of the game expires and must be sent again. After the first pause of
+  more than four minutes, the app asks for a longer memory to limit that.
+- A game stops at $1.50, and all games together stop at `ANNOUNCER_DAILY_CAP` a
+  day. Past either, the canned lines go on and the screen says why.
+- A request that times out counts at the most it could have cost, and so does
+  one that was under way when the server was killed. A normal stop waits for it,
+  which can take a minute; Railway is set to allow that, but `docker stop` needs
+  `--time 65`.
+- A day starts at midnight UTC.
+- If the model can't be reached, the canned lines go on and it is tried again
+  after 30 seconds, then after longer waits of up to 10 minutes.
+
+Every call is checked against the result of the play before it is shown. The
+checks are word rules, not proof, so a false detail can still get through.
+Rejected calls and the reasons go to the server's log. The score and box score on
+the screen always come from the simulator.
+
+Games started before this feature can't turn it on.
 
 ## The computer manager
 

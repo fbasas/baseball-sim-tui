@@ -1,9 +1,8 @@
 """The words the broadcast uses.
 
 ``WebGame`` reports what happened as structured events and asks an announcer for
-the text. This one uses the engine's built-in templates. A generated announcer
-can replace it by implementing the same methods; every event also carries its
-``facts``, so nothing has to be parsed back out of a sentence.
+the text. This one uses the engine's built-in templates. The AI announcer works
+differently: see ``src/web/booth.py``.
 """
 
 from typing import Protocol

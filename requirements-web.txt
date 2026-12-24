@@ -2,3 +2,4 @@
 numpy>=1.26.0
 fastapi>=0.115.0
 uvicorn>=0.30.0
+anthropic>=2,<3  # the AI announcer; used only when ANNOUNCER_API_KEY is set

@@ -84,6 +84,10 @@ tbody tr { border-top: 1px solid var(--rule); }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
 .controls label { display: flex; align-items: center; gap: 6px; }
 .controls input[type=checkbox] { min-height: 0; accent-color: var(--lamp); }
+.announcer label { display: flex; align-items: center; gap: 8px; }
+.announcer select { flex: 0 1 280px; min-width: 0; }
+.announcer + p { margin: 6px 0 0; font-size: 12px; }
+.call .waiting { color: var(--dim); }
 .bench { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .bench select { flex: 1 1 220px; min-width: 0; }
 .call { font: 17px/1.55 var(--voice); height: max(260px, calc(100vh - 430px)); overflow-y: auto; border-top: 1px solid var(--rule); padding: 4px 8px 4px 0; }

@@ -15,9 +15,11 @@ export default defineRailway(() => {
     deploy: {
       sleepApplication: true, // idle costs nothing; the next visit wakes it
       restartPolicyType: "ON_FAILURE",
+      drainingSeconds: 65, // lets an AI call under way finish, so it isn't paid for twice
     },
     volumeMounts: { "/data": saves },
-    env: { APP_PASSWORD: preserve() }, // set in the dashboard, never here
+    // Set in the dashboard, never here. Without the key there is no AI announcer.
+    env: { APP_PASSWORD: preserve(), ANNOUNCER_API_KEY: preserve(), ANNOUNCER_DAILY_CAP: preserve() },
   });
 
   return project("baseball-radio", { resources: [web, saves] });

@@ -27,6 +27,11 @@ The service is set to sleep when idle, which lowers this further. The first
 visit after a sleep is slow and can show an error once; reload if it does. Set
 a usage limit in the workspace settings as a hard stop.
 
+The AI announcer is billed separately, by Anthropic, and only if you add a key.
+It also adds about 60 MB of memory while in use. It costs about $1 a game, and the app stops at $5 a day unless you set
+`ANNOUNCER_DAILY_CAP`. A spending limit on the key itself, in the Claude Console,
+is a hard stop.
+
 ## First deployment
 
 1. Merge to `main`. Railway builds from that branch.
@@ -47,6 +52,9 @@ a usage limit in the workspace settings as a hard stop.
    The first deployment fails without it, on purpose: the app refuses to start
    on Railway with no password. Wrong guesses are not limited, so use a long
    random one, for example from `openssl rand -base64 24`.
+   For the AI announcer, also set `ANNOUNCER_API_KEY` there. Leave it out and
+   the app uses its canned lines. `ANNOUNCER_DAILY_CAP` goes there too. (Whether
+   `railway config apply` accepts these two before they are set is untested.)
 5. In **Settings > Networking**, generate a domain. Open it, sign in with any
    user name and the password, and play a game.
 6. In **Settings > Source**, turn on **Wait for CI**, so a push to `main`
@@ -59,8 +67,9 @@ service each time, because a volume can be attached to only one copy at once.
 
 Create a service from the repository (it finds the `Dockerfile`), add a volume
 mounted at `/data`, set the health check path to `/api/health`, turn on
-Serverless, then follow steps 4 to 6.
+Serverless, set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to 65, then follow steps 4 to 6.
 
 ## Backups
 
-All saves are in `/data/app.sqlite`. Turn on backups in the volume's settings.
+All saves are in `/data/app.sqlite`, including the announcer's calls.
+`/data/commentary.sqlite` holds what it has spent and calls it can reuse. Turn on backups in the volume's settings.

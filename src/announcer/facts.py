@@ -216,7 +216,7 @@ class GameReporter:
 
     def __init__(self, away: Team, home: Team, background: Optional[dict] = None):
         self.away, self.home = away, home
-        self._bg = background or {"players": {}, "teams": {}}
+        self.background = background or {"players": {}, "teams": {}}
         self._names = _Names(away, home)
         self.moments: List[Moment] = []
         self._labels = _labels(away, home)
@@ -249,7 +249,7 @@ class GameReporter:
                 f"{s.year}: {s.hits / s.at_bats:.3f}".replace(": 0.", ": .")
                 + f", {s.home_runs} HR, {s.rbi} RBI, {s.stolen_bases} SB in {s.games} games"
             )
-        bits.append(self._bg["players"].get(pid, ""))
+        bits.append(self.background["players"].get(pid, ""))
         return "; ".join(b for b in bits if b)
 
     def _pitches(self, team: Team, pid: str) -> str:
@@ -264,7 +264,7 @@ class GameReporter:
                 f"{s.walks_allowed} walks in {s.ip_outs // 3} innings"
             )
             bits.append(line + (f", {count(s.saves, 'save')}" if s.saves else ""))
-        bits.append(self._bg["players"].get(pid, ""))
+        bits.append(self.background["players"].get(pid, ""))
         return "; ".join(b for b in bits if b)
 
     def _bases(self, state: GameState) -> List[Optional[str]]:
@@ -304,6 +304,26 @@ class GameReporter:
     def _pitcher(self, who: _Key) -> Dict[str, int]:
         return self._pit.setdefault(who, dict.fromkeys(("outs", "H", "R", "BB", "K", "row"), 0))
 
+    # -- saving -----------------------------------------------------------
+
+    def to_doc(self) -> dict:
+        """What the reporter has counted so far, for a game saved mid-way.
+        ``moments``, the teams and the background are not included."""
+        def flat(counts: Dict[_Key, Any]) -> List[list]:
+            return [[*key, value] for key, value in counts.items()]
+        return {
+            "log": flat(self._log), "bat": flat(self._bat), "pit": flat(self._pit),
+            "hits": self._hits, "errors": self._errors,
+            "half": [*self._half, self._half_runs, self._half_hits],
+        }
+
+    def restore(self, doc: dict) -> None:
+        for name in ("log", "bat", "pit"):
+            setattr(self, f"_{name}", {(side, pid): value for side, pid, value in doc[name]})
+        self._hits, self._errors = doc["hits"], doc["errors"]
+        inning, side, self._half_runs, self._half_hits = doc["half"]
+        self._half = (inning, side)
+
     def _add(self, moment: Moment) -> Moment:
         self.moments.append(moment)
         return moment
@@ -311,10 +331,12 @@ class GameReporter:
     # -- events -----------------------------------------------------------
 
     def start(self, state: GameState) -> Moment:
+        """The opening. If plays were already made, it hands the announcer the
+        game as it stands."""
         cast = {}
         for side, team, starter in (
-            ("away", self.away, self.away.lineup.starting_pitcher_id),
-            ("home", self.home, self.home.lineup.starting_pitcher_id),
+            ("away", self.away, state.away_pitcher_id or self.away.lineup.starting_pitcher_id),
+            ("home", self.home, state.home_pitcher_id or self.home.lineup.starting_pitcher_id),
         ):
             order, people = [], []  # people: (last name, line), for the checker
             for i, slot in enumerate(team.lineup.slots, 1):
@@ -327,13 +349,26 @@ class GameReporter:
             people.append([self._names.last(starter), starting])
             cast[side] = {
                 "team": team.info.team_name, "year": team.info.year,
-                "record": self._bg["teams"].get(side, ""),
+                "record": self.background["teams"].get(side, ""),
                 "lineup": order, "starter": starting, "people": people,
             }
-        return self._add({
+        moment = {
             "kind": "intro", "weight": "notable", "cast": cast,
-            "park": self._bg["teams"].get("park", ""),
-        })
+            "park": self.background["teams"].get("park", ""),
+        }
+        if self._bat:
+            top = state.half == InningHalf.TOP
+            batter = (self.away if top else self.home).lineup.get_batter(
+                state.current_batting_index).player_id
+            moment["joining"] = {
+                "batter": self._names(batter), "batter_last": self._names.last(batter),
+                "inning": state.inning, "half": state.half.name.lower(),
+                "outs": state.outs, "bases": self._bases(state),
+                "teams": self._teams(), "score": [state.away_score, state.home_score],
+                "batters": [f"{self._who(w)}: {self._today(w)}" for w in self._bat],
+                "pitchers": [f"{self._who(w)}: {self._pitcher_line(w)}" for w in self._pit],
+            }
+        return self._add(moment)
 
     def on_play(self, play: "SimulatedPlay") -> None:
         """Listener for ``play_ai_game``: records any manager moves, then the play."""
@@ -535,8 +570,21 @@ def render(m: Moment) -> str:
     """The text the model sees for a moment. Must be deterministic: it is
     hashed into the key that saved commentary is found by."""
     if m["kind"] == "intro":
-        lines = ["MOMENT: opening the broadcast. Welcome the listener and set up the game.",
-                 f"weight: {m['weight']}"]
+        now = m.get("joining")
+        if now:
+            lines = [
+                "MOMENT: taking over the broadcast with the game under way. Say hello, "
+                "then give the score and the situation. Do not describe earlier plays.",
+                f"weight: {m['weight']}",
+                f"{now['half']} of the {ordinal(now['inning'])}, {now['outs']} out, "
+                f"{_where(now['bases'])}. Score: {_score(now['teams'], now['score'])}",
+                f"At bat next: {now['batter']}",
+                "Batters so far today: " + "; ".join(now["batters"]),
+                "Pitchers so far today: " + "; ".join(now["pitchers"]),
+            ]
+        else:
+            lines = ["MOMENT: opening the broadcast. Welcome the listener and set up the game.",
+                     f"weight: {m['weight']}"]
         if m["park"]:
             lines.append(f"Ballpark: {m['park']}")
         lines.append("\nCAST LIST (for use all game; do not read it out)")
@@ -545,7 +593,7 @@ def render(m: Moment) -> str:
             lines.append(f"\n{side.upper()}: {c['year']} {c['team']}"
                          + (f", {c['record']}" if c["record"] else ""))
             lines += c["lineup"]
-            lines.append(f"Starting pitcher: {c['starter']}")
+            lines.append(f"{'Pitcher now' if now else 'Starting pitcher'}: {c['starter']}")
         return "\n".join(lines)
 
     if m["kind"] == "substitution":

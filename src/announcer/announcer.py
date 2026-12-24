@@ -4,9 +4,11 @@ import hashlib
 import json
 import logging
 import sqlite3
+import threading
+import time
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from . import checker, fallback
 from .facts import render
@@ -16,11 +18,45 @@ from .styles import STYLES, system_prompt
 
 _log = logging.getLogger(__name__)
 
-_MAX_OUTAGES = 3  # failed requests in a row before giving up on the model
+_MAX_OUTAGES = 3       # failed requests in a row before resting the model
+_REST = 30             # seconds, doubled each time it fails again
+_LONGEST_REST = 600    # also the rest after an error that will not mend itself
 
 
 class _NotAsked(Exception):
     """No request was sent."""
+
+
+class Outages:
+    """Stops asking a model that keeps failing, and tries it again later.
+
+    Share one between the games of a server, since they share the model.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._failures = 0
+        self._until = 0.0
+
+    def resting(self) -> bool:
+        with self._lock:
+            return self._clock() < self._until
+
+    def failed(self, fatal: bool) -> None:
+        with self._lock:
+            self._failures += 1
+            if fatal:
+                rest = _LONGEST_REST
+            elif self._failures >= _MAX_OUTAGES:
+                rest = min(_LONGEST_REST, _REST * 2 ** (self._failures - _MAX_OUTAGES))
+            else:
+                return
+            self._until = self._clock() + rest
+
+    def answered(self) -> None:
+        with self._lock:
+            self._failures = 0
 
 
 @dataclass
@@ -35,6 +71,7 @@ class Call:
     problems: List[List[str]] = field(default_factory=list)  # per rejected try
     rejected: List[str] = field(default_factory=list)  # the text of those tries
     error: Optional[str] = None
+    over_budget: bool = False
 
 
 class Announcer:
@@ -47,14 +84,15 @@ class Announcer:
     this object alone.
 
     ``budget`` caps the dollars spent on this game (an 11-inning game cost
-    $0.77 with the default model, so the cap leaves room for a long one). Past it, the
-    templates take over. A request is sent only if its worst case still fits. Not safe to share between threads.
+    $0.77 with the default model, so the cap leaves room for a long one). Past it,
+    the templates take over. A request is sent only if its worst case still fits.
+    Not safe to share between threads.
     """
 
     def __init__(
         self, style: str = "storyteller", model: Optional[ClaudeModel] = None,
         store: Optional[CommentaryStore] = None, budget: float = 1.50,
-        game: Optional[str] = None,
+        game: Optional[str] = None, outages: Optional[Outages] = None,
     ):
         if store and not game:
             raise ValueError("Give the game a name, so that its spending can be added up.")
@@ -67,7 +105,7 @@ class Announcer:
         self._system = system_prompt(self.style)
         self._messages: List[dict] = []
         self._known = checker.Known()
-        self._outages = 0
+        self._outages = outages or Outages()
         self._key = self._hash(
             "", json.dumps([self._system, checker.CHECKER_VERSION, self.model.name, self.model.effort])
         )
@@ -76,17 +114,34 @@ class Announcer:
     def _hash(previous: str, text: str) -> str:
         return hashlib.sha256(f"{previous}\n{text}".encode()).hexdigest()
 
-    def call(self, moment: Dict[str, Any]) -> Call:
-        """Announce ``moment``. Never raises for trouble with the model
-        or the store.
+    def recall(self, moment: Dict[str, Any], text: str) -> None:
+        """Take up a moment already announced as ``text``, at no cost.
+
+        A server rebuilds the announcer this way for each new play. Also use it
+        for plays that are to be remembered but not called by the model.
+        """
+        self._hear(moment)
+        self._remember(render(moment), text)
+
+    def _hear(self, moment: Dict[str, Any]) -> None:
+        self._key = self._hash(self._key, render(moment))
+        self._known.add(moment)
+
+    def _remember(self, facts: str, text: str) -> None:
+        self._messages += [
+            {"role": "user", "content": facts}, {"role": "assistant", "content": text},
+        ]
+
+    def call(self, moment: Dict[str, Any], backup: Optional[str] = None) -> Call:
+        """Announce ``moment``, with ``backup`` as the line if the model gives none.
+        Never raises for trouble with the model or the store.
 
         A model call, and a template used because the model got the play wrong
         twice, are saved. A template used because of an outage or the budget is
         not, so a later replay can still get the real call.
         """
         facts = render(moment)
-        self._key = self._hash(self._key, facts)
-        self._known.add(moment)
+        self._hear(moment)
 
         result = self._saved()
         if not result:
@@ -94,13 +149,10 @@ class Announcer:
                 # Another listener may have made it while this one waited.
                 result = self._saved()
                 if not result:
-                    result = self._generate(moment, facts)
+                    result = self._generate(moment, facts, backup)
                     if not result.error:
                         self._save(result)
-        self._messages += [
-            {"role": "user", "content": facts},
-            {"role": "assistant", "content": result.text},
-        ]
+        self._remember(facts, result.text)
         return result
 
     def _saved(self) -> Optional[Call]:
@@ -145,24 +197,24 @@ class Announcer:
                 except sqlite3.Error as exc:  # the higher, reserved figure stands
                     _log.warning("Could not settle spending: %s", exc)
 
-    def _generate(self, moment: Dict[str, Any], facts: str) -> Call:
+    def _generate(self, moment: Dict[str, Any], facts: str, backup: Optional[str]) -> Call:
         result = Call("", "template")
         attempt = self._messages + [{"role": "user", "content": facts}]
         for _ in range(2):
-            if self._outages >= _MAX_OUTAGES:
-                result.error = "model switched off after repeated failures"
+            if self._outages.resting():
+                result.error = "the model is resting after repeated failures"
                 break
             try:
                 reply = self._ask(attempt)
             except _NotAsked as exc:
-                result.error = str(exc)
+                result.error, result.over_budget = str(exc), True
                 break
             except ModelError as exc:
                 result.cost += exc.cost
-                self._outages = _MAX_OUTAGES if exc.fatal else self._outages + 1
+                self._outages.failed(exc.fatal)
                 result.error = str(exc)
                 break
-            self._outages = 0
+            self._outages.answered()
             result.cost += reply.cost
             problems = checker.check(reply.text, moment, self._known)
             if not problems:
@@ -176,5 +228,5 @@ class Announcer:
                 {"role": "user", "content": "That call was not accepted. " + " ".join(problems)
                  + " Say the whole call again, corrected. Reply with only the call."},
             ]
-        result.text = fallback.call(moment, self._key)
+        result.text = backup or fallback.call(moment, self._key)
         return result

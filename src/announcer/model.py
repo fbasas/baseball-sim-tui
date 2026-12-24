@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 # US dollars per million tokens: input, 5-minute cache write, cache read, output.
+# Keeping the cache for an hour instead costs twice the input price to write.
 # From https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-24.
 PRICES = {
     "claude-haiku-5-5": (0.10, 0.125, 0.01, 0.50),
@@ -46,9 +47,9 @@ def cost_of(model: str, usage: Dict[str, int]) -> float:
     price_in, price_write, price_read, price_out = PRICES[model]
     dollars = (
         usage["input"] * price_in + usage["cache_write"] * price_write
-        + usage["cache_read"] * price_read + usage["output"] * price_out
+        + usage.get("cache_write_1h", 0) * price_in * 2 + usage["cache_read"] * price_read + usage["output"] * price_out
     ) / 1_000_000
-    prompt = usage["input"] + usage["cache_write"] + usage["cache_read"]
+    prompt = usage["input"] + usage["cache_write"] + usage.get("cache_write_1h", 0) + usage["cache_read"]
     if model == "claude-haiku-5-5" and prompt > _HAIKU_TIER:
         dollars *= 5
     return dollars
@@ -56,20 +57,26 @@ def cost_of(model: str, usage: Dict[str, int]) -> float:
 
 class ClaudeModel:
     """Sends one growing conversation per game, so the prompt cache makes the
-    earlier part of the game cheap to resend."""
+    earlier part of the game cheap to resend.
 
-    def __init__(self, name: str = DEFAULT_MODEL, effort: str = "low", client=None):
+    The cache lasts five minutes from the last call. ``slow_game`` keeps it for
+    an hour, which costs more per call but far less than losing it every time.
+    """
+
+    def __init__(self, name: str = DEFAULT_MODEL, effort: str = "low", client=None, slow_game: bool = False):
         if name not in PRICES:
             raise ValueError(f"No price listed for {name}; add it to PRICES first.")
         self.name, self.effort = name, effort
         self._client = client
+        self._cache = {"type": "ephemeral", **({"ttl": "1h"} if slow_game else {})}
 
     def ceiling(self, system: str, messages: List[dict]) -> float:
         """The most one request can cost: nothing cached and a full-length reply."""
         characters = len(system) + sum(len(m["content"]) for m in messages)
         return cost_of(self.name, {
-            "input": 0, "cache_write": int(characters / 2.5) + 100, "cache_read": 0,
-            "output": _MAX_TOKENS,
+            "input": 0, "cache_read": 0, "output": _MAX_TOKENS,
+            "cache_write": 0 if "ttl" in self._cache else int(characters / 2.5) + 100,
+            "cache_write_1h": int(characters / 2.5) + 100 if "ttl" in self._cache else 0,
         })
 
     def _connect(self):
@@ -102,8 +109,8 @@ class ClaudeModel:
             response = client.messages.create(
                 model=self.name,
                 max_tokens=_MAX_TOKENS,
-                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-                cache_control={"type": "ephemeral"},
+                system=[{"type": "text", "text": system, "cache_control": self._cache}],
+                cache_control=self._cache,
                 output_config={"effort": self.effort},
                 messages=messages,
             )
@@ -127,9 +134,11 @@ class ClaudeModel:
 
         try:
             u = response.usage
+            hour = u.cache_creation.ephemeral_1h_input_tokens if u.cache_creation else 0
             usage = {
                 "input": u.input_tokens, "output": u.output_tokens,
-                "cache_write": u.cache_creation_input_tokens or 0,
+                "cache_write": (u.cache_creation_input_tokens or 0) - hour,
+                "cache_write_1h": hour,
                 "cache_read": u.cache_read_input_tokens or 0,
             }
             cost = cost_of(self.name, usage)
