@@ -16,7 +16,7 @@ from typing import Dict, List, Optional
 from ..data.models import BattingStats, PitchingStats
 from ..data.lahman import LahmanRepository
 from .odds_ratio import calculate_matchup_probabilities, normalize_probabilities
-from .league_averages import get_error_rate, get_league_averages
+from .league_averages import get_matchup_baseline, get_matchup_error_rate
 from .stats_calculator import (
     calculate_batter_probabilities,
     calculate_pitcher_probabilities,
@@ -137,8 +137,8 @@ class SimulationEngine:
             batter_stats: Batter's season statistics
             pitcher_stats: Pitcher's season statistics
             base_state: Current runners on base (default: empty)
-            year: Season of the batter, for error rates and as a fallback when
-                he has no plate appearances (default: from batter_stats)
+            year: Season of the batter, for the league baseline and as a fallback
+                when he has no plate appearances (default: from batter_stats)
             park_factor: Park factor (100 = neutral)
             outs: Outs before the at-bat (0-2). Double plays and sacrifice
                 flies need fewer than two.
@@ -159,28 +159,16 @@ class SimulationEngine:
         # Track audit trail start position
         initial_trail_length = len(self.rng.history)
 
-        # Step 1: Calculate probabilities from stats
-        batter_probs = calculate_batter_probabilities(batter_stats, year)
-        # The pitcher is measured against his own season, so in a cross-era game
-        # an average pitcher leaves the batter's season rates unchanged.
-        pitcher_probs = calculate_pitcher_probabilities(
-            pitcher_stats, pitcher_stats.year)
-        league_probs = get_league_averages(pitcher_stats.year)
-
-        # Apply park factor to batter (home player)
-        batter_probs = apply_park_factor(batter_probs, park_factor)
-
-        # Step 2: Combine using odds-ratio
+        # Steps 1-2: Player rates, combined using odds-ratio
         # NOTE: Do NOT normalize - at_bat.py needs unnormalized probabilities
         # to correctly compute out rates (implicit in the remainder)
-        matchup_probs = calculate_matchup_probabilities(
-            batter_probs, pitcher_probs, league_probs
-        )
+        matchup_probs = self.get_expected_probabilities(
+            batter_stats, pitcher_stats, year, park_factor)
 
         # Step 3: Calculate conditional probabilities for decision tree
         game_situation = {
             'outs': outs,
-            'error_rate': get_error_rate(year),
+            'error_rate': get_matchup_error_rate(year, pitcher_stats.year),
             'runners': {
                 'first': base_state.first is not None,
                 'second': base_state.second is not None,
@@ -284,8 +272,8 @@ class SimulationEngine:
         Args:
             batter_stats: Batter's season statistics
             pitcher_stats: Pitcher's season statistics
-            year: Season of the batter, for error rates and as a fallback when
-                he has no plate appearances (default: from batter_stats)
+            year: Season of the batter, for the league baseline and as a fallback
+                when he has no plate appearances (default: from batter_stats)
             park_factor: Park factor (100 = neutral)
 
         Returns:
@@ -304,17 +292,15 @@ class SimulationEngine:
             year = batter_stats.year
 
         batter_probs = calculate_batter_probabilities(batter_stats, year)
-        # The pitcher is measured against his own season, so in a cross-era game
-        # an average pitcher leaves the batter's season rates unchanged.
+        batter_probs = apply_park_factor(batter_probs, park_factor)
         pitcher_probs = calculate_pitcher_probabilities(
             pitcher_stats, pitcher_stats.year)
-        league_probs = get_league_averages(pitcher_stats.year)
 
-        batter_probs = apply_park_factor(batter_probs, park_factor)
-
+        # Meeting halfway between the two seasons keeps a cross-era game fair:
+        # neither side's era decides the result on its own.
         return calculate_matchup_probabilities(
-            batter_probs, pitcher_probs, league_probs
-        )
+            batter_probs, pitcher_probs,
+            get_matchup_baseline(year, pitcher_stats.year))
 
     def reset_rng(self, seed: Optional[int] = None):
         """Reset RNG with new seed.

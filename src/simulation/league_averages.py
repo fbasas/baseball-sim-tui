@@ -18,8 +18,10 @@ Eras defined:
     - Modern (1961-present): High strikeouts, more home runs, few triples
 """
 
+from math import sqrt
 from typing import Dict
 
+from .odds_ratio import odds_to_probability, probability_to_odds
 from .season_averages import EVENTS, SEASON_AVERAGES, SEASON_ERROR_RATES
 
 
@@ -117,6 +119,36 @@ def get_league_averages(year: int) -> Dict[str, float]:
         if rate is not None:
             averages[event] = rate
     return averages
+
+
+def get_matchup_baseline(batter_year: int, pitcher_year: int) -> Dict[str, float]:
+    """League rates to measure a batter and a pitcher against.
+
+    Within one season this is that season's averages. Across seasons it is the
+    midpoint (geometric mean) of the two seasons' odds, so an average batter
+    against an average pitcher lands between the two eras whichever side bats.
+    """
+    batting = get_league_averages(batter_year)
+    if batter_year == pitcher_year:
+        return batting
+    pitching = get_league_averages(pitcher_year)
+    return {
+        event: odds_to_probability(sqrt(
+            probability_to_odds(batting[event])
+            * probability_to_odds(pitching[event])))
+        for event in batting
+    }
+
+
+def get_matchup_error_rate(batter_year: int, pitcher_year: int) -> float:
+    """Error chance for a matchup: the midpoint of the two seasons' rates.
+
+    Both teams in a cross-era game get the same rate. Early fielders, playing
+    with small gloves on rough fields, would otherwise lose the game on errors.
+    """
+    if batter_year == pitcher_year:
+        return get_error_rate(batter_year)
+    return sqrt(get_error_rate(batter_year) * get_error_rate(pitcher_year))
 
 
 def calculate_out_rate(averages: Dict[str, float]) -> float:
