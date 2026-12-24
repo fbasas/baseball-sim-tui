@@ -51,7 +51,7 @@ From Retrosheet's `gameinfo` file, downloaded 2026-12-24:
   11 as lacking it, seven of them the 1956 World Series, whose plays are in the
   1956 season file; the importer goes by the plays themselves.
 - **Deduced accounts:** about 3,400 major-league games between 1907 and 1968,
-  most of them in the 1940s, were reconstructed by Retrosheet from box scores
+  about 1,470 of them in the 1940s, were reconstructed by Retrosheet from box scores
   and newspaper stories. They are stored as `pbp = 'deduced'` and should be
   labelled when shown.
 - **Negro Leagues and exhibitions:** patchy. 5,806 of about 8,300 such games
