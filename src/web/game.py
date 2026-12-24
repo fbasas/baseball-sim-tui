@@ -7,8 +7,9 @@ within a single request.
 """
 
 import dataclasses
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
+from src.announcer import GameReporter, fallback
 from src.data.models import BattingStats, PitchingStats
 from src.game.autoplay import _starter_throws
 from src.game.config import GameConfig
@@ -129,6 +130,8 @@ class WebGame:
         *,
         user_side: Optional[str] = None,
         announcer: Optional[Announcer] = None,
+        voice: Optional[str] = None,
+        background: Optional[dict] = None,
     ) -> None:
         self.teams: Dict[str, Team] = {"away": away, "home": home}
         self.ctxs = {"away": away_ctx, "home": home_ctx}
@@ -141,6 +144,12 @@ class WebGame:
         self.starts: Dict[str, List[str]] = {"away": [], "home": []}
         self.starters: Dict[str, str] = {}
         self.workloads: Dict[str, Dict[str, int]] = {"away": {}, "home": {}}
+        # The AI announcer: ``voice`` is the style that is on, if any. The
+        # reporter counts from the first pitch, so one can be turned on later.
+        # It is None in a game saved before there was an AI announcer.
+        self.voice = voice
+        self.reporter: Optional[GameReporter] = GameReporter(away, home, background)
+        self.new_calls: List[Tuple[int, dict]] = []  # (log entry, facts), to be saved
         # Running counts for the announcer; reset as the comments below say.
         self.retired_in_a_row = 0  # by the current pitchers' side
         self.half_hits = 0  # this half-inning
@@ -161,9 +170,12 @@ class WebGame:
         user_starter: Optional[str] = None,
         seed: Optional[int] = None,
         announcer: Optional[Announcer] = None,
+        voice: Optional[str] = None,
+        background: Optional[dict] = None,
     ) -> "WebGame":
         game = cls(
-            away, home, away_ctx, home_ctx, user_side=user_side, announcer=announcer
+            away, home, away_ctx, home_ctx, user_side=user_side, announcer=announcer,
+            voice=voice, background=background,
         )
         if seed is not None:
             game.engine.reset_rng(seed)
@@ -185,6 +197,7 @@ class WebGame:
                 full_name(away, game.starters["away"]),
                 full_name(home, game.starters["home"]),
             ),
+            moment=game.reporter.start(game.state) if voice else None,
         )
         return game
 
@@ -230,7 +243,30 @@ class WebGame:
     def label(self) -> str:
         return f"{team_label(self.teams['away'])} at {team_label(self.teams['home'])}"
 
-    def _say(self, kind: str, text: str, tone: str = "", **facts) -> None:
+    def set_voice(self, voice: Optional[str], background: Optional[dict] = None) -> None:
+        """Turn an AI voice on, change it, or turn it off with None."""
+        if self.finished:
+            raise Conflict("This game is over.")
+        if voice == self.voice:
+            return
+        if voice and self.reporter is None:
+            raise Conflict("This game was started before there was an AI announcer.")
+        self.voice = voice
+        if voice:
+            self.reporter.background = background or self.reporter.background
+            self._say("opening", "", moment=self.reporter.start(self.state))
+
+    def _say(
+        self, kind: str, text: str, tone: str = "", moment: Optional[dict] = None, **facts
+    ) -> None:
+        """Add a line. With an AI voice on, ``moment`` is what it will call.
+
+        Until it does, the line comes from the announcer's own templates, which
+        never guess at a fielder or a pitch, so the two can't disagree.
+        """
+        if self.voice and moment:
+            self.new_calls.append((len(self.log), moment))
+            text = fallback.call(moment, f"{self.label} {len(self.log)}")
         self.log.append({
             "type": kind,
             "text": text,
@@ -292,7 +328,11 @@ class WebGame:
             runs_on_play=result.runs_scored,
         ))
 
+        batted_in = self.box.batting_line(slot.player_id, side).get("RBI", 0)
         self.box.record_play(result, slot.player_id, pitcher_id, state.half)
+        batted_in = self.box.batting_line(slot.player_id, side).get("RBI", 0) - batted_in
+        moment = self.reporter and self.reporter.play(
+            state, result, after, slot.player_id, pitcher_id, batted_in)
         faced = self.workloads[self.fielding_side]
         faced[pitcher_id] = faced.get(pitcher_id, 0) + 1
         self.retired_in_a_row = self.retired_in_a_row + 1 if result.is_out else 0
@@ -308,7 +348,7 @@ class WebGame:
             else ""
         )
         self._say(
-            "play", text, tone,
+            "play", text, tone, moment,
             outcome=result.outcome.name,
             batter_id=slot.player_id,
             batter=full_name(batting, slot.player_id),
@@ -358,7 +398,8 @@ class WebGame:
             "loser_score": scores[other(winner)],
             "innings": self.state.inning,
         }
-        self._say("final", self.announcer.final(facts), **facts)
+        moment = self.reporter and self.reporter.finish(self.state)
+        self._say("final", self.announcer.final(facts), moment=moment, **facts)
 
     # --- Managers and substitutions -------------------------------------------
 
@@ -463,11 +504,16 @@ class WebGame:
         self._say(
             "change",
             self.announcer.pitching_change(*names, team.info.team_name),
+            moment=self._report_change("pitching_change", player_out, player_in),
             move="pitcher", player_out=names[0], player_in=names[1], reason=reason,
             by_computer=bool(reason), why=plain_reason(reason) if reason else "",
             batters_faced=self.workloads[side].get(player_out, 0),
             runs_allowed=self.box.pitching_line(player_out, side).get("R", 0),
         )
+
+    def _report_change(self, kind: str, player_out: str, player_in: str) -> Optional[dict]:
+        return self.reporter and self.reporter.substitution(
+            self.state, kind, player_out, player_in)
 
     def _pinch_hit(self, side: str, player_in: str, reason: str = "") -> None:
         team = self.teams[side]
@@ -481,6 +527,7 @@ class WebGame:
         self._say(
             "change",
             self.announcer.pinch_hitter(*names, team.info.team_name),
+            moment=self._report_change("pinch_hit", player_out, player_in),
             move="hitter", player_out=names[1], player_in=names[0], reason=reason,
         )
 
@@ -516,6 +563,8 @@ class WebGame:
             "label": self.label,
             "user_side": self.user_side,
             "finished": self.finished,
+            "voice": self.voice,
+            "can_announce": self.reporter is not None and not self.finished,
             "inning": state.inning,
             "half": state.half.name.lower(),
             "batting": self.batting_side,
@@ -649,6 +698,8 @@ class WebGame:
                 "half_runs": self.half_runs,
                 "half_errors": self.half_errors,
             },
+            "voice": self.voice,
+            "reporter": self.reporter and self.reporter.to_doc(),
         }
 
     @classmethod
@@ -660,6 +711,7 @@ class WebGame:
         away_ctx: TeamManagerContext,
         home_ctx: TeamManagerContext,
         announcer: Optional[Announcer] = None,
+        background: Optional[dict] = None,
     ) -> "WebGame":
         """Rebuild a saved game around freshly loaded teams."""
         if doc.get("version") != DOC_VERSION:
@@ -667,6 +719,7 @@ class WebGame:
         game = cls(
             away, home, away_ctx, home_ctx,
             user_side=doc["user_side"], announcer=announcer,
+            voice=doc.get("voice"), background=background,
         )
         snapshot = GameSnapshot.from_dict(doc["snapshot"])
         away.lineup = Lineup.from_dict(snapshot.away_lineup, away.batting_stats)
@@ -681,6 +734,10 @@ class WebGame:
         game.workloads = doc["workloads"]
         for name, value in doc["counts"].items():
             setattr(game, name, value)
+        if doc.get("reporter"):
+            game.reporter.restore(doc["reporter"])
+        elif len(game.log) > 1:
+            game.reporter = None
         return game
 
 

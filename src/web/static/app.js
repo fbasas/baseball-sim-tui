@@ -137,8 +137,16 @@ function teamPicker(title, years, year, teamId, onchange = () => {}) {
   };
 }
 
+const CANNED = "Canned lines, free";
+const AI_COST = "An AI voice costs about 80 cents for a whole game.";
+
+/** A menu of announcers, starting on the canned one unless `current` is set. */
+const voiceMenu = (voices, current, props = {}) => h("select", props,
+  option("", CANNED, !current), voices.map((v) => option(v.key, `AI: ${v.name}`, v.key === current)));
+
 async function newGame() {
-  const { years } = await api("options");
+  const { years, voices } = await api("options");
+  const announcer = voiceMenu(voices);
   const starter = h("select", {});
   const starterField = field("Your starting pitcher", starter);
   // "" is computer vs computer; otherwise the side the user manages.
@@ -172,6 +180,7 @@ async function newGame() {
           away: away.value(), home: homeTeam.value(),
           manage: manage.value || null,
           starter_id: (manage.value && starter.value) || null,
+          voice: announcer.value || null,
         });
         go(`#/game/${game.id}`);
       }),
@@ -182,6 +191,7 @@ async function newGame() {
       seat("", "Computer vs computer", "The computer runs both teams and pulls pitchers as they tire. Sit back and listen.")),
     h("div", { class: "pickers" }, away.el, homeTeam.el),
     starterField,
+    voices.length > 0 && [field("Announcer", announcer), h("p", { class: "dim" }, AI_COST)],
     h("p", {}, h("button", { class: "main" }, "Play ball"))),
   ];
 }
@@ -235,10 +245,14 @@ async function newSeason() {
 // --- A game ----------------------------------------------------------------
 
 const PACE_MS = 3500; // between plays when listening without the voice
+const READING_MS = 240; // a word, so that longer calls stay up long enough to read
+const CALL_WAIT_MS = 9000; // then the canned line will have to do
+const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 async function game(id, onLeave) {
-  let view = await api(`games/${id}`);
+  let [view, { voices }] = await Promise.all([api(`games/${id}`), api("options")]);
   const log = view.log;
+  const lines = []; // the element showing each log entry
   let playing = false;
   let timer = null;
 
@@ -254,6 +268,9 @@ async function game(id, onLeave) {
   const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => advance("play")) }, "Next play");
   const half = h("button", { type: "button", onclick: action(() => advance("half")) }, "Finish half");
   const end = h("button", { type: "button", onclick: action(() => { setPlaying(false); return advance("end"); }) }, "Finish game");
+  const announcer = voiceMenu(voices, view.voice, { "aria-label": "Announcer", onchange: () => chooseVoice() });
+  const booth = h("div", { class: "announcer" }, h("label", {}, "Announcer", announcer));
+  const boothNote = h("p", { class: "dim", role: "status" });
   const controls = h("div", { class: "controls" }, next, listen, half, end,
     "speechSynthesis" in window && h("label", {}, voice, "Read aloud"));
 
@@ -262,12 +279,65 @@ async function game(id, onLeave) {
   function show(fresh, whole) {
     if (whole) {
       log.length = 0;
+      lines.length = 0;
       fill(call);
     }
     log.push(...fresh.log);
     view = fresh;
     draw(fresh.log);
+    collectCalls();
     return fresh.log;
+  }
+
+  // The AI announcer's words arrive a second or two after the canned line and
+  // take its place, in order.
+  const waiting = (entry) => entry.state === "waiting";
+  let collecting = false;
+  let left = false;
+  async function collectCalls() {
+    if (collecting) return;
+    collecting = true;
+    while (!left && log.some(waiting)) {
+      await sleep(600);
+      try {
+        const { calls } = await api(`games/${id}/calls?since=${Math.max(0, log.findIndex(waiting))}`);
+        calls.forEach(putCall);
+      } catch {
+        await sleep(3000);
+      }
+    }
+    collecting = false;
+  }
+  function putCall({ entry, text, state }) {
+    const spoken = log[entry];
+    if (!spoken || !waiting(spoken) || state === "waiting") return;
+    Object.assign(spoken, { text, state });
+    const atEnd = call.scrollHeight - call.scrollTop - call.clientHeight < 40;
+    lines[entry].replaceWith(lines[entry] = drawLine(spoken));
+    if (atEnd) call.scrollTop = call.scrollHeight;
+    drawBooth();
+  }
+  async function called(entries) {
+    for (const give = Date.now() + CALL_WAIT_MS; entries.some(waiting) && !left && Date.now() < give;) await sleep(100);
+  }
+  const chooseVoice = action(async () => {
+    try {
+      await change("voice", { voice: announcer.value || null });
+    } finally {
+      announcer.value = view.voice ?? "";
+    }
+  });
+  function drawBooth() {
+    booth.hidden = !voices.length || !view.can_announce;
+    const last = log.findLast((e) => e.state && !waiting(e));
+    boothNote.hidden = booth.hidden || !view.voice;
+    const trouble = {
+      over_budget: "The AI announcer has reached its spending limit, so these are canned lines.",
+      trouble: "The AI announcer can't be reached, so these are canned lines. It will keep trying.",
+    }[last?.state];
+    const about = voices.find((v) => v.key === view.voice)?.about ?? "";
+    const text = trouble ?? `${about} ${AI_COST} If you finish a half or a game at once, it calls only the last play.`;
+    if (boothNote.textContent !== text) boothNote.textContent = text;
   }
   function change(path, body) {
     const run = pending.then(async () => {
@@ -285,7 +355,7 @@ async function game(id, onLeave) {
       }
       if (fresh.log_size === log.length + fresh.log.length) return show(fresh, false);
       show(await api(`games/${id}`), true); // another tab played some of it
-      return fresh.log;
+      return log.slice(-fresh.log.length || log.length);
     });
     pending = run.catch(() => {});
     return run;
@@ -293,7 +363,15 @@ async function game(id, onLeave) {
 
   async function advance(until) {
     const heard = await change("advance", { until });
-    if (!playing && voice.checked) speak(heard.slice(-2));
+    if (!playing && voice.checked) readOut(heard.slice(-2));
+  }
+
+  let latest = 0;
+  async function readOut(entries) {
+    const turn = ++latest;
+    speechSynthesis.cancel();
+    await called(entries);
+    if (turn === latest && !left && !playing && voice.checked) speak(entries);
   }
 
   function speak(entries) {
@@ -311,17 +389,25 @@ async function game(id, onLeave) {
     listen.textContent = playing ? "Pause" : "Listen";
     listen.setAttribute("aria-pressed", String(playing));
     if (!playing && "speechSynthesis" in window) speechSynthesis.cancel();
-    if (playing) keepPlaying();
+    if (playing) keepPlaying(++listening);
   }
 
-  async function keepPlaying() {
+  let listening = 0; // which press of Listen is running
+  async function keepPlaying(turn) {
+    const stopped = () => !playing || turn !== listening;
     try {
       const heard = await change("advance", { until: "play" });
-      if (!playing) return;
+      if (view.finished) {
+        if (voice.checked) readOut(heard); // the sign-off
+        return;
+      }
+      if (stopped()) return;
+      await called(heard);
+      if (stopped()) return;
       if (voice.checked) await speak(heard);
-      if (!playing) return;
-      if (view.finished) return setPlaying(false);
-      timer = setTimeout(keepPlaying, voice.checked ? 400 : PACE_MS);
+      if (stopped()) return;
+      const words = heard.map((e) => e.text).join(" ").split(" ").length;
+      timer = setTimeout(() => keepPlaying(turn), voice.checked ? 400 : Math.max(PACE_MS, words * READING_MS));
     } catch (error) {
       setPlaying(false);
       warn(error);
@@ -415,7 +501,7 @@ async function game(id, onLeave) {
       kind === "pitcher" ? "Change pitcher" : "Send up to hit"));
     bench.onsubmit = action(async () => {
       const heard = await change("substitute", { player_in: choice.value });
-      if (voice.checked && !playing) speak(heard);
+      if (voice.checked && !playing) readOut(heard);
     });
   }
 
@@ -427,14 +513,20 @@ async function game(id, onLeave) {
       + `${plural(facts.batters_faced, "batter")} faced, ${plural(facts.runs_allowed, "run")} allowed.`;
   }
 
+  const drawLine = (e) => h("p", { class: `${e.type} ${e.tone} ${waiting(e) ? "waiting" : ""}`.trim() }, e.text,
+    e.type === "play" && e.facts.runs > 0 && h("span", { class: "tally" }, `${e.score[0]}-${e.score[1]}`),
+    changeNote(e) && h("span", { class: "why" }, changeNote(e)));
+
   function draw(entries) {
+    drawBooth();
     drawBoard();
     drawSituation();
     drawCard("away");
     drawCard("home");
     drawBench();
-    call.append(...entries.map((e) => h("p", { class: `${e.type} ${e.tone}`.trim() }, e.text,
-      e.type === "play" && e.facts.runs > 0 && h("span", { class: "tally" }, `${e.score[0]}-${e.score[1]}`), changeNote(e) && h("span", { class: "why" }, changeNote(e)))));
+    const fresh = entries.map(drawLine);
+    lines.push(...fresh);
+    call.append(...fresh);
     call.scrollTop = call.scrollHeight;
     if (view.finished) {
       playing = false;
@@ -451,17 +543,19 @@ async function game(id, onLeave) {
   };
   document.addEventListener("keydown", onKey);
   onLeave(() => {
+    left = true;
     setPlaying(false);
     document.removeEventListener("keydown", onKey);
   });
 
   document.title = view.label;
   draw(log);
+  collectCalls();
   requestAnimationFrame(() => { call.scrollTop = call.scrollHeight; });
   return [
     board, situation,
     h("div", { class: "booth" }, cards.away,
-      h("section", { class: "radio" }, controls, bench, after, call), cards.home),
+      h("section", { class: "radio" }, controls, booth, boothNote, bench, after, call), cards.home),
   ];
 }
 

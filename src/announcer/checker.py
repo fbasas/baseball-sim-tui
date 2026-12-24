@@ -597,6 +597,13 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
         problems.append("Do not name a pitch type or speed; none was given.")
 
     if m["kind"] == "intro":
+        now = m.get("joining")
+        if now:
+            problems += _check_score(t, now["teams"], None, now["score"], 0, False)
+            problems += _check_inning(t, now["inning"], now["half"], False)
+            problems += _check_bases(t, [now["bases"]])
+            if _check_outs(t, now["outs"], now["outs"], 0):
+                problems.append(f"There are {now['outs']} outs.")
         return problems
     if re.search(_COUNT, t):
         problems.append("Do not give a ball-strike count or number of pitches; none was given.")

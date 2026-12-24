@@ -7,9 +7,9 @@ and falls back to the templates in ``src/game/narrative.py`` when the model is
 unavailable or keeps getting the play wrong.
 """
 
-from .announcer import Announcer, Call
+from .announcer import Announcer, Call, Outages
 from .facts import GameReporter
 from .store import CommentaryStore
 from .styles import STYLES
 
-__all__ = ["Announcer", "Call", "CommentaryStore", "GameReporter", "STYLES"]
+__all__ = ["Announcer", "Call", "CommentaryStore", "GameReporter", "Outages", "STYLES"]

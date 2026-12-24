@@ -61,6 +61,10 @@ def call(m: Moment, seed: str) -> str:
     rng = random.Random(seed)
     if m["kind"] == "intro":
         away, home = m["cast"]["away"], m["cast"]["home"]
+        now = m.get("joining")
+        if now:
+            return (f"Hello, everyone. We join this one in the {now['half']} of the {ordinal(now['inning'])}: "
+                    f"{_score(now['teams'], now['score'])}.")
         where = f" at {m['park']}" if m["park"] else ""
         return f"Good day, everyone. The {away['year']} {away['team']} meet the {home['year']} {home['team']}{where}."
     if m["kind"] == "signoff":

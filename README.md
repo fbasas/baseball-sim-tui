@@ -54,8 +54,9 @@ line = announcer.call(reporter.play(before, result, after, batter_id, pitcher_id
 - **It never blocks a game.** With no key, no network or no budget left, the
   templates in `src/game/narrative.py` take over.
 
-The terminal screens and the web app still use the templates: a request takes
-long enough that it would freeze them. `docs/samples/announcer` has a recorded game
+In the web app, a listener can turn it on for a game; see
+[the web app](docs/web-app.md#the-ai-announcer). The terminal screens still use
+the templates. `docs/samples/announcer` has a recorded game
 and its template commentary to compare against.
 
 ## Checking realism

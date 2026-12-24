@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.announcer import Announcer, CommentaryStore, checker, fallback
+from src.announcer import Announcer, CommentaryStore, Outages, checker, fallback
 from src.announcer.facts import describe_play, render
 from src.announcer.model import ClaudeModel, ModelError, Reply, cost_of
 from src.simulation.outcomes import AtBatOutcome as O
@@ -528,3 +528,48 @@ def test_a_shared_surname_uses_full_names_from_the_start():
     names = _Names(SimpleNamespace(roster=[player("a", "Albie", "Lopez")]),
                    SimpleNamespace(roster=[player("b", "Javy", "Lopez"), player("c", "Fred", "McGriff")]))
     assert [names(p) for p in "abc"] == ["Albie Lopez", "Javy Lopez", "McGriff"]
+
+
+def test_the_hour_long_cache_is_asked_for_and_priced():
+    sent = {}
+
+    def create(**request):
+        sent.update(request)
+        usage = SimpleNamespace(
+            input_tokens=0, output_tokens=0, cache_read_input_tokens=0,
+            cache_creation_input_tokens=1_000_000,
+            cache_creation=SimpleNamespace(ephemeral_1h_input_tokens=1_000_000))
+        return SimpleNamespace(usage=usage, stop_reason="end_turn",
+                               content=[SimpleNamespace(type="text", text="Out.")])
+
+    pytest.importorskip("anthropic")
+    client = SimpleNamespace(messages=SimpleNamespace(create=create))
+    slow = ClaudeModel(client=client, slow_game=True)
+    messages = [{"role": "user", "content": "x" * 1000}]
+    assert slow.reply("s", messages).cost == pytest.approx(8.0)  # twice the input price
+    assert sent["cache_control"] == sent["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert slow.ceiling("s", messages) > ClaudeModel(client=client).ceiling("s", messages)
+
+
+def test_a_failing_model_rests_longer_each_time_and_recovers():
+    now = [0.0]
+    outages = Outages(lambda: now[0])
+    for _ in range(2):
+        outages.failed(fatal=False)
+    assert not outages.resting()
+    outages.failed(fatal=False)
+    now[0] = 29
+    assert outages.resting()
+    now[0] = 31
+    assert not outages.resting()
+    outages.failed(fatal=False)
+    now[0] = 31 + 59
+    assert outages.resting()
+    now[0] = 31 + 61
+    assert not outages.resting()
+    outages.answered()
+    outages.failed(fatal=False)
+    assert not outages.resting()
+    outages.failed(fatal=True)
+    now[0] += 599
+    assert outages.resting()

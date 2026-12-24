@@ -17,7 +17,8 @@ export default defineRailway(() => {
       restartPolicyType: "ON_FAILURE",
     },
     volumeMounts: { "/data": saves },
-    env: { APP_PASSWORD: preserve() }, // set in the dashboard, never here
+    // Set in the dashboard, never here. Without the key there is no AI announcer.
+    env: { APP_PASSWORD: preserve(), ANNOUNCER_API_KEY: preserve() },
   });
 
   return project("baseball-radio", { resources: [web, saves] });

@@ -12,7 +12,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator, List, Optional
+from typing import Dict, Iterator, List, Optional
 
 from src.web.errors import NotFound
 
@@ -33,6 +33,17 @@ CREATE TABLE IF NOT EXISTS games (
     doc TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS games_season ON games(season_id, finished);
+CREATE TABLE IF NOT EXISTS calls (
+    game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    entry INTEGER NOT NULL,   -- index in the game's log
+    style TEXT NOT NULL,
+    opening INTEGER NOT NULL, -- 1 where an announcer takes the microphone
+    moment TEXT NOT NULL,     -- the facts, as JSON
+    text TEXT NOT NULL,       -- the canned line until the call is made
+    state TEXT NOT NULL,      -- waiting, ai, canned, over_budget, trouble or off
+    asked_at TEXT NOT NULL,
+    PRIMARY KEY (game_id, entry)
+);
 """
 
 
@@ -129,6 +140,51 @@ class StoreSession:
 
     def delete_game(self, game_id: str) -> None:
         self.conn.execute("DELETE FROM games WHERE id = ?", (game_id,))
+
+    # --- The AI announcer's calls ----------------------------------------------
+
+    def add_call(
+        self, game_id: str, entry: int, style: str, moment: dict, text: str, state: str
+    ) -> None:
+        self.conn.execute(
+            "INSERT INTO calls (game_id, entry, style, opening, moment, text, state, asked_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (game_id, entry, style, int(moment["kind"] == "intro"),
+             json.dumps(moment), text, state, _now()),
+        )
+
+    def announcer_calls(self, game_id: str) -> List[dict]:
+        """In order, everything since the present announcer took over."""
+        rows = self.conn.execute(
+            "SELECT entry, style, moment, text, state, asked_at FROM calls "
+            "WHERE game_id = ? AND entry >= "
+            "(SELECT MAX(entry) FROM calls WHERE game_id = ? AND opening) ORDER BY entry",
+            (game_id, game_id),
+        )
+        return [{**dict(row), "moment": json.loads(row["moment"])} for row in rows]
+
+    def call_texts(self, game_id: str, since: int = 0) -> Dict[int, dict]:
+        """What the listener needs of each call, by log entry."""
+        rows = self.conn.execute(
+            "SELECT entry, text, state FROM calls WHERE game_id = ? AND entry >= ? "
+            "ORDER BY entry", (game_id, since),
+        )
+        return {row["entry"]: {"text": row["text"], "state": row["state"]} for row in rows}
+
+    def finish_call(self, game_id: str, entry: int, text: str, state: str) -> bool:
+        """Save a call, unless it is no longer wanted."""
+        return self.conn.execute(
+            "UPDATE calls SET text = ?, state = ? "
+            "WHERE game_id = ? AND entry = ? AND state = 'waiting'",
+            (text, state, game_id, entry),
+        ).rowcount > 0
+
+    def drop_waiting_calls(self, game_id: str, state: str) -> None:
+        """Leave the canned line on every call not made yet."""
+        self.conn.execute(
+            "UPDATE calls SET state = ? WHERE game_id = ? AND state = 'waiting'",
+            (state, game_id),
+        )
 
     # --- Seasons -------------------------------------------------------------
 

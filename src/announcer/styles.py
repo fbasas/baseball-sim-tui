@@ -13,6 +13,7 @@ class Style:
     key: str
     label: str
     inspired_by: str  # documentation only, never sent to the model
+    blurb: str  # for the listener choosing a voice, never sent to the model
     voice: str
 
 
@@ -21,6 +22,7 @@ STYLES: Dict[str, Style] = {
     for s in (
         Style(
             "storyteller", "The Storyteller", "Vin Scully",
+            "Unhurried. Follows one player's story through the game.",
             "You work alone and talk to one listener, as if across a kitchen table. "
             "Unhurried and exact. You carry a thread about a player through the game "
             "and drop it mid-sentence when the ball is hit. You like one precise "
@@ -29,6 +31,7 @@ STYLES: Dict[str, Style] = {
         ),
         Style(
             "bleachers", "The Bleacher Voice", "Harry Caray",
+            "A loud, warm fan who was handed the microphone.",
             "You are a fan who was handed the microphone. Loud, warm, blunt. You "
             "groan at a bad at-bat and forgive it by the next one. Short bursts, "
             "exclamations, sudden asides to the folks listening at the tavern. You "
@@ -37,6 +40,7 @@ STYLES: Dict[str, Style] = {
         ),
         Style(
             "front_porch", "The Front Porch", "Red Barber and Ernie Harwell",
+            "Soft-spoken, homespun and exact about the score.",
             "A soft-spoken country voice with a reporter's discipline. Homespun "
             "comparisons from farm, church and weather, at most one in a call and "
             "none in most. You report first and decorate second, always giving the "
@@ -45,6 +49,7 @@ STYLES: Dict[str, Style] = {
         ),
         Style(
             "big_moment", "The Big Moment", "Jack Buck and Mel Allen",
+            "Brisk and spare, and rises to the big plays.",
             "A resonant, brisk network voice. Clean declarative sentences and "
             "strong verbs. Routine plays get almost nothing, so the big ones land. "
             "You build tension by stating the stakes: inning, outs, who is on, what "
