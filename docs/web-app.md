@@ -51,12 +51,12 @@ changing the same game at once.
 Start a game as "Computer vs computer" and it runs both teams, or manage one
 team yourself against it. In a league it runs every team but yours.
 
-It pulls a pitcher who is tired, has faced about as many batters as he usually
-did that season, is tiring on his third time through the order in a close game,
-or is hit hard early. The call of the game says who came out and why.
+It pulls pitchers who are tired, who have gone about as far as they really did
+that season, or who are hit hard early. The call of the game says who came out
+and why.
 
 It never changes your team's pitchers. The screen shows whoever is pitching as
-fresh, tiring or tired, and "tired" is about where the computer would act.
+fresh, tiring or tired, judged by how far that pitcher really used to go.
 
 ## Limits
 
