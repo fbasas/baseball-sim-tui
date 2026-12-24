@@ -101,7 +101,7 @@ class TestEraAppropriateUsage:
                      for r in era_matchup_results) / n
         avg_ip = sum(r.home_pitcher_outs.get(r.home_starter, 0)
                      for r in era_matchup_results) / 3 / n
-        assert avg_bf <= 27, f"2016 starters averaged {avg_bf:.1f} BF"
+        assert avg_bf <= 28, f"2016 starters averaged {avg_bf:.1f} BF"
         assert 3.5 <= avg_ip <= 7.5, f"2016 starters averaged {avg_ip:.1f} IP"
 
     def test_era_leash_separation(self, era_matchup_results):

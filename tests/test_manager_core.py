@@ -20,11 +20,13 @@ from src.manager.roles import (
 from src.manager.view import BatterDueView, ManagerGameView, PitcherView
 
 
-def make_pitcher_card(pid, role, slot=None, leash_bf=25, leash_fatigue=0.60, whip=1.30):
+def make_pitcher_card(pid, role, slot=None, leash_bf=25, leash_fatigue=0.60, whip=1.30,
+                      finish_runs=None):
     return PitcherRoleCard(
         player_id=pid, role=role, rotation_slot=slot, leash_bf=leash_bf,
         leash_fatigue=leash_fatigue, typical_rest_days=3 if slot else 0,
         appearance_share=0.2, metrics={"whip": whip, "era": 3.50, "throws": "R"},
+        finish_runs=finish_runs,
     )
 
 
@@ -48,7 +50,8 @@ ORDER_SPECS = [
 def card():
     pitchers = {
         "ace": make_pitcher_card("ace", PitcherRoleType.STARTER, slot=1,
-                                 leash_bf=33, leash_fatigue=0.80, whip=1.10),
+                                 leash_bf=33, leash_fatigue=0.80, whip=1.10,
+                                 finish_runs=3.4),
         "two": make_pitcher_card("two", PitcherRoleType.STARTER, slot=2,
                                  leash_bf=25, leash_fatigue=0.60, whip=1.25),
         "closer": make_pitcher_card("closer", PitcherRoleType.CLOSER, whip=1.00),
@@ -118,7 +121,7 @@ class TestShouldPullPitcher:
 
     def test_fatigue_past_leash_hooks(self, card):
         p = PitcherView("ace", fatigue=0.85, times_through_order=3,
-                        batters_faced=28, runs_allowed=2)
+                        batters_faced=28, runs_allowed=4)
         view = make_view(pitcher=p, inning=7)
         reason = should_pull_pitcher(view, p, card.pitchers["ace"])
         assert reason is not None and "leash" in reason
@@ -132,27 +135,48 @@ class TestShouldPullPitcher:
         assert should_pull_pitcher(view_low, p, card.pitchers["ace"]) is None
         assert should_pull_pitcher(view_low, p, card.pitchers["two"]) is not None
 
+    def test_tired_workhorse_pitching_well_finishes(self, card):
+        # Allowed 3 runs, within his finish_runs of 3.4
+        p = PitcherView("ace", fatigue=1.0, times_through_order=4,
+                        batters_faced=36, runs_allowed=3)
+        view = make_view(pitcher=p, inning=9, score_diff=1)
+        assert should_pull_pitcher(view, p, card.pitchers["ace"]) is None
+
+    def test_tired_modern_starter_comes_out_even_with_a_shutout(self, card):
+        p = PitcherView("two", fatigue=0.62, times_through_order=3,
+                        batters_faced=24, runs_allowed=0)
+        view = make_view(pitcher=p, inning=7)
+        reason = should_pull_pitcher(view, p, card.pitchers["two"])
+        assert reason is not None and "fatigue" in reason
+
+    def test_nobody_goes_past_the_batter_limit(self, card):
+        p = PitcherView("ace", fatigue=1.0, times_through_order=5,
+                        batters_faced=45, runs_allowed=0)
+        view = make_view(pitcher=p, inning=12)
+        reason = should_pull_pitcher(view, p, card.pitchers["ace"])
+        assert reason is not None and "45 batters" in reason
+
     def test_third_time_through_in_close_game_hooks_modern_starter(self, card):
-        # 'two' has a modern leash (0.60): TTO floor is max(0.45, 0.45)
-        p = PitcherView("two", fatigue=0.50, times_through_order=3,
+        # 'two' has a 0.60 leash and never finishes: he goes 0.05 early
+        p = PitcherView("two", fatigue=0.56, times_through_order=3,
                         batters_faced=20, runs_allowed=1)
         view = make_view(pitcher=p, inning=7, score_diff=-1)
         reason = should_pull_pitcher(view, p, card.pitchers["two"])
         assert reason is not None and "order" in reason
 
     def test_third_time_through_spares_workhorse(self, card):
-        # 'ace' has a workhorse leash (0.80): TTO floor rises to 0.65, so
-        # fatigue 0.50 on the 3rd trip is business as usual in his era
-        p = PitcherView("ace", fatigue=0.50, times_through_order=3,
-                        batters_faced=20, runs_allowed=1)
+        # 'ace' finishes games, so 0.05 short of his leash on the 3rd trip is
+        # business as usual, even with too many runs in to finish this one
+        p = PitcherView("ace", fatigue=0.76, times_through_order=3,
+                        batters_faced=26, runs_allowed=4)
         view = make_view(pitcher=p, inning=7, score_diff=-1)
         assert should_pull_pitcher(view, p, card.pitchers["ace"]) is None
 
     def test_third_time_through_in_blowout_does_not_hook(self, card):
-        p = PitcherView("ace", fatigue=0.50, times_through_order=3,
+        p = PitcherView("two", fatigue=0.56, times_through_order=3,
                         batters_faced=20, runs_allowed=1)
         view = make_view(pitcher=p, inning=7, score_diff=8)
-        assert should_pull_pitcher(view, p, card.pitchers["ace"]) is None
+        assert should_pull_pitcher(view, p, card.pitchers["two"]) is None
 
     def test_batters_faced_past_leash_hooks(self, card):
         p = PitcherView("two", fatigue=0.40, times_through_order=2,

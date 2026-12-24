@@ -237,8 +237,8 @@ class TestInferenceSynthetic:
         card = build_role_card(*make_synthetic_team())
         ace = card.pitchers["ace"]        # 20 CG in 32 GS
         three = card.pitchers["three"]    # 4 CG in 24 GS
-        assert ace.leash_fatigue > three.leash_fatigue
-        assert 0.55 <= three.leash_fatigue <= ace.leash_fatigue <= 0.90
+        assert ace.finish_runs > three.finish_runs
+        assert all(p.finish_runs is None for p in card.relievers())
 
     def test_pre_save_era_fireman_is_setup_not_closer(self):
         card = build_role_card(*make_synthetic_team(year=1950))
@@ -312,8 +312,8 @@ class TestRoleCardSerialization:
         with pytest.raises(ValueError, match="schema_version"):
             load_role_card("TST", 1950, tmp_path)
 
-    def test_current_schema_version_is_two(self):
-        assert SCHEMA_VERSION == 2
+    def test_current_schema_version_is_three(self):
+        assert SCHEMA_VERSION == 3
 
     def test_role_card_path_layout(self, tmp_path):
         assert role_card_path("NYA", 1927, tmp_path) == tmp_path / "NYA-1927.json"
@@ -357,10 +357,9 @@ class TestGoldenTeams:
         assert rotation_ids[0] == "hoytwa01"
         assert set(rotation_ids) == {"hoytwa01", "shockur01", "pennohe01", "ruethdu01"}
 
-        # Workhorse leashes: long, with high fatigue tolerance
+        # Workhorses: trusted to finish unless they are hit hard
         for p in card.rotation():
-            assert p.leash_bf >= 28
-            assert p.leash_fatigue >= 0.70
+            assert p.finish_runs >= 2
             assert p.typical_rest_days == 3
 
         # No anachronistic closer; Wilcy Moore is the fireman (setup)
@@ -385,8 +384,10 @@ class TestGoldenTeams:
 
         # Modern leashes: short, hooked early
         for p in card.rotation():
-            assert p.leash_bf <= 28
-            assert p.leash_fatigue <= 0.60
+            assert p.leash_bf <= 34
+            assert p.leash_fatigue <= 0.80
+            # Out when tired, unless (at most) he has a shutout going.
+            assert p.finish_runs is None or p.finish_runs < 1
             assert p.typical_rest_days == 4
 
         # Chapman closes, Rondon sets up

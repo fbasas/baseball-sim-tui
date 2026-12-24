@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.game.fatigue import typical_fatigue
+from src.game.fatigue import season_fatigue, typical_fatigue
 from src.simulation.engine import SimulationEngine
 from src.simulation.league_averages import (
     LEAGUE_AVERAGES,
@@ -96,3 +96,17 @@ def test_average_pitcher_from_any_era_leaves_a_batter_unchanged(pitcher_year):
         batter, _average_pitcher(pitcher_year))
     own = calculate_batter_probabilities(batter, 1927)
     assert probs == pytest.approx(own)
+
+
+def test_season_fatigue_separates_starts_from_relief():
+    starter = season_fatigue(800, 30, 30)
+    swingman = season_fatigue(800 + 15 * 6, 45, 30)
+    reliever = season_fatigue(240, 60, 0)
+    # The same starts plus short relief outings: only slightly less tired.
+    assert 0.8 * starter < swingman < starter
+    assert reliever < 0.1 < starter < 1
+
+
+@pytest.mark.parametrize("line", [(0, 0, 0), (0, 1, 1), (1, 1, 1), (3, 2, 1), (5, 40, 1)])
+def test_season_fatigue_handles_tiny_seasons(line):
+    assert 0 <= season_fatigue(*line) < 0.2

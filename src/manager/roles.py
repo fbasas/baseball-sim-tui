@@ -15,7 +15,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Dict, List, Optional
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class RoleCardVersionError(ValueError):
@@ -64,8 +64,11 @@ class PitcherRoleCard:
     Attributes:
         role: Usage role inferred from season aggregates.
         rotation_slot: 1-based rotation position for starters, None otherwise.
-        leash_bf: Batters-faced leash for a start (era/workload scaled).
-        leash_fatigue: Fatigue threshold (0-1) where hook logic activates.
+        leash_bf: Batters faced after which he counts as tired.
+        leash_fatigue: Fatigue (0-1) at which he counts as tired.
+        finish_runs: A tired starter who has allowed no more runs than this is
+            left in to finish the game. None if he rarely finished what he
+            started, and always for relievers.
         typical_rest_days: Days of rest this pitcher historically got
             between starts (0 for relievers — governed by usage rules).
         appearance_share: G / team games; drives relief usage frequency.
@@ -83,6 +86,7 @@ class PitcherRoleCard:
     appearance_share: float
     metrics: Dict[str, object] = field(default_factory=dict)
     retrosheet: Optional[dict] = None
+    finish_runs: Optional[float] = None
 
 
 @dataclass
@@ -129,7 +133,7 @@ class TeamRoleCard:
     depth_chart: Dict[str, List[str]] = field(default_factory=dict)
     schema_version: int = SCHEMA_VERSION
     sources: Dict[str, bool] = field(default_factory=lambda: {"lahman": True, "retrosheet": False})
-    generator: str = "build_roles.py v2 (pure inference)"
+    generator: str = "build_roles.py v3 (pure inference)"
     notes: List[str] = field(default_factory=list)
 
     # --- Convenience accessors used by in-game heuristics ---
@@ -160,6 +164,7 @@ class TeamRoleCard:
                     "rotation_slot": p.rotation_slot,
                     "leash_bf": p.leash_bf,
                     "leash_fatigue": p.leash_fatigue,
+                    "finish_runs": p.finish_runs,
                     "typical_rest_days": p.typical_rest_days,
                     "appearance_share": p.appearance_share,
                     "metrics": p.metrics,
@@ -201,6 +206,7 @@ class TeamRoleCard:
                 rotation_slot=p["rotation_slot"],
                 leash_bf=p["leash_bf"],
                 leash_fatigue=p["leash_fatigue"],
+                finish_runs=p["finish_runs"],
                 typical_rest_days=p["typical_rest_days"],
                 appearance_share=p["appearance_share"],
                 metrics=p.get("metrics", {}),

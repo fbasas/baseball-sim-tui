@@ -5,7 +5,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 from src.game.engine import GameEngine, apply_fatigue_modifier
-from src.game.fatigue import FatigueState, typical_fatigue
+from src.game.fatigue import FatigueState, season_fatigue
 from src.game.state import GameState, InningHalf
 from src.game.team import Lineup, LineupSlot, Team
 from src.game.positions import Position, DesignatedHitter
@@ -541,7 +541,7 @@ class TestApplyFatigueModifier:
 
     def test_typical_fatigue_reproduces_the_season_line(self):
         base = make_pitching_stats("p1")  # 800 batters in 30 games
-        stats = apply_fatigue_modifier(base, typical_fatigue(27))
+        stats = apply_fatigue_modifier(base, season_fatigue(800, 30, 30))
         for count in self.COUNTS:
             assert getattr(stats, count) == pytest.approx(getattr(base, count))
 

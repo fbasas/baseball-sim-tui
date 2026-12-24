@@ -46,6 +46,23 @@ _SAVE_RULE_YEAR = 1969
 _MIN_PITCHER_GAMES = 3
 _MIN_PITCHER_IP = 9.0
 
+# Typical batters faced in a relief outing and in a complete game.
+_RELIEF_OUTING_BF = 6
+_COMPLETE_GAME_BF = 37
+
+# The sim's fatigue after n batters is close to this line on the third trip
+# through the order (src/game/fatigue.py; the manager may not import it).
+_FATIGUE_PER_BATTER = 0.025
+_FATIGUE_THIRD_TRIP = 0.05
+
+# Tuned with scripts/league_rates.py so that innings per start and complete
+# games follow the real seasons.
+_KNOCKOUT_ALLOWANCE_BF = 2.5
+_LEASH_BF_MARGIN = 3
+_FINISH_RUNS_SCALE = 2.0
+_MIN_FINISHER_CG_RATE = 0.05
+_MAX_CG_RATE = 0.9
+
 
 def _rotation_size(year: int) -> int:
     """Era-typical rotation size."""
@@ -89,6 +106,32 @@ def _avg(stats: BattingStats) -> float:
     return stats.hits / stats.at_bats if stats.at_bats > 0 else 0.0
 
 
+def _starter_leash(ps: PitchingStats) -> Tuple[int, float, Optional[float]]:
+    """Derive (leash_bf, leash_fatigue, finish_runs) from how he was used.
+
+    A season average mixes complete games with starts that ended early. Taking
+    the complete games out gives the point where he was normally relieved; the
+    share he finished says how well he had to pitch to stay in past it.
+    """
+    gs = ps.games_started
+    faced = ps.ip_outs + ps.hits_allowed + ps.walks_allowed
+    relief_faced = (ps.games - gs) * _RELIEF_OUTING_BF
+    average = max(18.0, min(45.0, (faced - relief_faced) / gs))
+
+    cg_rate = min(ps.complete_games / gs, _MAX_CG_RATE)
+    relieved_at = (average - cg_rate * _COMPLETE_GAME_BF) / (1 - cg_rate)
+    # Knockouts pull the average down, so an ordinary hook comes a bit later.
+    relieved_at = max(18.0, min(32.0, relieved_at + _KNOCKOUT_ALLOWANCE_BF))
+
+    leash_fatigue = round(
+        _FATIGUE_THIRD_TRIP + _FATIGUE_PER_BATTER * relieved_at, 2)
+    finish_runs = None
+    if cg_rate >= _MIN_FINISHER_CG_RATE:
+        runs_per_nine = ps.runs_allowed * 27 / max(ps.ip_outs, 1)
+        finish_runs = round(_FINISH_RUNS_SCALE * cg_rate * runs_per_nine, 1)
+    return round(relieved_at) + _LEASH_BF_MARGIN, leash_fatigue, finish_runs
+
+
 def _infer_pitchers(
     pitching_stats: Dict[str, PitchingStats],
     roster: Dict[str, PlayerInfo],
@@ -125,18 +168,14 @@ def _infer_pitchers(
     for slot, pid in enumerate(rotation_ids, start=1):
         ps = real_pitchers[pid]
         gs = ps.games_started
-        # Average batters faced per start; for swing types this includes
-        # relief innings, which is acceptable at this granularity.
-        leash_bf = round((ps.ip_outs + ps.hits_allowed + ps.walks_allowed) / gs)
-        leash_bf = max(18, min(45, leash_bf))
-        cg_rate = ps.complete_games / gs
-        leash_fatigue = round(0.55 + 0.35 * min(1.0, cg_rate * 1.2), 2)
+        leash_bf, leash_fatigue, finish_runs = _starter_leash(ps)
         cards[pid] = PitcherRoleCard(
             player_id=pid,
             role=PitcherRoleType.STARTER,
             rotation_slot=slot,
             leash_bf=leash_bf,
             leash_fatigue=leash_fatigue,
+            finish_runs=finish_runs,
             typical_rest_days=rest_days,
             appearance_share=round(ps.games / team_games, 3) if team_games else 0.0,
             metrics=_pitcher_metrics(ps, roster.get(pid)),
