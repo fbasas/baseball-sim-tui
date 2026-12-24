@@ -57,7 +57,8 @@ _OUT = (r"\bouts?\b|caught|catch|makes the (?:play|grab)|has it|retired|\bair\b|
         r"|\baway\b|\bdown\b|\bgone\b|squeezed|\bend(?:s|ed)?\b|gloved|snare[sd]?|throws? (?:him|out)"
         r"|\bg[eo]ts? (?:him|it)\b|takes? care of|gather(?:s|ed)|puts? it away|squeezes|gloves it|pull(?:s|ed) it in"
         r"|\b(?:that's|that is|that makes|there's|there are) (?:one|two|three)\b|(?:inning|side|half)(?:'s| is) (?:over|done)"
-        r"|\bright (?:at|there|to)\b|\bthat(?:'ll| will) do it\b|\bball ?game\b")
+        r"|\bright (?:at|there|to)\b|\bthat(?:'ll| will) do it\b|\bball ?game\b|\bis (?:right )?there\b|\bwaiting\b|\b(?:that's|ends|end) the (?:inning|side|half)\b"
+        r"|\bpulls it in\b|\bgrab\b|\bbeats him\b|\bover to first\b|\bthrow to first\b|\bstranded\b")
 _CONTACT = {
     "GROUNDOUT": r"ground|bounc|roll|chop|hopper|\btap(?:s|ped)?\b|\bnub|comebacker|bunt|dribbl|scoop|comes? up with it|fields it",
     "FLYOUT": r"\bfl(?:y|ies|ied|ew)\b|lift|\bair\b|loft|high|sk(?:y|ies|ied)|under it|haul(?:s|ed) (?:it |that )?in",
@@ -107,7 +108,7 @@ _ONLY = [
     (r"\bpops (?:out|up)", {"POPUP", "FOUL_OUT"}),
 ]
 
-_NOBODY = r"\b(?:nobody|no one|none|neither \w+)(?: (?:has|had|have|is|yet|even|else)){0,2} scor(?:es|ed|ing)\b"
+_NOBODY = r"\b(?:nobody|no one|no runs?|none|neither \w+)(?: (?:has|had|have|is|yet|even|else)){0,2} scor(?:es|ed|ing)\b"
 _SCORED = r"(?:scores|scored|(?:comes?|came) (?:home|around to score|in to score)|crosse[sd] the plate|trots home|walks home|races home)"
 _SCORING = r"\bscores\b|\bscored\b|score!|comes? (?:in|home|around) to score|crosses the plate|across the plate|runs? (?:is|are|comes?|came) in|\b(?:brings?|drives?) (?!it |one |that |this |back )\w+ (?:in|home)\b|(?<!no )\bruns? score\b"
 _LOCATION = r"\b(?:left|right|center|left-center|right-center|centre)[- ]field\b|\b(?:to|into|toward|towards|in|through|down) (?:deep |shallow |straightaway |the )*(?:left|right|center|left-center|right-center)\b(?! (?:hand|now|away|here|there|off|back|on base|side of the ledger))|\b(?:left|right)-center\b|up the middle|down the line|\bthe gap\b|\bthe hole\b|\boff the wall|\bthe corner\b|(?:left|right|first-base|third-base) side\b"
@@ -134,7 +135,7 @@ _LEAD = (
     r"\bleads\b(?! off| the league)|\b(?:still|now|and|\w+s) lead\b(?! off)|\bleading\b(?! off)"
     r"|\bled\b(?! off| the league)|\b(?:takes?|took|has|have|hold|holds|keeps?|regains?|grabs?) (?:the|a|their|its) (?:[\w-]+ )?lead\b"
     r"|(?<!go-)(?<!go )\bahead\b(?! (?:run|man|runner|of))|\bon top\b(?! of)|\bin front\b(?! of)|\bup by\b"
-    r"|(?<!\d )\bwins\b(?! and)|\b(?!his|her)[a-z]+s win\b|\bwon\b(?! \d)|\bbeats? (?!it|the throw|out|him)|\bdefeats?\b"
+    r"|(?<!\d )\bwins\b(?! and)|\b(?!his|her)[a-z]+s win\b|\bwon\b(?! \d)|\bbeat(?:s|en)? (?!it|the throw|out|him)|\bdefeats?\b"
 )
 _TRAIL = r"\btrail(?:s|ing|ed)?\b(?! nobody)|\bbehind(?=[,.!]| by|$)|\bloses?\b(?! (?:it|the|sight))|\bfalls? to\b|\bdown by\b"
 _TIED = r"\btied\b|\btie game\b|\bknotted\b|\ball even\b|\bdeadlock|\bties (?:it|the game|this)\b"
@@ -279,7 +280,10 @@ def _present(t: str, inning: int) -> str:
         past = re.search(_PAST, clause)
         for o in re.finditer(rf"\bin the (?:(?:top|bottom) of the )?({_ORD})", clause):
             past = past or _ordinal(o.group(1)) < inning
-        kept.append("" if past else clause)
+        if past:  # "singles, after grounding out his last time": the first part is now
+            since = re.match(r"(.*\w.*?)\b(?:after|since|who|having)\b", clause)
+            clause = since.group(1) if since and not re.search(_PAST, since.group(1)) else ""
+        kept.append(clause)
     return "".join(kept)
 
 
@@ -310,7 +314,7 @@ class _Teams:
         return sorted(found)
 
 
-_OBJECT = r"(?:leads?|leading|beats?|beat|over|past|defeats?|top|topped) (?:the )?(?:\d{4} )?$"
+_OBJECT = r"(?:leads?|leading|beats?|beaten|over|past|defeats?|top|topped) (?:the )?(?:\d{4} )?$"
 
 
 def _leader(score: List[int]) -> Optional[int]:
@@ -529,7 +533,7 @@ def _check_where(t: str, m: Moment, known: Known) -> List[str]:
             problems.append(f'The hit location is not known, so drop "{hit.group()}".')
         elif not _areas(hit.group()) <= _areas(location) | ({"corner"} if "line" in location else set()):
             problems.append(f'"{hit.group()}" is wrong: the ball went to {location}.')
-    if re.search(r"\bpulls? (?:it|one|that)|\bpulled\b|opposite[- ]field|the other way", t):
+    if re.search(r"\bpulls? (?:it|one|that)\b(?! in\b)|\bpulled\b|opposite[- ]field|the other way", t):
         problems.append("Do not say the ball was pulled or hit the other way.")
 
     who = normalize(m.get("fielder_last") or "")

@@ -591,6 +591,15 @@ ERROR = dict(outcome="REACHED_ON_ERROR", what="Gehrig reached on an error.", out
     ("Gehrig drops one into left, and there are two on for New York.", {**SINGLE, "hit_location": "left field"}),
     ("Gehrig sends one through to center, and New York has two aboard.", {**SINGLE, "hit_location": "center field"}),
     ("Gehrig hits it to Reese, and he drops it! Everybody's safe.", ERROR),
+    ("Gehrig grounds one to Reese, and the throw to first beats him.", TO_REESE),
+    ("Gehrig pops one up to Reese, and that's the inning.", {**POPPED, **INNING_OVER}),
+    ("Gehrig sends a fly ball to right, and Furillo is waiting for it.", {**FLY, "hit_location": "right field"}),
+    ("Gehrig sends a fly ball out there, and Furillo pulls it in.", FLY),
+    ("Gehrig bounces to Reese, over to Hodges, and Ruth is stranded at first.", {**TO_REESE, **INNING_OVER}),
+    ("Gehrig singles after grounding out his last time.", SINGLE),
+    ("Gehrig singles, and no run scores.", SINGLE),
+    ("Gehrig hits it to Reese for the last out. The Dodgers have beaten the Yankees 4 to 2.",
+     {**TO_REESE, **INNING_OVER, "game_over": True, "score_before": [4, 2], "score_after": [4, 2]}),
     ("Gehrig bounces it to Reese. There's one, and there's two!",
      dict(outcome="GIDP", what="Gehrig grounded into a double play.", **INNING_OVER | {"outs_before": 1}, **TO_REESE)),
 ])
@@ -608,6 +617,7 @@ def test_a_result_told_in_the_announcers_own_way_is_clear(text, changes):
     ("Gehrig fans. Two down.", TO_REESE),
     ("Gehrig hits it to Reese, and he legs it out. Two down.", TO_REESE),
     ("Gehrig sends one to center, and it's caught.", {**SINGLE, "hit_location": "center field"}),
+    ("Gehrig hits it to Reese, who grounded out earlier.", TO_REESE),
     ("Gehrig lines one to left, right at Meusel.", {**SINGLE, "hit_location": "left field"}),
 ])
 def test_an_unclear_or_wrong_result_is_still_refused(text, changes):
@@ -628,3 +638,8 @@ def test_the_last_out_gets_a_proper_line():
         line = fallback.call(last, seed)
         assert "that's the ball game" in line and "Brooklyn Dodgers 3, New York Yankees 2" in line
         assert checker.check(line, last, checker.Known(last)) == []
+
+
+def test_beaten_names_the_winner():
+    over = {**TO_REESE, **INNING_OVER, "game_over": True, "score_before": [4, 2], "score_after": [4, 2]}
+    assert problems("Gehrig grounds out. The Yankees have beaten the Dodgers 4 to 2.", **over)
