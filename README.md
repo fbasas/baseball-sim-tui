@@ -45,7 +45,8 @@ line = announcer.call(reporter.play(before, result, after, batter_id, pitcher_id
   templates in `src/game/narrative.py` take over.
 
 The terminal screens still use the templates directly: a request takes long
-enough that it would freeze them. Samples are in `docs/samples/announcer`.
+enough that it would freeze them. `docs/samples/announcer` has a recorded game
+and its template commentary to compare against.
 
 ## Data setup
 
