@@ -42,7 +42,8 @@ GIDP_RATE = 0.35
 # for 1968 and 1985, still low for 2019.
 SAC_FLY_RATE = 0.80
 
-# Error rate on batted ball outs (ball in play becomes error)
+# Error rate on batted ball outs (ball in play becomes error), used when the
+# game situation does not carry the season's own rate
 ERROR_RATE = 0.02
 
 
@@ -167,12 +168,14 @@ def determine_out_type(
         game_situation: Optional dict with:
             - outs: Number of outs (0, 1, or 2)
             - runners: Dict with 'first', 'second', 'third' booleans
+            - error_rate: Chance of an error (default ERROR_RATE)
 
     Returns:
         AtBatOutcome for the type of out
     """
     # Check for error first (rare)
-    if rng.random() < ERROR_RATE:
+    error_rate = (game_situation or {}).get('error_rate', ERROR_RATE)
+    if rng.random() < error_rate:
         return AtBatOutcome.REACHED_ON_ERROR
 
     # Determine base out type

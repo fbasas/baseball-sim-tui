@@ -4,13 +4,14 @@ import pytest
 from dataclasses import replace
 from unittest.mock import patch
 
-from src.game.engine import GameEngine
-from src.game.fatigue import FatigueState
+from src.game.engine import GameEngine, apply_fatigue_modifier
+from src.game.fatigue import FatigueState, typical_fatigue
 from src.game.state import GameState, InningHalf
 from src.game.team import Lineup, LineupSlot, Team
 from src.game.positions import Position, DesignatedHitter
 from src.data.models import BattingStats, PitchingStats, TeamSeason
 from src.simulation.game_state import BaseState
+from src.simulation.stats_calculator import calculate_pitcher_probabilities
 
 
 # Test fixtures
@@ -476,38 +477,23 @@ class TestResolvePitcherStats:
         pitcher_id, stats = resolve_pitcher_stats(state, team)
 
         assert pitcher_id == "reliever_p"
-        # With zero fatigue, stats should equal the reliever's base PitchingStats.
-        assert stats == team.pitching_stats["reliever_p"]
+        assert stats == apply_fatigue_modifier(
+            team.pitching_stats["reliever_p"], 0.0)
 
     def test_applies_fatigue_modifier(self):
-        """Returned stats reflect fatigue modifier (hits *= 1 + fatigue*0.5)."""
+        """Returned stats reflect the fatigue recorded in GameState."""
         from src.game.engine import resolve_pitcher_stats
 
         team = _make_team_with_two_pitchers("p_main")
-        base_hits = team.pitching_stats["p_main"].hits_allowed
-        base_walks = team.pitching_stats["p_main"].walks_allowed
-        base_hrs = team.pitching_stats["p_main"].home_runs_allowed
-
-        # Fatigue 0.8
-        state = GameState(
-            half=InningHalf.TOP,
-            home_pitcher_id="p_main",
-            home_pitcher_fatigue=FatigueState(current_fatigue=0.8),
-        )
-        _, stats_fatigued = resolve_pitcher_stats(state, team)
-
-        assert stats_fatigued.hits_allowed == int(base_hits * (1 + 0.8 * 0.5))
-        assert stats_fatigued.walks_allowed == int(base_walks * (1 + 0.8 * 0.3))
-        assert stats_fatigued.home_runs_allowed == int(base_hrs * (1 + 0.8 * 0.4))
-
-        # Fatigue 0.0 -> unchanged
-        state_zero = GameState(
-            half=InningHalf.TOP,
-            home_pitcher_id="p_main",
-            home_pitcher_fatigue=FatigueState(current_fatigue=0.0),
-        )
-        _, stats_fresh = resolve_pitcher_stats(state_zero, team)
-        assert stats_fresh.hits_allowed == base_hits
+        for fatigue in (0.0, 0.8):
+            state = GameState(
+                half=InningHalf.TOP,
+                home_pitcher_id="p_main",
+                home_pitcher_fatigue=FatigueState(current_fatigue=fatigue),
+            )
+            _, stats = resolve_pitcher_stats(state, team)
+            assert stats == apply_fatigue_modifier(
+                team.pitching_stats["p_main"], fatigue)
 
     def test_resolves_per_inning_half(self):
         """TOP uses home_pitcher_id (home fielding); BOTTOM uses away_pitcher_id."""
@@ -544,27 +530,70 @@ class TestResolvePitcherStats:
         )
         pid, stats = resolve_pitcher_stats(state, team)
         assert pid == "starter_p"
-        assert stats == team.pitching_stats["starter_p"]
+        assert stats == apply_fatigue_modifier(
+            team.pitching_stats["starter_p"], 0.0)
+
+
+class TestApplyFatigueModifier:
+    """Fatigue is applied relative to the pitcher's typical outing."""
+
+    COUNTS = ("hits_allowed", "walks_allowed", "home_runs_allowed")
+
+    def test_typical_fatigue_reproduces_the_season_line(self):
+        base = make_pitching_stats("p1")  # 800 batters in 30 games
+        stats = apply_fatigue_modifier(base, typical_fatigue(27))
+        for count in self.COUNTS:
+            assert getattr(stats, count) == pytest.approx(getattr(base, count))
+
+    def test_fresh_is_better_and_tired_is_worse_than_the_season_line(self):
+        base = make_pitching_stats("p1")
+        fresh = apply_fatigue_modifier(base, 0.0)
+        tired = apply_fatigue_modifier(base, 0.8)
+        for count in self.COUNTS:
+            assert getattr(fresh, count) < getattr(base, count) < getattr(tired, count)
+
+    def test_tired_to_fresh_ratio_keeps_the_fatigue_weights(self):
+        base = make_pitching_stats("p1")
+        fresh = apply_fatigue_modifier(base, 0.0)
+        tired = apply_fatigue_modifier(base, 0.8)
+        for count, weight in zip(self.COUNTS, (0.5, 0.3, 0.4)):
+            assert getattr(tired, count) / getattr(fresh, count) == pytest.approx(
+                1 + 0.8 * weight)
+
+    def test_small_samples_are_not_rounded_away(self):
+        base = replace(make_pitching_stats("p1"), home_runs_allowed=1)
+        assert 0 < apply_fatigue_modifier(base, 0.0).home_runs_allowed < 1
+
+    @pytest.mark.parametrize("fatigue", [0.0, 1.0])
+    def test_extreme_small_samples_stay_possible(self, fatigue):
+        """Every batter homered or walked: rates must stay within 0 to 1."""
+        base = replace(
+            make_pitching_stats("p1"), games=1, batters_faced=2,
+            hits_allowed=1, home_runs_allowed=1, walks_allowed=2,
+            strikeouts=0, hit_batters=0)
+        stats = apply_fatigue_modifier(base, fatigue)
+        assert 0 < stats.home_runs_allowed <= stats.hits_allowed <= 2
+        assert stats.walks_allowed <= 2
+        rates = calculate_pitcher_probabilities(stats, 2020)
+        assert all(0 <= rate <= 1 for rate in rates.values())
+
+    def test_pitcher_without_games_is_unchanged_when_fresh(self):
+        base = replace(make_pitching_stats("p1"), games=0, batters_faced=0)
+        assert apply_fatigue_modifier(base, 0.0) == base
 
 
 class TestFatigueEffectsSim:
     """Tests proving simulate_half_inning applies fatigue per AB."""
 
-    def test_fatigue_modifier_called_inside_simulate_half_inning(self):
-        """simulate_half_inning must wrap pitching_stats with apply_fatigue_modifier per AB."""
+    @pytest.mark.parametrize("fatigue", [0.0, 0.8])
+    def test_first_at_bat_uses_entry_fatigue(self, fatigue):
+        """Fatigue updates after each AB, so the first sees the entry value."""
         engine = GameEngine()
         engine.reset_rng(12345)
-        lineup = make_lineup()
         base_pitcher = make_pitching_stats("p1")
-        base_hits = base_pitcher.hits_allowed
-        base_walks = base_pitcher.walks_allowed
-        base_hrs = base_pitcher.home_runs_allowed
-
-        # Start with fatigue 0.8 — fatigue updates after each AB inside _apply_result,
-        # so the FIRST captured stats should reflect entry-time fatigue 0.8.
         state = GameState(
             half=InningHalf.TOP,
-            home_pitcher_fatigue=FatigueState(current_fatigue=0.8),
+            home_pitcher_fatigue=FatigueState(current_fatigue=fatigue),
         )
 
         captured = []
@@ -575,45 +604,10 @@ class TestFatigueEffectsSim:
             return real_sim(batting, pitching, base_state, **kw)
 
         with patch.object(engine.sim, "simulate_at_bat", side_effect=capture):
-            engine.simulate_half_inning(state, lineup, base_pitcher)
+            engine.simulate_half_inning(state, make_lineup(), base_pitcher)
 
         assert captured, "simulate_at_bat was never called"
-        first = captured[0]
-        # First call: entry fatigue 0.8 should apply (fatigue updates AFTER the AB).
-        assert first.hits_allowed == int(base_hits * (1 + 0.8 * 0.5))
-        assert first.walks_allowed == int(base_walks * (1 + 0.8 * 0.3))
-        assert first.home_runs_allowed == int(base_hrs * (1 + 0.8 * 0.4))
-
-    def test_zero_fatigue_passes_stats_unchanged(self):
-        """With fatigue 0.0, captured stats equal base PitchingStats."""
-        engine = GameEngine()
-        engine.reset_rng(12345)
-        lineup = make_lineup()
-        base_pitcher = make_pitching_stats("p1")
-        base_hits = base_pitcher.hits_allowed
-        base_walks = base_pitcher.walks_allowed
-        base_hrs = base_pitcher.home_runs_allowed
-
-        state = GameState(
-            half=InningHalf.TOP,
-            home_pitcher_fatigue=FatigueState(current_fatigue=0.0),
-        )
-
-        captured = []
-        real_sim = engine.sim.simulate_at_bat
-
-        def capture(batting, pitching, base_state, **kw):
-            captured.append(pitching)
-            return real_sim(batting, pitching, base_state, **kw)
-
-        with patch.object(engine.sim, "simulate_at_bat", side_effect=capture):
-            engine.simulate_half_inning(state, lineup, base_pitcher)
-
-        assert captured, "simulate_at_bat was never called"
-        first = captured[0]
-        assert first.hits_allowed == base_hits
-        assert first.walks_allowed == base_walks
-        assert first.home_runs_allowed == base_hrs
+        assert captured[0] == apply_fatigue_modifier(base_pitcher, fatigue)
 
 
 # ---------------------------------------------------------------------------
