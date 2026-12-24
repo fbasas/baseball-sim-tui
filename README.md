@@ -39,13 +39,30 @@ file; re-running for a year is idempotent (it clears and reinserts that year).
 > `lahman.sqlite` built before this column was added **must be rebuilt** with
 > `build_lahman_db.py` for historical season mode to resolve teams.
 
+## Real games
+
+Any game with Retrosheet data can be replayed as it happened, or re-simulated
+from its real starting lineups:
+
+```sh
+# Import seasons into data/retrosheet.sqlite (about 10 MB each; not committed).
+python scripts/build_retro_db.py --year 1975
+
+python scripts/play_historical_game.py find --date 19751021
+python scripts/play_historical_game.py replay BOS197510210
+python scripts/play_historical_game.py resim BOS197510210 --seed 7
+```
+
+Regular-season play-by-play starts in 1907. See
+[ADR 002](docs/adr/002-historical-games-data.md) for coverage and size.
+
 ## Data sources & attribution
 
 **Lahman Baseball Database** — player, team, and season statistics.
 Maintained by SABR (Society for American Baseball Research):
 <https://sabr.org/lahman-database>.
 
-**Retrosheet** — historical schedule data (the day-by-day slate of games).
+**Retrosheet** — historical schedules, lineups and play-by-play.
 The following notice is required by Retrosheet and also appears in-product:
 
 > The information used here was obtained free of charge from and is
