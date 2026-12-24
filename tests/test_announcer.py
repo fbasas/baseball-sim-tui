@@ -1,0 +1,530 @@
+"""The AI radio announcer: facts, checking, saving and falling back."""
+
+import re
+import sqlite3
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from src.announcer import Announcer, CommentaryStore, checker, fallback
+from src.announcer.facts import describe_play, render
+from src.announcer.model import ClaudeModel, ModelError, Reply, cost_of
+from src.simulation.outcomes import AtBatOutcome as O
+
+LAHMAN = Path(__file__).parent.parent / "data" / "lahman.sqlite"
+TEAMS = ["Brooklyn Dodgers", "New York Yankees"]
+
+
+def play(**changes):
+    m = {
+        "kind": "play", "weight": "routine", "inning": 4, "half": "bottom",
+        "first_of_half": False, "batting_team": TEAMS[1], "fielding_team": TEAMS[0],
+        "teams": TEAMS, "batter": "Gehrig", "pitcher": "Newcombe",
+        "batter_last": "Gehrig", "pitcher_last": "Newcombe",
+        "last_names": {"Gehrig": "Gehrig", "Newcombe": "Newcombe", "Ruth": "Ruth"},
+        "outcome": "GROUNDOUT", "engine_outcome": "GROUNDOUT",
+        "what": "Gehrig grounded out.", "careful": None, "runs": 0, "scored": [],
+        "outs_before": 1, "outs_after": 2,
+        "bases_before": ["Ruth", None, None], "bases_after": ["Ruth", None, None],
+        "score_before": [1, 2], "score_after": [1, 2],
+        "hit_location": None, "fielder": None,
+        "batter_before": [0, 1], "batter_today": "0 for 2", "pitcher_today": "3 and 2/3 innings",
+        "notes": [], "half_over": False, "game_over": False,
+    }
+    m.update(changes)
+    return m
+
+
+HOMER = dict(
+    outcome="HOME_RUN", what="Gehrig hit a home run.", runs=2, scored=["Ruth", "Gehrig"],
+    outs_after=1, bases_after=[None] * 3, score_after=[1, 4],
+)
+
+
+def problems(text, **changes):
+    m = play(**changes)
+    return checker.check(text, m, checker.Known(INTRO, m))
+
+
+def cast(*people):
+    return {"team": "", "year": 0, "record": "", "starter": "",
+            "lineup": [line for _, line in people], "people": people}
+
+
+INTRO = {
+    "kind": "intro", "weight": "notable", "park": "",
+    "cast": {
+        "away": cast(("Snider", "Duke Snider, 42 HR, .309"), ("Reese", "Pee Wee Reese"), ("Hodges", "Gil Hodges"),
+                     ("Furillo", "Carl Furillo"), ("Newcombe", "Don Newcombe, 20 wins, 5 losses")),
+        "home": cast(("Ruth", "Babe Ruth, 60 HR, .356"), ("Gehrig", "Lou Gehrig, 47 HR, .373"),
+                     ("Lazzeri", "Tony Lazzeri"), ("Meusel", "Bob Meusel")),
+    },
+}
+SINGLE = dict(outcome="SINGLE", what="Gehrig singled to the outfield.", outs_after=1,
+              bases_after=["Gehrig", "Ruth", None], batter_today="1 for 2")
+SWINGING = dict(outcome="STRIKEOUT_SWINGING", what="Gehrig struck out swinging.")
+SAC_FLY = dict(outcome="SACRIFICE_FLY", what="Gehrig hit a sacrifice fly, caught for the out.", runs=1,
+               scored=["Ruth"], bases_before=[None, None, "Ruth"], bases_after=[None] * 3, score_after=[1, 3])
+FLY = dict(outcome="FLYOUT", what="Gehrig flied out.", fielder="RF", fielder_name="Furillo", fielder_last="Furillo")
+TO_REESE = dict(fielder="SS", fielder_name="Reese", fielder_last="Reese")
+SEVEN_K = dict(pitcher_today="3 innings, 2 hits, 2 runs, 1 walk, 7 strikeouts")
+LEVEL = dict(score_before=[1, 1], score_after=[1, 1])
+INNING_OVER = dict(outs_before=2, outs_after=3, half_over=True)
+MEUSEL_DUE = dict(due="Meusel", last_names={"Gehrig": "Gehrig", "Ruth": "Ruth", "Meusel": "Meusel"})
+WALK_OFF = {**HOMER, "game_over": True, "inning": 9, "score_before": [1, 1], "score_after": [1, 3]}
+
+
+class TestChecker:
+    @pytest.mark.parametrize("text,changes", [
+        ("Ground ball, and Gehrig is out. Two down, Ruth still at first.", {}),
+        ("Gehrig bounces out. Yankees still lead it 2 to 1.", {}),
+        ("Gehrig bounces out, and the tying run is ninety feet away.", {}),
+        ("Swung on, a high drive by Gehrig, and that one is gone! 4 to 1, Yankees!", HOMER),
+        ("Gehrig hits a two-run homer, Ruth trotting in ahead of him. Yankees 4, Dodgers 1.", HOMER),
+        ("Gehrig homers to deep left-center! 4 to 1!", {**HOMER, "hit_location": "left-center"}),
+        ("Gehrig grounds it to the shortstop, over to the first baseman, out.", {"hit_location": "shortstop", "fielder": "SS"}),
+        ("Gehrig grounds it to the shortstop, and he's out at first.", {"fielder": "SS"}),
+        ("Gehrig bounces out. Two gone!", {}),
+        ("Gehrig bounces out, and nobody scores.", {}),
+        ("Gehrig, caught looking his first time up, bounces out.", {}),
+        ("Gehrig bounces out, and the Dodgers are two outs away.", {"inning": 9}),
+        ("Newcombe, 20-5 on the year, gets Gehrig on the ground for the out.", {}),
+        ("Gehrig lifts it, sacrifice fly, and Ruth tags and comes home! 3 to 1.", SAC_FLY),
+        ("One out, Ruth on first. Gehrig grounds out, two down.", {}),
+        ("Gehrig, who singled in the 2nd, grounds out.", {}),
+        ("Gehrig bounces out. The Dodgers still trail, 2 to 1.", {}),
+        ("A chance to take the lead for Brooklyn soon. For now Gehrig grounds out.", {}),
+        ("Gehrig swings and misses! Down on strikes.", SWINGING),
+        ("Gehrig singles! Ruth stops at second.", SINGLE),
+        ("Gehrig homers, and the Yankees win it, 3 to 1!", WALK_OFF),
+        ("Lou Gehrig grounds out.", {"batter": "Lou Gehrig"}),
+        ("Gehrig grounds out.", {"batter": "Lou Gehrig"}),
+        ("Gehrig grounds out here in the bottom of the fourth.", {}),
+        ("Gehrig grounds out, and that brings up Meusel.", MEUSEL_DUE),
+        ("Gehrig grounds out, with Meusel coming up.", MEUSEL_DUE),
+        ("Gehrig grounds out. The Dodgers will be up next.", INNING_OVER),
+        ("Gehrig grounds out. Four innings gone, and nobody has scored.",
+         {**INNING_OVER, "score_before": [0, 0], "score_after": [0, 0]}),
+        ("Gehrig grounds it, Snider comes in to back up the play, and he's out.", {}),
+        ("Gehrig grounds out. One more run ties it for Brooklyn.", {}),
+        ("Gehrig singles, and New York has the go-ahead run aboard.", {**SINGLE, **LEVEL}),
+        ("Gehrig grounds out. Tied at 1, and a run wins it for New York.", LEVEL),
+        ("Gehrig grounds out, and that miss costs New York two.", {}),
+        ("Gehrig grounds out. New York leads Brooklyn 2 to 1.", {}),
+        ("Gehrig bounces out. That's 47 home runs of hitter, and Newcombe has beaten him twice.", {}),
+        ("Gehrig grounds out. That's 20 wins all year for Newcombe, and he looks it.", {}),
+        ("Gehrig goes down swinging.", SWINGING),
+        ("Gehrig cuts and misses, and he's gone.", SWINGING),
+        ("Gehrig drives it into right field for a single.", {**SINGLE, "hit_location": "right field"}),
+        ("Gehrig sends it up, and Furillo hauls it in.", FLY),
+        ("Gehrig flies out to Furillo.", FLY),
+        ("Reese scoops it, throws to Hodges, and Gehrig is out.", TO_REESE),
+        ("Gehrig grounds out to Reese.", TO_REESE),
+        ("Gehrig singles, and that moves Ruth into scoring position.", SINGLE),
+        ("Gehrig grounds out, and it's still a one-run lead for the Yanks.", {}),
+        ("Gehrig grounds out. New York up by one.", {}),
+        ("Gehrig homers, and here comes Ruth ahead of him! 4 to 1.", HOMER),
+        ("Gehrig grounds out, and here comes Meusel.", MEUSEL_DUE),
+        ("Gehrig goes down swinging, the 7th strikeout for Newcombe.", {**SWINGING, **SEVEN_K}),
+        ("Gehrig, who doubled in the 2nd, grounds out.", {"earlier": ["doubled in the 2nd"]}),
+        ("Gehrig homers, and the Yankees take it, 3 to 1!", WALK_OFF),
+        ("Gehrig singles, and here comes trouble.", {**SINGLE, "due": "Meusel"}),
+        ("Gehrig lifts it, sacrifice fly, Ruth all the way around to the plate. New York 3, Brooklyn 1.", SAC_FLY),
+        ("They scored twice in the top of the 2nd, and now Gehrig grounds out.", {}),
+    ])
+    def test_accepts_true_calls(self, text, changes):
+        assert problems(text, **changes) == []
+
+    @pytest.mark.parametrize("text,changes,expected", [
+        ("Gehrig hits it high, and it is gone!", {}, "wrong"),
+        ("Gehrig singles.", {}, "result clear"),
+        ("He grounds out. Two away.", {}, "Name the batter"),
+        ("Gehrig grounds out, and that's three away.", {}, "outs"),
+        ("Gehrig grounds out. Ruth scores from first!", {}, "No run"),
+        ("Gehrig grounds out, bases loaded now.", {}, "not loaded"),
+        ("Gehrig grounds out with a runner on third.", {}, "no runner on third"),
+        ("Gehrig grounds out. It's 3 to 1.", {}, "score"),
+        ("Gehrig grounds out to short.", {}, "fielder"),
+        ("Gehrig grounds out to the shortstop.", {"fielder": "2B"}, "fielder was 2B"),
+        ("Gehrig bounces it to the right side, out.", {}, "location"),
+        ("Gehrig bounces it to the right side, out.", {"hit_location": "third base", "fielder": "3B"}, "went to third base"),
+        ("Gehrig homers into right field! 4 to 1!", {**HOMER, "hit_location": "left field"}, "went to left field"),
+        ("Gehrig pulls it on the ground, and he's out.", {}, "pulled"),
+        ("Gehrig, a .412 hitter, grounds out.", {}, "not in the facts"),
+        ("Gehrig, after fifty-seven homers, grounds out.", {}, "not in the facts"),
+        ("Gehrig grounds out on a curveball.", {}, "pitch type"),
+        ("Two-and-one the count, and Gehrig grounds out.", {}, "count"),
+        ("Gehrig grounds out and the ball game is over!", {}, "game is not over"),
+        ("A three-run homer for Gehrig! 4 to 1!", HOMER, "2 scored"),
+        ("A solo homer for Gehrig! 4 to 1!", HOMER, "solo"),
+        ("Gehrig homers! Brooklyn beats New York, 3 to 1!", WALK_OFF, "wrong team"),
+        ("Gehrig grounds out, and the Dodgers still lead it 2 to 1.", {}, "wrong team"),
+        ("Gehrig grounds out. The Yankees trail, 2 to 1.", {}, "wrong team"),
+        ("Gehrig grounds out. Dodgers 2, Yankees 1.", {}, "not the score"),
+        ("Gehrig grounds out. It's 2 to 1, Brooklyn.", {}, "wrong team"),
+        ("Gehrig grounds out, and we're still tied.", {}, "not tied"),
+        ("Gehrig grounds out here in the bottom of the ninth.", {}, "inning 4"),
+        ("Gehrig grounds out in the top of the 4th.", {}, "bottom of inning 4"),
+        ("Gehrig grounds out. One out.", {}, "outs"),
+        ("Gehrig grounds out, and Ruth scored on the throw.", {}, "No run"),
+        ("Gehrig lifts it, sacrifice fly, and Combs scores! 3 to 1.",
+         {**SAC_FLY, "last_names": {"Combs": "Combs"}}, "Combs did not score"),
+        ("Gehrig hits a triple!", SINGLE, "triple"),
+        ("Gehrig strikes out looking.", SWINGING, "looking"),
+        ("Gehrig grounds out, Ruth on to second.", {}, "Ruth is not on second"),
+        ("Gehrig grounds out, and that brings up Meusel.", {}, "bats next"),
+        ("Gehrig grounds out, and that brings up Lazzeri.", MEUSEL_DUE, "Meusel bats next"),
+        ("Gehrig grounds into it, and the Yankees turn a double play.", {}, "Brooklyn Dodgers turned it"),
+        ("Gehrig, hitting .356, grounds out.", {}, "belong to Gehrig"),
+        ("Ruth grounds out, and that brings up Gehrig.", {}, "The batter was Gehrig"),
+        ("Gehrig, with 60 homers this year, grounds out.", {}, "60 does not belong"),
+        ("Gehrig grounds out, 1 for 2 today.", {}, "0 for 2"),
+        ("The Yankees win it on Gehrig's homer!", HOMER, "not over"),
+        ("Gehrig grounds out. The Dodgers win.", {}, "wrong team"),
+        ("Gehrig grounds out, and the Dodgers lead.", {}, "wrong team"),
+        ("Gehrig grounds out, and that moves Ruth into scoring position.", {}, "scoring position"),
+        ("Gehrig grounds out, and Ruth moves up.", {}, "did not move up"),
+        ("Gehrig grounds out. New York is up by two.", {}, "margin"),
+        ("Gehrig grounds out, and it's a three-run lead.", {}, "margin"),
+        ("Gehrig homers, and Brooklyn takes it, 3 to 1!", WALK_OFF, "wrong"),
+        ("Gehrig homers, and the Dodgers prevail!", WALK_OFF, "wrong winner"),
+        ("Gehrig grounds out to Reese.", {**TO_REESE, "fielder": "2B", "fielder_last": "Gilliam"}, "Gilliam did"),
+        ("Gehrig flies out to Snider.", FLY, "Furillo did"),
+        ("Gehrig grounds out, and here comes Lazzeri.", MEUSEL_DUE, "Meusel bats next"),
+        ("Gehrig goes down swinging, the 4th strikeout for Newcombe.", {**SWINGING, **SEVEN_K}, "7 strikeouts"),
+        ("Gehrig, who homered in the 2nd, grounds out.", {"earlier": ["doubled in the 2nd"]}, "was not"),
+        ("Gehrig grounds out, and the Yanks trail 2 to 1.", {}, "wrong team"),
+        ("Gehrig grounds out, and the Bums lead 2 to 1.", {}, "wrong team"),
+        ("Gehrig bounces out, and Snider is on third.", {}, "not on base"),
+        ("Gehrig singles, runners at the corners.", SINGLE, "first and third"),
+        ("Gehrig singles, his 3rd hit today.", SINGLE, "1 hits"),
+        ("Holy cow! Gehrig grounds out.", {}, "signature"),
+        ("<b>Gehrig</b> grounds out.", {}, "plain spoken"),
+        ("The bottom falls out of it, and it's grounded away.", {"batter_last": "Ott"}, "Name the batter"),
+        ("", {}, "empty"),
+        ("**Gehrig** grounds out.", {}, "plain spoken"),
+    ])
+    def test_rejects_contradictions(self, text, changes, expected):
+        assert expected in " ".join(problems(text, **changes))
+
+    @pytest.mark.parametrize("text,ok", [
+        ("Yankees 3, Dodgers 2. Hodges put Brooklyn ahead late, Ruth won it. Good night.", True),
+        ("The 1927 Yankees beat the 1955 Dodgers 3 to 2. Good night.", True),
+        ("The Dodgers beat the Yankees 3 to 2. Good night.", False),
+        ("Dodgers 3, Yankees 2. Good night.", False),
+        ("The Yankees win it, 13 to 8. Good night.", False),
+        ("Yankees 13, Dodgers 8. Good night.", False),
+        ("Yankees 3, Dodgers 2. New York had 13 hits to 8 for Brooklyn. Good night.", True),
+        ("Yankees 3, Dodgers 2. In hits it was 13 to 8. Good night.", True),
+        ("The Yankees win it, 4 to 2. Good night.", False),
+        ("Good night.", False),
+    ])
+    def test_sign_off(self, text, ok):
+        m = {"kind": "signoff", "weight": "notable", "teams": TEAMS, "score": [2, 3], "hits": [8, 13],
+             "errors": [1, 1], "innings": 11, "stars": [], "pitchers": []}
+        known = checker.Known(INTRO, m)
+        known.numbers |= {"1927", "1955"}
+        assert (checker.check(text, m, known) == []) is ok
+
+    @pytest.mark.parametrize("teams,wrong,right", [
+        (["St. Louis Cardinals", "Chicago Cubs"], "St. Louis trails", "St. Louis leads"),
+        (["Los Angeles Angels of Anaheim", "Seattle Mariners"], "The Angels trail", "The Angels lead"),
+        (["Boston Red Sox", "Chicago White Sox"], "The Red Sox trail", "The Red Sox lead"),
+    ])
+    def test_every_club_is_recognized(self, teams, wrong, right):
+        changes = dict(teams=teams, batting_team=teams[1], fielding_team=teams[0], score_before=[2, 1], score_after=[2, 1])
+        assert "wrong team" in " ".join(problems(f"Gehrig grounds out. {wrong} 2 to 1.", **changes))
+        assert problems(f"Gehrig grounds out. {right} 2 to 1.", **changes) == []
+
+    def test_earlier_numbers_may_be_recalled(self):
+        m = play()
+        assert checker.check("Gehrig, with his 47 homers, grounds out.", m, checker.Known(INTRO, m)) == []
+
+    def test_reads_numbers_in_words_and_figures(self):
+        assert checker.numbers_in("Forty-seven homers, .373, 175 RBI, two on") == {"47", ".373", "175"}
+
+
+class TestPlaysTheEngineContradicts:
+    """Until the engine moves runners on these outcomes, say only what is true."""
+
+    def test_sacrifice_fly_without_a_run_is_a_fly_out(self):
+        assert describe_play(O.SACRIFICE_FLY, "Ruth", False, 1, 2, 0, False)[0] == "FLYOUT"
+        assert describe_play(O.SACRIFICE_FLY, "Ruth", False, 1, 2, 1, True)[0] == "SACRIFICE_FLY"
+
+    def test_double_play_with_two_out_is_a_ground_out(self):
+        assert describe_play(O.GIDP, "Ruth", False, 2, 3, 0, False)[0] == "GROUNDOUT"
+
+    def test_double_play_with_unmoved_runner_is_flagged(self):
+        name, _, careful = describe_play(O.GIDP, "Ruth", False, 0, 2, 0, False)
+        assert name == "GIDP" and "which runner" in careful
+        assert describe_play(O.GIDP, "Ruth", False, 0, 2, 0, True)[2] is None
+
+    def test_error_without_batter_on_base_is_flagged(self):
+        assert describe_play(O.REACHED_ON_ERROR, "Ruth", False, 0, 0, 0, False)[2]
+        assert describe_play(O.REACHED_ON_ERROR, "Ruth", True, 0, 0, 0, True)[2] is None
+
+
+class FakeModel:
+    name, effort = "fake", "low"
+
+    def __init__(self, *replies):
+        self.replies, self.requests = list(replies), []
+
+    def ceiling(self, system, messages):
+        return 0.01
+
+    def reply(self, system, messages):
+        self.requests.append(list(messages))
+        answer = self.replies.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return Reply(answer, 0.01, {})
+
+
+GOOD = "Gehrig bounces out. Two away."
+BAD = "Gehrig hits it, and it is gone!"
+
+
+class TestAnnouncer:
+    def test_remembers_its_own_calls(self):
+        model = FakeModel(GOOD, "Gehrig grounds out again, two gone.")
+        a = Announcer(model=model)
+        a.call(play())
+        a.call(play(inning=6))
+        assert model.requests[1][1] == {"role": "assistant", "content": GOOD}
+
+    def test_wrong_call_is_corrected_then_forgotten(self):
+        model = FakeModel(BAD, GOOD, GOOD)
+        a = Announcer(model=model)
+        call = a.call(play())
+        assert (call.text, call.source, len(call.problems)) == (GOOD, "model", 1)
+        assert "not accepted" in model.requests[1][-1]["content"]
+        a.call(play(inning=6))
+        assert all(m["content"] != BAD for m in model.requests[2])
+
+    def test_two_wrong_calls_use_a_true_template(self):
+        call = Announcer(model=FakeModel(BAD, BAD)).call(play())
+        assert call.source == "template"
+        assert problems(call.text) == []
+
+    def test_replay_is_free_and_identical(self):
+        store = CommentaryStore(":memory:")
+        moments = [play(), play(inning=6)]
+        first = Announcer(model=FakeModel(GOOD, BAD, BAD), store=store, game="g")
+        texts = [first.call(m).text for m in moments]
+        silent = FakeModel()  # would raise if asked for anything
+        again = Announcer(model=silent, store=store, game="g")
+        calls = [again.call(m) for m in moments]
+        assert [c.text for c in calls] == texts
+        assert all(c.saved for c in calls) and again.spent == 0
+
+    def test_a_different_past_is_not_reused(self):
+        store = CommentaryStore(":memory:")
+        Announcer(model=FakeModel(GOOD), store=store, game="g").call(play())
+        a = Announcer(model=FakeModel(GOOD, GOOD), store=store, game="g")
+        a.call(play(inning=2))
+        assert not a.call(play()).saved
+
+    def test_outage_falls_back_without_saving(self):
+        store = CommentaryStore(":memory:")
+        call = Announcer(model=FakeModel(ModelError("down")), store=store, game="g").call(play())
+        assert call.source == "template" and call.error == "down"
+        assert Announcer(model=FakeModel(GOOD), store=store, game="g").call(play()).source == "model"
+
+    def test_fatal_error_stops_asking(self):
+        model = FakeModel(ModelError("no key", fatal=True))
+        a = Announcer(model=model)
+        assert [a.call(play(inning=i)).source for i in (1, 2, 3)] == ["template"] * 3
+        assert len(model.requests) == 1
+
+    def test_budget_stops_spending(self):
+        model = FakeModel(GOOD)
+        a = Announcer(model=model, budget=0.01)
+        assert a.call(play()).source == "model"
+        assert a.call(play(inning=6)).error == "budget reached"
+
+    def test_budget_covers_every_listener_and_reopening(self):
+        store = CommentaryStore(":memory:")
+        moments = [play(inning=i) for i in range(1, 6)]
+        sent = 0
+        for style in ("storyteller", "bleachers", "big_moment"):  # nothing saved to reuse
+            model = FakeModel(*[GOOD] * 5)
+            a = Announcer(style, model, store, budget=0.065, game="g1")
+            for m in moments:
+                a.call(m)
+            sent += len(model.requests)
+        assert sent == 6 and store.spent("g1") == pytest.approx(0.06)
+        assert Announcer(model=FakeModel(GOOD), store=store, game="g2").call(moments[0]).source == "model"
+
+    def test_daily_cap_covers_all_games(self):
+        store = CommentaryStore(":memory:", daily_cap=0.015)
+        assert Announcer(model=FakeModel(GOOD), store=store, game="g1").call(play()).source == "model"
+        assert Announcer("bleachers", FakeModel(GOOD), store, game="g2").call(play()).error == "budget reached"
+
+    def test_listeners_at_the_same_moment_pay_once(self):
+        store = CommentaryStore(":memory:")
+
+        class Slow(FakeModel):
+            def reply(self, system, messages):
+                time.sleep(0.05)
+                return super().reply(system, messages)
+
+        model = Slow(*[GOOD] * 5)
+        with ThreadPoolExecutor(5) as pool:
+            calls = list(pool.map(
+                lambda _: Announcer(model=model, store=store, game="g").call(play()), range(5)))
+        assert len(model.requests) == 1 and {c.text for c in calls} == {GOOD}
+
+    def test_a_timeout_counts_its_worst_case(self):
+        store = CommentaryStore(":memory:")
+        Announcer(model=FakeModel(ModelError("timeout", cost=0.4)), store=store, game="g").call(play())
+        assert store.spent("g") == pytest.approx(0.4)
+
+    def test_a_broken_store_does_not_raise_or_spend(self):
+        class Locked(CommentaryStore):
+            def get(self, *args):
+                raise sqlite3.OperationalError("database is locked")
+            put = reserve = get
+
+        model = FakeModel(GOOD)
+        call = Announcer(model=model, store=Locked(":memory:"), game="g").call(play())
+        assert call.source == "template" and model.requests == []
+
+    def test_a_store_needs_a_game_name(self):
+        with pytest.raises(ValueError):
+            Announcer(model=FakeModel(), store=CommentaryStore(":memory:"))
+
+
+class TestClaudeModel:
+    MESSAGES = [{"role": "user", "content": "facts"}]
+
+    def ask(self, answer):
+        pytest.importorskip("anthropic")
+
+        class Client:
+            messages = None
+
+            def create(self, **_):
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+
+        client = Client()
+        client.messages = client
+        with pytest.raises(ModelError) as caught:
+            ClaudeModel(client=client).reply("system", self.MESSAGES)
+        return caught.value
+
+    def test_a_reply_that_is_not_a_message_is_charged_and_reported(self):
+        assert self.ask("<html>").cost > 0
+        assert self.ask(ValueError("bad JSON")).cost > 0
+
+    def test_a_timeout_is_charged_and_a_refused_key_is_not(self):
+        anthropic = pytest.importorskip("anthropic")
+        request = SimpleNamespace()
+        offline = anthropic.APIConnectionError(request=request)
+        offline.__cause__ = type("ConnectError", (Exception,), {})()
+        assert self.ask(offline).cost == 0
+        assert self.ask(anthropic.APITimeoutError(request)).cost > 0
+        refused = anthropic.AuthenticationError("no", response=SimpleNamespace(request=request, status_code=401, headers={}), body=None)
+        error = self.ask(refused)
+        assert error.fatal and error.cost == 0
+
+    def test_a_broken_sign_in_is_reported(self, monkeypatch):
+        model = ClaudeModel()
+        monkeypatch.setattr(model, "_connect", lambda: 1 / 0)
+        with pytest.raises(ModelError) as caught:
+            model.reply("system", self.MESSAGES)
+        assert caught.value.fatal
+
+
+def test_cost_uses_cache_prices_and_the_long_prompt_tier():
+    usage = {"input": 0, "cache_write": 1000, "cache_read": 10_000, "output": 100}
+    assert cost_of("claude-haiku-5-5", usage) == pytest.approx(0.000275)
+    usage["cache_read"] = 200_000
+    assert cost_of("claude-haiku-5-5", usage) == pytest.approx(5 * 0.002175)
+
+
+@pytest.mark.skipif(not LAHMAN.exists(), reason="Lahman database not found")
+def test_whole_games_report_facts_and_fall_back_truthfully():
+    from scripts.record_game import record
+    from src.data.lahman import LahmanRepository
+
+    with LahmanRepository(str(LAHMAN)) as repo:
+        for seed in range(1, 9):
+            result, moments = record(repo, "BRO", 1955, "NYA", 1927, seed)
+            plays = [m for m in moments if m["kind"] == "play"]
+            assert moments[0]["kind"] == "intro" and moments[-1]["kind"] == "signoff"
+            assert plays[-1]["score_after"] == [result.away_score, result.home_score]
+            assert [p["game_over"] for p in plays].count(True) == 1
+            for a, b in zip(plays, plays[1:]):
+                assert a["score_after"] == b["score_before"]
+            known = checker.Known()
+            for m in moments:
+                known.add(m)
+                text = fallback.call(m, f"{seed}")
+                assert checker.check(text, m, known) == [], (text, m)
+                if m["kind"] == "play":
+                    assert_true_without_the_checker(text, m)
+
+
+SPOTS = {"P": "pitcher", "C": "catcher", "1B": "first baseman", "2B": "second baseman", "3B": "third baseman",
+         "SS": "shortstop", "LF": "left fielder", "CF": "center fielder", "RF": "right fielder"}
+
+
+def assert_true_without_the_checker(text, m):
+    """The checker picks the fallback line, so judge it by separate rules."""
+    said = text.lower()
+    for spot in SPOTS.values():
+        assert spot not in said or spot == SPOTS.get(m["fielder"]), (text, m["fielder"])
+    without_spots = re.sub("|".join(SPOTS.values()), "", said)
+    assert not re.search(r"\b(left|right|center|short|third base|second base|wall|gap|corner|line\b(?! drive))", without_spots), text
+    assert m["batter"].lower() in said
+    assert not re.search(r"\bscore[sd]?\b", said) or m["runs"], text
+    if re.search(r"\d(?!\d*(?:st|nd|rd|th))", text):
+        assert str(m["score_after"][0]) in text and str(m["score_after"][1]) in text, text
+
+
+@pytest.mark.skipif(not LAHMAN.exists(), reason="Lahman database not found")
+def test_one_club_in_two_seasons_is_kept_apart():
+    from scripts.record_game import record
+    from src.data.lahman import LahmanRepository
+
+    with LahmanRepository(str(LAHMAN)) as repo:
+        _, moments = record(repo, "NYA", 1928, "NYA", 1927, 2)
+    final = moments[-1]
+    assert final["teams"] == ["1928 New York Yankees", "1927 New York Yankees"]
+    # Hoyt and others pitched for both; every hit must be charged to one side.
+    hits = [sum(int(re.search(r"(\d+) hits?", line).group(1)) for line in final["pitchers"] if f"({team})" in line)
+            for team in final["teams"]]
+    assert hits == final["hits"][::-1]
+
+
+@pytest.mark.skipif(not LAHMAN.exists(), reason="Lahman database not found")
+def test_adjusted_pitcher_batting_is_never_shown():
+    from src.announcer.facts import GameReporter
+    from src.data.lahman import LahmanRepository
+    from src.game.historical import _use_pitcher_batting
+    from src.game.team import Team
+
+    with LahmanRepository(str(LAHMAN)) as repo:
+        team = Team.load_from_repository(repo, "CLE", 1956)
+        real = team.batting_stats["lemonbo01"]
+        team.lineup = SimpleNamespace(slots=[])
+        _use_pitcher_batting(team, repo)
+    assert team.batting_stats["lemonbo01"].home_runs != real.home_runs
+    assert f"{real.home_runs} HR, {real.rbi} RBI" in GameReporter(team, team)._bats(team, "lemonbo01")
+
+
+def test_a_shared_surname_uses_full_names_from_the_start():
+    from src.announcer.facts import _Names
+
+    def player(pid, first, last):
+        return SimpleNamespace(player_id=pid, name_first=first, name_last=last)
+
+    names = _Names(SimpleNamespace(roster=[player("a", "Albie", "Lopez")]),
+                   SimpleNamespace(roster=[player("b", "Javy", "Lopez"), player("c", "Fred", "McGriff")]))
+    assert [names(p) for p in "abc"] == ["Albie Lopez", "Javy Lopez", "McGriff"]

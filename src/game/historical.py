@@ -578,6 +578,7 @@ def _use_pitcher_batting(team: Team, lahman: LahmanRepository) -> None:
     rates = lahman.get_pitcher_batting_rates(team.info.year)
     if not rates:
         return
+    team.recorded_batting = dict(team.batting_stats)
     for pid, pitching in team.pitching_stats.items():
         own = team.batting_stats.get(pid)
         if own is None or pitching.games * 2 <= own.games:

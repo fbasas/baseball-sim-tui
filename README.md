@@ -14,6 +14,50 @@ matchups are history but the outcomes are freshly played.
 To play in a browser instead, see [the web app](docs/web-app.md). To put it
 online, see [deploying to Railway](docs/deploy-railway.md).
 
+## AI radio announcer
+
+`src/announcer` calls a simulated game the way a radio announcer would. One
+model request per play gets the facts of that play, both teams' season
+statistics, and everything the announcer has already said, so a story can run
+through a game. There are four styles in `src/announcer/styles.py`.
+
+```sh
+pip install "anthropic>=2,<3"
+export ANNOUNCER_API_KEY=...      # or ANTHROPIC_API_KEY
+
+# Simulate a game and save its facts, then announce it with each model.
+python scripts/record_game.py BRO 1955 NYA 1927 --seed 16 --out game.json
+python scripts/compare_announcers.py game.json --moments 5   # cheap trial
+python scripts/compare_announcers.py game.json --budget 5
+```
+
+To use it in an app:
+
+```python
+reporter = GameReporter(away_team, home_team, background)
+announcer = Announcer("storyteller", ClaudeModel(), CommentaryStore(daily_cap=10), budget=1.50, game=game_id)
+line = announcer.call(reporter.play(before, result, after, batter_id, pitcher_id, rbi)).text
+```
+
+- **The simulator has the last word.** Each call is checked against the facts
+  (result, runs, outs, inning, named runners, score, who leads or wins,
+  location, fielder, and whose statistics they are). A call that fails gets one
+  retry, then a template. These are word rules, not proof: a false detail in
+  unusual words, or about an earlier play, can still get through. In a review
+  that set out to fool them, about half of the false calls passed before the
+  latest rules were added.
+- **Spending is capped.** `budget` is dollars per `game`, added up in the store
+  over every listener and restart. `daily_cap` limits all games together. A
+  request goes out only if its worst case fits, and one that times out counts as
+  its worst case.
+- **Replays are free.** Finished calls are saved in `data/commentary.sqlite`.
+- **It never blocks a game.** With no key, no network or no budget left, the
+  templates in `src/game/narrative.py` take over.
+
+The terminal screens and the web app still use the templates: a request takes
+long enough that it would freeze them. `docs/samples/announcer` has a recorded game
+and its template commentary to compare against.
+
 ## Checking realism
 
 ```sh

@@ -253,6 +253,8 @@ class Team:
         batting_stats: Map of player_id to batting statistics.
         pitching_stats: Map of player_id to pitching statistics.
         lineup: Optional lineup, set before game starts.
+        recorded_batting: Real season lines, set only when batting_stats has
+            been adjusted for the engine and so must not be shown to anyone.
 
     Example:
         >>> with LahmanRepository('lahman.sqlite') as repo:
@@ -268,6 +270,7 @@ class Team:
     batting_stats: Dict[str, BattingStats]
     pitching_stats: Dict[str, PitchingStats]
     lineup: Optional[Lineup] = field(default=None)
+    recorded_batting: Optional[Dict[str, BattingStats]] = field(default=None)
 
     @classmethod
     def load_from_repository(
