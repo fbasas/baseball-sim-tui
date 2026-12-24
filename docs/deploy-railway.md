@@ -1,7 +1,8 @@
 # Deploying to Railway
 
-One service built from the `Dockerfile`, with a 1 GB volume at `/data` for
-saved games and leagues. The player database is inside the image. Everything is
+One service built from the `Dockerfile`, with a 3 GB volume at `/data` for
+saved games and leagues, with room for real-game data (an estimated 1.1 to
+1.2 GB for every season). The player database is inside the image. Everything is
 described in `.railway/railway.ts`.
 
 Railway's older `railway.json` / `railway.toml` files are deprecated, so this
@@ -20,16 +21,22 @@ includes $5 of usage. This service should stay inside that:
 | Item | Rate | Estimate if it never slept |
 | --- | --- | --- |
 | Memory, about 45 MB measured in a test container (assume 100 MB) | $10 per GB | $1.00 |
-| Volume, 1 GB | $0.15 per GB | $0.15 |
+| Volume, 3 GB | $0.15 per GB | $0.45 |
 | CPU, nearly idle between plays | $20 per vCPU | under $1 |
+| Total | | up to about $2.50 |
+
+The $5 of usage is shared by every project in the workspace. If the others
+already use it up, this service's usage is billed on top. Hobby allows volumes
+of up to 5 GB. A volume can be made larger later, but making it smaller loses
+data.
 
 The service is set to sleep when idle, which lowers this further. The first
 visit after a sleep is slow and can show an error once; reload if it does. Set
 a usage limit in the workspace settings as a hard stop.
 
 The AI announcer is billed separately, by Anthropic, and only if you add a key.
-It also adds about 60 MB of memory while in use. It costs about $1 a game, and the app stops at $5 a day unless you set
-`ANNOUNCER_DAILY_CAP`. A spending limit on the key itself, in the Claude Console,
+It costs about $1 a game, and the app stops at $5 a day unless you set
+`ANNOUNCER_DAILY_CAP`. It also adds about 60 MB of memory while in use. A spending limit on the key itself, in the Claude Console,
 is a hard stop.
 
 ## First deployment
@@ -37,8 +44,8 @@ is a hard stop.
 1. Merge to `main`. Railway builds from that branch.
 2. In Railway, create an empty project and give Railway's GitHub app access to
    this repository.
-3. With Node and the Railway CLI
-   installed, in this folder:
+3. With Node and a Railway CLI that has the `config` command (5.23.3 does,
+   4.5.4 does not), in this folder:
 
    ```sh
    npm install --no-save railway
@@ -65,7 +72,7 @@ service each time, because a volume can be attached to only one copy at once.
 
 ## If you prefer the dashboard
 
-Create a service from the repository (it finds the `Dockerfile`), add a volume
+Create a service from the repository (it finds the `Dockerfile`), add a 3 GB volume
 mounted at `/data`, set the health check path to `/api/health`, turn on
 Serverless, set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to 65, then follow steps 4 to 6.
 

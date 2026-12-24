@@ -4,7 +4,7 @@
 import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
 
 export default defineRailway(() => {
-  const saves = volume("saves", { sizeMB: 1024 });
+  const saves = volume("saves", { sizeMB: 3072 });
 
   const web = service("web", {
     source: github("fbasas/baseball-sim-tui", { branch: "main" }),
