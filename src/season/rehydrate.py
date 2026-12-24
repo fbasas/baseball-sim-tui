@@ -64,7 +64,7 @@ def _gather_role_card_inputs(repo, team_id: str, year: int) -> Tuple:
     return team_season, roster, batting, pitching, appearances
 
 
-def _ensure_manager(repo, team: Team, roles_dir: Path):
+def ensure_manager(repo, team: Team, roles_dir: Path):
     """Load a team's manager, rebuilding its role card in-process if missing.
 
     In the normal flow every league team's card was written to ``roles_dir`` at
@@ -90,7 +90,7 @@ def rehydrate_season_teams(
 
     Returns ``(teams, contexts)`` for :meth:`SeasonSnapshot.to_controller`. A
     missing team raises :class:`MissingTeamError` naming it; a missing role card
-    is rebuilt in-process (see :func:`_ensure_manager`).
+    is rebuilt in-process (see :func:`ensure_manager`).
     """
     teams: Dict[str, Team] = {}
     contexts: Dict[str, TeamManagerContext] = {}
@@ -98,6 +98,6 @@ def rehydrate_season_teams(
         team = _rehydrate_team(repo, league_team.team_id, league_team.year)
         teams[league_team.key] = team
         contexts[league_team.key] = TeamManagerContext(
-            manager=_ensure_manager(repo, team, roles_dir)
+            manager=ensure_manager(repo, team, roles_dir)
         )
     return teams, contexts

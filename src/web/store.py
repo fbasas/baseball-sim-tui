@@ -1,0 +1,145 @@
+"""SQLite storage for games and seasons.
+
+One small file, separate from the read-only Lahman database, so it can sit on a
+volume by itself. Each row keeps a JSON document plus the few columns the list
+screens need. Nothing is cached in memory: the server can stop between any two
+requests without losing a play.
+"""
+
+import json
+import sqlite3
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterator, List, Optional
+
+from src.web.errors import NotFound
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS seasons (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    status TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    doc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS games (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    finished INTEGER NOT NULL,
+    season_id TEXT REFERENCES seasons(id) ON DELETE CASCADE,
+    updated_at TEXT NOT NULL,
+    doc TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS games_season ON games(season_id, finished);
+"""
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Store:
+    """Opens a connection per unit of work; ``session()`` is one transaction."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = Path(path)
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with self.session() as db:
+            db.conn.executescript(_SCHEMA)
+
+    @contextmanager
+    def session(self) -> Iterator["StoreSession"]:
+        conn = sqlite3.connect(self._path, timeout=10)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        try:
+            with conn:
+                yield StoreSession(conn)
+        finally:
+            conn.close()
+
+
+class StoreSession:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    # --- Games ---------------------------------------------------------------
+
+    def put_game(
+        self,
+        game_id: str,
+        doc: dict,
+        *,
+        label: str,
+        finished: bool,
+        season_id: Optional[str] = None,
+    ) -> None:
+        self.conn.execute(
+            "INSERT INTO games (id, label, finished, season_id, updated_at, doc) "
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+            "label = excluded.label, finished = excluded.finished, "
+            "updated_at = excluded.updated_at, doc = excluded.doc",
+            (game_id, label, int(finished), season_id, _now(), json.dumps(doc)),
+        )
+
+    def get_game(self, game_id: str) -> dict:
+        row = self.conn.execute(
+            "SELECT doc FROM games WHERE id = ?", (game_id,)
+        ).fetchone()
+        if row is None:
+            raise NotFound("That game doesn't exist. It may have been deleted.")
+        return json.loads(row["doc"])
+
+    def list_games(self, limit: int = 50) -> List[dict]:
+        rows = self.conn.execute(
+            "SELECT id, label, finished, season_id, updated_at FROM games "
+            "ORDER BY updated_at DESC, rowid DESC LIMIT ?",
+            (limit,),
+        )
+        return [{**dict(row), "finished": bool(row["finished"])} for row in rows]
+
+    def open_season_game(self, season_id: str) -> Optional[str]:
+        """The id of the season's game in progress, if there is one."""
+        row = self.conn.execute(
+            "SELECT id FROM games WHERE season_id = ? AND finished = 0", (season_id,)
+        ).fetchone()
+        return row["id"] if row else None
+
+    def delete_game(self, game_id: str) -> None:
+        self.conn.execute("DELETE FROM games WHERE id = ?", (game_id,))
+
+    # --- Seasons -------------------------------------------------------------
+
+    def put_season(self, season_id: str, doc: dict, *, label: str, status: str) -> None:
+        self.conn.execute(
+            "INSERT INTO seasons (id, label, status, updated_at, doc) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+            "label = excluded.label, status = excluded.status, "
+            "updated_at = excluded.updated_at, doc = excluded.doc",
+            (season_id, label, status, _now(), json.dumps(doc)),
+        )
+
+    def get_season(self, season_id: str) -> dict:
+        row = self.conn.execute(
+            "SELECT label, doc FROM seasons WHERE id = ?", (season_id,)
+        ).fetchone()
+        if row is None:
+            raise NotFound("That season doesn't exist. It may have been deleted.")
+        return {"label": row["label"], "doc": json.loads(row["doc"])}
+
+    def list_seasons(self, limit: int = 50) -> List[dict]:
+        rows = self.conn.execute(
+            "SELECT id, label, status, updated_at FROM seasons "
+            "ORDER BY updated_at DESC, rowid DESC LIMIT ?",
+            (limit,),
+        )
+        return [dict(row) for row in rows]
+
+    def delete_season(self, season_id: str) -> None:
+        self.conn.execute("DELETE FROM seasons WHERE id = ?", (season_id,))

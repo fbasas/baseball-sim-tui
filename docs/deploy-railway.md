@@ -1,0 +1,64 @@
+# Deploying to Railway
+
+One service built from the `Dockerfile`, with a 1 GB volume at `/data` for
+saved games and leagues. The player database is inside the image. Everything is
+described in `.railway/railway.ts`.
+
+Railway's older `railway.json` / `railway.toml` files are deprecated, so this
+uses [infrastructure as code](https://docs.railway.com/infrastructure-as-code.md)
+instead. That file is **not** applied by a git push; it changes Railway only
+when someone runs `railway config apply`.
+
+These steps have not been run yet. The image and the types in `railway.ts` have
+been checked, but no Railway project exists.
+
+## Cost
+
+The [Hobby plan](https://docs.railway.com/pricing/plans.md) is $5 a month and
+includes $5 of usage. This service should stay inside that:
+
+| Item | Rate | Estimate if it never slept |
+| --- | --- | --- |
+| Memory, about 45 MB measured in a test container (assume 100 MB) | $10 per GB | $1.00 |
+| Volume, 1 GB | $0.15 per GB | $0.15 |
+| CPU, nearly idle between plays | $20 per vCPU | under $1 |
+
+The service is set to sleep when idle, which lowers this further. The first
+visit after a sleep is slow and can show an error once; reload if it does. Set
+a usage limit in the workspace settings if you want a hard stop.
+
+## First deployment
+
+1. Merge to `main`. Railway builds from that branch.
+2. In Railway, create an empty project and give Railway's GitHub app access to
+   this repository.
+3. With Node and the Railway CLI
+   installed, in this folder:
+
+   ```sh
+   npm install --no-save railway
+   railway login
+   railway link            # choose the new project
+   railway config plan     # shows what would be created
+   railway config apply    # creates the service and the volume
+   ```
+
+4. In the service's **Variables**, set `APP_PASSWORD` and deploy the change.
+   Do this before step 5, or anyone with the address can use the app.
+5. In **Settings > Networking**, generate a domain. Open it, sign in with any
+   user name and the password, and play a game.
+6. In **Settings > Source**, turn on **Wait for CI**, so a push to `main`
+   deploys only after the tests pass.
+
+After that, every push to `main` deploys by itself. Expect a short gap in
+service each time, because a volume can be attached to only one copy at once.
+
+## If you prefer the dashboard
+
+Create a service from the repository (it finds the `Dockerfile`), add a volume
+mounted at `/data`, set the health check path to `/api/health`, turn on
+Serverless, then follow steps 4 to 6.
+
+## Backups
+
+All saves are in `/data/app.sqlite`. Turn on backups in the volume's settings.

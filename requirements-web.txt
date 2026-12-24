@@ -1,0 +1,4 @@
+# What the web server needs. The terminal app's requirements.txt adds textual.
+numpy>=1.26.0
+fastapi>=0.115.0
+uvicorn>=0.30.0

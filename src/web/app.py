@@ -1,0 +1,183 @@
+"""The web server: JSON endpoints under /api and the static screen at /.
+
+Run it locally with ``uvicorn --factory src.web.app:create_app``.
+
+Settings come from the environment:
+
+* ``LAHMAN_DB``     player database (default ``data/lahman.sqlite``)
+* ``APP_DATA_DIR``  where games and seasons are kept (default ``data/web``)
+* ``APP_PASSWORD``  if set, the browser asks for it before showing anything
+"""
+
+import base64
+import binascii
+import os
+import secrets
+from pathlib import Path
+from typing import List, Literal, Optional
+
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from src.season.schedule import VALID_GAMES_PER_OPPONENT, VALID_LEAGUE_SIZES
+from src.web.errors import WebError
+from src.web.service import Service
+
+_ROOT = Path(__file__).resolve().parents[2]
+_STATIC = Path(__file__).parent / "static"
+
+
+class TeamPick(BaseModel):
+    team_id: str = Field(min_length=1, max_length=8)
+    year: int = Field(ge=1800, le=2200)
+
+    @property
+    def pair(self):
+        return self.team_id, self.year
+
+
+class NewGame(BaseModel):
+    away: TeamPick
+    home: TeamPick
+    manage: Optional[Literal["away", "home"]] = None
+    starter_id: Optional[str] = Field(default=None, max_length=20)
+
+
+class Advance(BaseModel):
+    until: Literal["play", "half", "end"] = "play"
+
+
+class Substitution(BaseModel):
+    player_in: str = Field(max_length=20)
+
+
+class NewSeason(BaseModel):
+    name: str = Field(default="", max_length=60)
+    teams: List[TeamPick] = Field(min_length=2, max_length=max(VALID_LEAGUE_SIZES))
+    games_per_opponent: int
+    manage: Optional[int] = None
+
+
+class SimSeason(BaseModel):
+    through: Literal["day", "my_game", "end"] = "day"
+
+
+def _password_ok(header: str, password: str) -> bool:
+    scheme, _, encoded = header.partition(" ")
+    if scheme.lower() != "basic":
+        return False
+    try:
+        given = base64.b64decode(encoded, validate=True).partition(b":")[2]
+    except (binascii.Error, ValueError):
+        return False
+    return secrets.compare_digest(given, password.encode())
+
+
+def create_app(
+    lahman_path: Optional[Path] = None,
+    data_dir: Optional[Path] = None,
+    password: Optional[str] = None,
+) -> FastAPI:
+    service = Service(
+        lahman_path or Path(os.environ.get("LAHMAN_DB", _ROOT / "data/lahman.sqlite")),
+        data_dir or Path(os.environ.get("APP_DATA_DIR", _ROOT / "data/web")),
+    )
+    password = password or os.environ.get("APP_PASSWORD") or None
+    app = FastAPI(title="Baseball radio", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def require_password(request: Request, call_next):
+        if password and request.url.path != "/api/health":
+            if not _password_ok(request.headers.get("authorization", ""), password):
+                return Response(
+                    "Password required.", status_code=401,
+                    headers={"WWW-Authenticate": 'Basic realm="Baseball radio"'},
+                )
+        return await call_next(request)
+
+    @app.exception_handler(WebError)
+    async def show_error(_: Request, exc: WebError):
+        return JSONResponse({"detail": str(exc)}, status_code=exc.status)
+
+    @app.get("/api/health")
+    def health():
+        ok = service.ready()
+        return JSONResponse({"ok": ok}, status_code=200 if ok else 503)
+
+    @app.get("/api/options")
+    def options():
+        return {
+            "years": service.years(),
+            "league_sizes": VALID_LEAGUE_SIZES,
+            "games_per_opponent": VALID_GAMES_PER_OPPONENT,
+        }
+
+    @app.get("/api/teams/{year}")
+    def teams(year: int):
+        return service.teams(year)
+
+    @app.get("/api/teams/{year}/{team_id}/starters")
+    def starters(year: int, team_id: str):
+        return service.starters(team_id, year)
+
+    @app.get("/api/games")
+    def games():
+        return service.list_games()
+
+    @app.post("/api/games", status_code=201)
+    def new_game(body: NewGame):
+        return service.create_game(
+            body.away.pair, body.home.pair, body.manage, body.starter_id
+        )
+
+    @app.get("/api/games/{game_id}")
+    def game(game_id: str):
+        return service.get_game(game_id)
+
+    @app.post("/api/games/{game_id}/advance")
+    def advance(game_id: str, body: Advance):
+        return service.advance(game_id, body.until)
+
+    @app.post("/api/games/{game_id}/substitute")
+    def substitute(game_id: str, body: Substitution):
+        return service.substitute(game_id, body.player_in)
+
+    @app.delete("/api/games/{game_id}", status_code=204)
+    def delete_game(game_id: str):
+        service.delete_game(game_id)
+
+    @app.get("/api/seasons")
+    def seasons():
+        return service.list_seasons()
+
+    @app.post("/api/seasons", status_code=201)
+    def new_season(body: NewSeason):
+        return service.create_season(
+            body.name, [t.pair for t in body.teams],
+            body.games_per_opponent, body.manage,
+        )
+
+    @app.get("/api/seasons/{season_id}")
+    def season(season_id: str):
+        return service.get_season(season_id)
+
+    @app.post("/api/seasons/{season_id}/sim")
+    def sim_season(season_id: str, body: SimSeason):
+        return service.sim_season(season_id, body.through)
+
+    @app.post("/api/seasons/{season_id}/play")
+    def play_season_game(season_id: str):
+        return service.play_season_game(season_id)
+
+    @app.get("/api/seasons/{season_id}/teams/{key}")
+    def season_team(season_id: str, key: str):
+        return service.season_team(season_id, key)
+
+    @app.delete("/api/seasons/{season_id}", status_code=204)
+    def delete_season(season_id: str):
+        service.delete_season(season_id)
+
+    app.mount("/", StaticFiles(directory=_STATIC, html=True), name="static")
+    return app

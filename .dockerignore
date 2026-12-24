@@ -1,0 +1,5 @@
+*
+!requirements-web.txt
+!scripts/build_lahman_db.py
+!src
+**/__pycache__

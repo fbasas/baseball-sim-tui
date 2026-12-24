@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
+from src.game.config import GameConfig
 from src.game.state import GameState, InningHalf
 from src.game.substitutions import SubstitutionManager
 from src.game.team import Lineup, Team
@@ -41,7 +42,6 @@ from src.series.controller import SeriesController
 from src.series.state import GameRecord, SeriesState
 from src.simulation.outcomes import AtBatOutcome
 from src.simulation.rng import SimulationRNG
-from src.tui.game_config import GameConfig
 
 if TYPE_CHECKING:  # avoid an import cycle; only needed for type hints
     # SeasonController imports this module (BoxScore), so it is only referenced

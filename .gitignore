@@ -60,3 +60,8 @@ data/roles/
 
 # Saved games (local user artifacts — see docs/specs/save-load-game-state.md)
 data/saves/
+
+# Games and leagues played in the web app
+data/web/
+
+node_modules/
