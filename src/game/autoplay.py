@@ -7,7 +7,7 @@ end-to-end sanity tests and handy for tuning heuristics from the CLI.
 """
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Protocol, Tuple
 
 from src.game.engine import (
     GameEngine,
@@ -26,10 +26,28 @@ from src.game.positions import Position
 from src.game.state import GameState, InningHalf
 from src.game.substitutions import SubstitutionManager
 from src.game.team import Team
+from src.simulation.engine import AtBatResult
 
 # Hard cap on plate appearances per game — a runaway-extra-innings backstop
 # far above anything a real game produces.
 _MAX_PLATE_APPEARANCES = 1500
+
+
+class GameObserver(Protocol):
+    """Something that watches a game, such as the radio announcer."""
+
+    def start(self, state: GameState) -> object: ...
+
+    def substitution(
+        self, state: GameState, kind: str, player_out: str, player_in: str
+    ) -> object: ...
+
+    def play(
+        self, before: GameState, result: AtBatResult, after: GameState,
+        batter_id: str, pitcher_id: str,
+    ) -> object: ...
+
+    def finish(self, state: GameState) -> object: ...
 
 
 @dataclass
@@ -86,11 +104,13 @@ def play_ai_game(
     away_ctx: TeamManagerContext,
     home_ctx: TeamManagerContext,
     rng_seed: Optional[int] = None,
+    observer: Optional[GameObserver] = None,
 ) -> AutoGameResult:
     """Play one complete game with the manager AI running both dugouts.
 
     Mutates the Team lineups (as a real game does); callers replaying the
     same Team objects get fresh AI lineups each call via ai_pregame.
+    ``observer`` is told about each event as it happens and cannot change it.
     """
     engine = GameEngine(substitution_manager=SubstitutionManager())
     if rng_seed is not None:
@@ -125,6 +145,8 @@ def play_ai_game(
         box_score=box,
     )
     runs_allowed: Dict[str, int] = {}
+    if observer:
+        observer.start(state)
 
     def side_of(is_away: bool) -> Tuple[Team, TeamManagerContext, str]:
         if is_away:
@@ -161,6 +183,10 @@ def play_ai_game(
                     player_out=decision.pitcher_out,
                     player_in=decision.pitcher_in, reason=decision.reason,
                 ))
+                if observer:
+                    observer.substitution(
+                        state, "pitching_change", decision.pitcher_out, decision.pitcher_in
+                    )
 
         batting_is_away = state.half == InningHalf.TOP
         team, ctx, side = side_of(batting_is_away)
@@ -178,6 +204,10 @@ def play_ai_game(
                 player_out=decision.batter_out,
                 player_in=decision.batter_in, reason=decision.reason,
             ))
+            if observer:
+                observer.substitution(
+                    state, "pinch_hit", decision.batter_out, decision.batter_in
+                )
 
         # --- Simulate the at-bat via the same seams as the TUI hot path
         batting_team = away_team if batting_is_away else home_team
@@ -208,6 +238,9 @@ def play_ai_game(
             pitcher_outs.get(pitcher_id, 0) + (new_state.outs - old_outs)
         )
 
+        if observer:
+            observer.play(state, ab, new_state, batter_slot.player_id, pitcher_id)
+
         if new_state.outs >= 3 and not check_game_complete(new_state):
             new_state = transition_half_inning(new_state)
         state = new_state
@@ -220,4 +253,6 @@ def play_ai_game(
     result.away_score = state.away_score
     result.home_score = state.home_score
     result.innings = state.inning
+    if observer:
+        observer.finish(state)
     return result

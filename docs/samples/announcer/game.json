@@ -1,0 +1,4768 @@
+[
+ {
+  "kind": "intro",
+  "weight": "notable",
+  "cast": {
+   "away": {
+    "team": "Brooklyn Dodgers",
+    "year": 1955,
+    "record": "98 wins and 55 losses that season",
+    "lineup": [
+     "1. Duke Snider, CF; bats left; 1955: .309, 42 HR, 136 RBI, 9 SB in 148 games; from Los Angeles, CA, age 29, first big-league game in 1947",
+     "2. Roy Campanella, C; bats right; 1955: .318, 32 HR, 107 RBI, 2 SB in 123 games; from Philadelphia, PA, age 34, first big-league game in 1948",
+     "3. Carl Furillo, RF; bats right; 1955: .314, 26 HR, 95 RBI, 4 SB in 140 games; from Stony Creek Mills, PA, age 33, first big-league game in 1946",
+     "4. Gil Hodges, 1B; bats right; 1955: .289, 27 HR, 102 RBI, 2 SB in 150 games; from Princeton, IN, age 31, first big-league game in 1943",
+     "5. Don Zimmer, DH; bats right; 1955: .239, 15 HR, 50 RBI, 5 SB in 88 games; from Cincinnati, OH, age 24, first big-league game in 1954",
+     "6. Pee Wee Reese, SS; bats right; 1955: .282, 10 HR, 61 RBI, 8 SB in 145 games; from Ekron, KY, age 37, first big-league game in 1940",
+     "7. Jackie Robinson, 3B; bats right; 1955: .256, 8 HR, 36 RBI, 12 SB in 105 games; from Cairo, GA, age 36, first big-league game in 1947",
+     "8. Jim Gilliam, 2B; switch-hitter; 1955: .249, 7 HR, 40 RBI, 15 SB in 147 games; from Nashville, TN, age 27, first big-league game in 1953",
+     "9. Sandy Amoros, LF; bats left; 1955: .247, 10 HR, 51 RBI, 10 SB in 119 games; from Matanzas, Cuba, age 25, first big-league game in 1952"
+    ],
+    "starter": "Don Newcombe; right-hander; 1955: 20 wins, 5 losses, 3.20 ERA, 143 strikeouts, 38 walks in 233 innings; from Madison, NJ, age 29, first big-league game in 1949"
+   },
+   "home": {
+    "team": "New York Yankees",
+    "year": 1927,
+    "record": "110 wins and 44 losses that season",
+    "lineup": [
+     "1. Earle Combs, CF; bats left; 1927: .356, 6 HR, 64 RBI, 15 SB in 152 games; from Pebworth, KY, age 28, first big-league game in 1924",
+     "2. Babe Ruth, RF; bats left; 1927: .356, 60 HR, 164 RBI, 7 SB in 151 games; from Baltimore, MD, age 32, first big-league game in 1914",
+     "3. Lou Gehrig, 1B; bats left; 1927: .373, 47 HR, 175 RBI, 10 SB in 155 games; from New York, NY, age 24, first big-league game in 1923",
+     "4. Bob Meusel, LF; bats right; 1927: .337, 8 HR, 103 RBI, 24 SB in 135 games; from San Jose, CA, age 31, first big-league game in 1920",
+     "5. Tony Lazzeri, 2B; bats right; 1927: .309, 18 HR, 102 RBI, 22 SB in 153 games; from San Francisco, CA, age 24, first big-league game in 1926",
+     "6. Mark Koenig, SS; switch-hitter; 1927: .285, 3 HR, 62 RBI, 3 SB in 123 games; from San Francisco, CA, age 23, first big-league game in 1925",
+     "7. Johnny Grabowski, DH; bats right; 1927: .277, 0 HR, 25 RBI, 0 SB in 70 games; from Ware, MA, age 27, first big-league game in 1924",
+     "8. Pat Collins, C; bats right; 1927: .275, 7 HR, 36 RBI, 0 SB in 92 games; from Sweet Springs, MO, age 31, first big-league game in 1919",
+     "9. Joe Dugan, 3B; bats right; 1927: .269, 2 HR, 43 RBI, 1 SB in 112 games; from Mahanoy City, PA, age 30, first big-league game in 1917"
+    ],
+    "starter": "Waite Hoyt; right-hander; 1927: 22 wins, 7 losses, 2.63 ERA, 86 strikeouts, 54 walks in 256 innings, 1 save; from Brooklyn, NY, age 28, first big-league game in 1918"
+   }
+  },
+  "park": "Yankee Stadium"
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 1,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Snider",
+  "pitcher": "Hoyt",
+  "outcome": "STRIKEOUT_SWINGING",
+  "engine_outcome": "STRIKEOUT_SWINGING",
+  "what": "Snider struck out swinging.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 1",
+  "pitcher_today": "1/3 of an inning, 0 hits, 0 runs, 0 walks, 1 strikeout",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 1,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Campanella",
+  "pitcher": "Hoyt",
+  "outcome": "WALK",
+  "engine_outcome": "WALK",
+  "what": "Campanella walked.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Campanella",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 0, 1 walk",
+  "pitcher_today": "1/3 of an inning, 0 hits, 0 runs, 1 walk, 1 strikeout",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 1,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Furillo",
+  "pitcher": "Hoyt",
+  "outcome": "STRIKEOUT_LOOKING",
+  "engine_outcome": "STRIKEOUT_LOOKING",
+  "what": "Furillo struck out looking, on a called third strike.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   "Campanella",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Campanella",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 1",
+  "pitcher_today": "2/3 of an inning, 0 hits, 0 runs, 1 walk, 2 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 1,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Hodges",
+  "pitcher": "Hoyt",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Hodges flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Campanella",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Campanella",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Meusel",
+  "batter_today": "0 for 1",
+  "pitcher_today": "1 inning, 0 hits, 0 runs, 1 walk, 2 strikeouts",
+  "notes": [
+   "Brooklyn Dodgers in the 1st: 0 runs, 0 hits, 1 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 1,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Combs",
+  "pitcher": "Newcombe",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Combs grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "second base",
+  "fielder": "2B",
+  "fielder_name": "Gilliam",
+  "batter_today": "0 for 1",
+  "pitcher_today": "1/3 of an inning, 0 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 1,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Ruth",
+  "pitcher": "Newcombe",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Ruth singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Ruth",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Furillo",
+  "batter_today": "1 for 1",
+  "pitcher_today": "1/3 of an inning, 1 hit, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "First hit of the game for New York Yankees."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 1,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Gehrig",
+  "pitcher": "Newcombe",
+  "outcome": "GIDP",
+  "engine_outcome": "GIDP",
+  "what": "Gehrig grounded into a double play. Two outs on the play.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 3,
+  "bases_before": [
+   "Ruth",
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "third base",
+  "fielder": "3B",
+  "fielder_name": "Robinson",
+  "batter_today": "0 for 1",
+  "pitcher_today": "1 inning, 1 hit, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "New York Yankees in the 1st: 0 runs, 1 hit, 0 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 2,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Zimmer",
+  "pitcher": "Hoyt",
+  "outcome": "STRIKEOUT_LOOKING",
+  "engine_outcome": "STRIKEOUT_LOOKING",
+  "what": "Zimmer struck out looking, on a called third strike.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 1",
+  "pitcher_today": "1 and 1/3 innings, 0 hits, 0 runs, 1 walk, 3 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 2,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Reese",
+  "pitcher": "Hoyt",
+  "outcome": "WALK",
+  "engine_outcome": "WALK",
+  "what": "Reese walked.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Reese",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 0, 1 walk",
+  "pitcher_today": "1 and 1/3 innings, 0 hits, 0 runs, 2 walks, 3 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 2,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Robinson",
+  "pitcher": "Hoyt",
+  "outcome": "GIDP",
+  "engine_outcome": "GIDP",
+  "what": "Robinson grounded into a double play. Two outs on the play.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 3,
+  "bases_before": [
+   "Reese",
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "third base",
+  "fielder": "3B",
+  "fielder_name": "Dugan",
+  "batter_today": "0 for 1",
+  "pitcher_today": "2 innings, 0 hits, 0 runs, 2 walks, 3 strikeouts",
+  "notes": [
+   "Brooklyn Dodgers in the 2nd: 0 runs, 0 hits, 0 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 2,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Meusel",
+  "pitcher": "Newcombe",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Meusel lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "first base",
+  "fielder": "1B",
+  "fielder_name": "Hodges",
+  "batter_today": "0 for 1",
+  "pitcher_today": "1 and 1/3 innings, 1 hit, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 2,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Lazzeri",
+  "pitcher": "Newcombe",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Lazzeri grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "the mound",
+  "fielder": "P",
+  "fielder_name": "Newcombe",
+  "batter_today": "0 for 1",
+  "pitcher_today": "1 and 2/3 innings, 1 hit, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 2,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Koenig",
+  "pitcher": "Newcombe",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Koenig singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Koenig",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Amoros",
+  "batter_today": "1 for 1",
+  "pitcher_today": "1 and 2/3 innings, 2 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 2,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Grabowski",
+  "pitcher": "Newcombe",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Grabowski flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Koenig",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Koenig",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Amoros",
+  "batter_today": "0 for 1",
+  "pitcher_today": "2 innings, 2 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "New York Yankees in the 2nd: 0 runs, 1 hit, 1 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 3,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Gilliam",
+  "pitcher": "Hoyt",
+  "outcome": "POPUP",
+  "engine_outcome": "POPUP",
+  "what": "Gilliam popped out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "first base",
+  "fielder": "1B",
+  "fielder_name": "Gehrig",
+  "batter_today": "0 for 1",
+  "pitcher_today": "2 and 1/3 innings, 0 hits, 0 runs, 2 walks, 3 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 3,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Amoros",
+  "pitcher": "Hoyt",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Amoros grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "third base",
+  "fielder": "3B",
+  "fielder_name": "Dugan",
+  "batter_today": "0 for 1",
+  "pitcher_today": "2 and 2/3 innings, 0 hits, 0 runs, 2 walks, 3 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 3,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Snider",
+  "pitcher": "Hoyt",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Snider flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Ruth",
+  "batter_today": "0 for 2",
+  "pitcher_today": "3 innings, 0 hits, 0 runs, 2 walks, 3 strikeouts",
+  "notes": [
+   "Earlier today Snider struck out swinging in the 1st.",
+   "Brooklyn Dodgers in the 3rd: 0 runs, 0 hits, 0 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 3,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Collins",
+  "pitcher": "Newcombe",
+  "outcome": "POPUP",
+  "engine_outcome": "POPUP",
+  "what": "Collins popped out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "shortstop",
+  "fielder": "SS",
+  "fielder_name": "Reese",
+  "batter_today": "0 for 1",
+  "pitcher_today": "2 and 1/3 innings, 2 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 3,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Dugan",
+  "pitcher": "Newcombe",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Dugan singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Dugan",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Snider",
+  "batter_today": "1 for 1",
+  "pitcher_today": "2 and 1/3 innings, 3 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 3,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Combs",
+  "pitcher": "Newcombe",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Combs grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   "Dugan",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Dugan",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "the hole between first and second",
+  "fielder": "2B",
+  "fielder_name": "Gilliam",
+  "batter_today": "0 for 2",
+  "pitcher_today": "2 and 2/3 innings, 3 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "Earlier today Combs grounded out in the 1st."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 3,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Ruth",
+  "pitcher": "Newcombe",
+  "outcome": "WALK",
+  "engine_outcome": "WALK",
+  "what": "Ruth walked.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 2,
+  "bases_before": [
+   "Dugan",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Ruth",
+   "Dugan",
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "1 for 1, 1 walk",
+  "pitcher_today": "2 and 2/3 innings, 3 hits, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Ruth singled in the 1st."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 3,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Gehrig",
+  "pitcher": "Newcombe",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Gehrig grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Ruth",
+   "Dugan",
+   null
+  ],
+  "bases_after": [
+   "Ruth",
+   "Dugan",
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "up the middle",
+  "fielder": "SS",
+  "fielder_name": "Reese",
+  "batter_today": "0 for 2",
+  "pitcher_today": "3 innings, 3 hits, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Gehrig grounded into a double play in the 1st.",
+   "New York Yankees in the 3rd: 0 runs, 1 hit, 2 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 4,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Campanella",
+  "pitcher": "Hoyt",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Campanella flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Meusel",
+  "batter_today": "0 for 1, 1 walk",
+  "pitcher_today": "3 and 1/3 innings, 0 hits, 0 runs, 2 walks, 3 strikeouts",
+  "notes": [
+   "Earlier today Campanella walked in the 1st."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 4,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Furillo",
+  "pitcher": "Hoyt",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Furillo grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "second base",
+  "fielder": "2B",
+  "fielder_name": "Lazzeri",
+  "batter_today": "0 for 2",
+  "pitcher_today": "3 and 2/3 innings, 0 hits, 0 runs, 2 walks, 3 strikeouts",
+  "notes": [
+   "Earlier today Furillo struck out looking in the 1st.",
+   "Hoyt has retired 6 in a row."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 4,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Hodges",
+  "pitcher": "Hoyt",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Hodges grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "up the middle",
+  "fielder": "SS",
+  "fielder_name": "Koenig",
+  "batter_today": "0 for 2",
+  "pitcher_today": "4 innings, 0 hits, 0 runs, 2 walks, 3 strikeouts",
+  "notes": [
+   "Earlier today Hodges flied out in the 1st.",
+   "Hoyt has retired 7 in a row.",
+   "Brooklyn Dodgers in the 4th: 0 runs, 0 hits, 0 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 4,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Meusel",
+  "pitcher": "Newcombe",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Meusel grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   0
+  ],
+  "hit_location": "third base",
+  "fielder": "3B",
+  "fielder_name": "Robinson",
+  "batter_today": "0 for 2",
+  "pitcher_today": "3 and 1/3 innings, 3 hits, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Meusel lined out in the 2nd."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "big",
+  "inning": 4,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Lazzeri",
+  "pitcher": "Newcombe",
+  "outcome": "HOME_RUN",
+  "engine_outcome": "HOME_RUN",
+  "what": "Lazzeri hit a home run.",
+  "careful": null,
+  "runs": 1,
+  "scored": [
+   "Lazzeri"
+  ],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   0
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "left field",
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "1 for 2, 1 home run, 1 run batted in",
+  "pitcher_today": "3 and 1/3 innings, 4 hits, 1 run, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Lazzeri grounded out in the 2nd.",
+   "That puts New York Yankees ahead."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 4,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Koenig",
+  "pitcher": "Newcombe",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Koenig grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "up the middle",
+  "fielder": "2B",
+  "fielder_name": "Gilliam",
+  "batter_today": "1 for 2",
+  "pitcher_today": "3 and 2/3 innings, 4 hits, 1 run, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Koenig singled in the 2nd."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 4,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Grabowski",
+  "pitcher": "Newcombe",
+  "outcome": "TRIPLE",
+  "engine_outcome": "TRIPLE",
+  "what": "Grabowski tripled.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   "Grabowski"
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "right-center gap",
+  "fielder": "CF",
+  "fielder_name": "Snider",
+  "batter_today": "1 for 2",
+  "pitcher_today": "3 and 2/3 innings, 5 hits, 1 run, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Grabowski flied out in the 2nd."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 4,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Collins",
+  "pitcher": "Newcombe",
+  "outcome": "STRIKEOUT_SWINGING",
+  "engine_outcome": "STRIKEOUT_SWINGING",
+  "what": "Collins struck out swinging.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   null,
+   null,
+   "Grabowski"
+  ],
+  "bases_after": [
+   null,
+   null,
+   "Grabowski"
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 2",
+  "pitcher_today": "4 innings, 5 hits, 1 run, 1 walk, 1 strikeout",
+  "notes": [
+   "Earlier today Collins popped out in the 3rd.",
+   "New York Yankees in the 4th: 1 run, 2 hits, 1 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 5,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Zimmer",
+  "pitcher": "Hoyt",
+  "outcome": "STRIKEOUT_SWINGING",
+  "engine_outcome": "STRIKEOUT_SWINGING",
+  "what": "Zimmer struck out swinging.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 2",
+  "pitcher_today": "4 and 1/3 innings, 0 hits, 0 runs, 2 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Zimmer struck out looking in the 2nd.",
+   "Brooklyn Dodgers still do not have a hit.",
+   "Hoyt has retired 8 in a row."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 5,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Reese",
+  "pitcher": "Hoyt",
+  "outcome": "WALK",
+  "engine_outcome": "WALK",
+  "what": "Reese walked.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Reese",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 0, 2 walks",
+  "pitcher_today": "4 and 1/3 innings, 0 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Reese walked in the 2nd.",
+   "Brooklyn Dodgers still do not have a hit.",
+   "Hoyt had retired 8 in a row before this."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 5,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Robinson",
+  "pitcher": "Hoyt",
+  "outcome": "REACHED_ON_ERROR",
+  "engine_outcome": "REACHED_ON_ERROR",
+  "what": "Robinson reached on an error.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   "Reese",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Robinson",
+   "Reese",
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "shortstop",
+  "fielder": "SS",
+  "fielder_name": "Koenig",
+  "batter_today": "0 for 2",
+  "pitcher_today": "4 and 1/3 innings, 0 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Robinson grounded into a double play in the 2nd.",
+   "Brooklyn Dodgers still do not have a hit."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 5,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Gilliam",
+  "pitcher": "Hoyt",
+  "outcome": "GIDP",
+  "engine_outcome": "GIDP",
+  "what": "Gilliam grounded into a double play. Two outs on the play.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 3,
+  "bases_before": [
+   "Robinson",
+   "Reese",
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "shortstop",
+  "fielder": "SS",
+  "fielder_name": "Koenig",
+  "batter_today": "0 for 2",
+  "pitcher_today": "5 innings, 0 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Gilliam popped out in the 3rd.",
+   "Brooklyn Dodgers still do not have a hit.",
+   "Brooklyn Dodgers in the 5th: 0 runs, 0 hits, 0 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 5,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Dugan",
+  "pitcher": "Newcombe",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Dugan lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "first base",
+  "fielder": "1B",
+  "fielder_name": "Hodges",
+  "batter_today": "1 for 2",
+  "pitcher_today": "4 and 1/3 innings, 5 hits, 1 run, 1 walk, 1 strikeout",
+  "notes": [
+   "Earlier today Dugan singled in the 3rd."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 5,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Combs",
+  "pitcher": "Newcombe",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Combs singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Combs",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Snider",
+  "batter_today": "1 for 3",
+  "pitcher_today": "4 and 1/3 innings, 6 hits, 1 run, 1 walk, 1 strikeout",
+  "notes": [
+   "Earlier today Combs grounded out in the 1st, grounded out in the 3rd."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 5,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Ruth",
+  "pitcher": "Newcombe",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Ruth flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   "Combs",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Combs",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Snider",
+  "batter_today": "1 for 2, 1 walk",
+  "pitcher_today": "4 and 2/3 innings, 6 hits, 1 run, 1 walk, 1 strikeout",
+  "notes": [
+   "Earlier today Ruth singled in the 1st, walked in the 3rd."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 5,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Gehrig",
+  "pitcher": "Newcombe",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Gehrig singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 2,
+  "bases_before": [
+   "Combs",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Gehrig",
+   "Combs",
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Snider",
+  "batter_today": "1 for 3",
+  "pitcher_today": "4 and 2/3 innings, 7 hits, 1 run, 1 walk, 1 strikeout",
+  "notes": [
+   "Earlier today Gehrig grounded into a double play in the 1st, grounded out in the 3rd."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 5,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Meusel",
+  "pitcher": "Newcombe",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Meusel lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Gehrig",
+   "Combs",
+   null
+  ],
+  "bases_after": [
+   "Gehrig",
+   "Combs",
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "shortstop",
+  "fielder": "SS",
+  "fielder_name": "Reese",
+  "batter_today": "0 for 3",
+  "pitcher_today": "5 innings, 7 hits, 1 run, 1 walk, 1 strikeout",
+  "notes": [
+   "Earlier today Meusel lined out in the 2nd, grounded out in the 4th.",
+   "New York Yankees in the 5th: 0 runs, 2 hits, 2 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 6,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Amoros",
+  "pitcher": "Hoyt",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Amoros grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "shortstop",
+  "fielder": "SS",
+  "fielder_name": "Koenig",
+  "batter_today": "0 for 2",
+  "pitcher_today": "5 and 1/3 innings, 0 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Amoros grounded out in the 3rd.",
+   "Brooklyn Dodgers still do not have a hit."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 6,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Snider",
+  "pitcher": "Hoyt",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Snider flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Combs",
+  "batter_today": "0 for 3",
+  "pitcher_today": "5 and 2/3 innings, 0 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Snider struck out swinging in the 1st, flied out in the 3rd.",
+   "Brooklyn Dodgers still do not have a hit."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 6,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Campanella",
+  "pitcher": "Hoyt",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Campanella lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Ruth",
+  "batter_today": "0 for 2, 1 walk",
+  "pitcher_today": "6 innings, 0 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Campanella walked in the 1st, flied out in the 4th.",
+   "Brooklyn Dodgers still do not have a hit.",
+   "Brooklyn Dodgers in the 6th: 0 runs, 0 hits, 0 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 6,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Lazzeri",
+  "pitcher": "Newcombe",
+  "outcome": "STRIKEOUT_SWINGING",
+  "engine_outcome": "STRIKEOUT_SWINGING",
+  "what": "Lazzeri struck out swinging.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "1 for 3, 1 home run, 1 run batted in",
+  "pitcher_today": "5 and 1/3 innings, 7 hits, 1 run, 1 walk, 2 strikeouts",
+  "notes": [
+   "Earlier today Lazzeri grounded out in the 2nd, homered in the 4th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 6,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Koenig",
+  "pitcher": "Newcombe",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Koenig singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Koenig",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Amoros",
+  "batter_today": "2 for 3",
+  "pitcher_today": "5 and 1/3 innings, 8 hits, 1 run, 1 walk, 2 strikeouts",
+  "notes": [
+   "Earlier today Koenig singled in the 2nd, grounded out in the 4th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 6,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Grabowski",
+  "pitcher": "Newcombe",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Grabowski flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   "Koenig",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Koenig",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "right-center",
+  "fielder": "CF",
+  "fielder_name": "Snider",
+  "batter_today": "1 for 3",
+  "pitcher_today": "5 and 2/3 innings, 8 hits, 1 run, 1 walk, 2 strikeouts",
+  "notes": [
+   "Earlier today Grabowski flied out in the 2nd, tripled in the 4th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 6,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Collins",
+  "pitcher": "Newcombe",
+  "outcome": "STRIKEOUT_LOOKING",
+  "engine_outcome": "STRIKEOUT_LOOKING",
+  "what": "Collins struck out looking, on a called third strike.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Koenig",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Koenig",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 3",
+  "pitcher_today": "6 innings, 8 hits, 1 run, 1 walk, 3 strikeouts",
+  "notes": [
+   "Earlier today Collins popped out in the 3rd, struck out swinging in the 4th.",
+   "New York Yankees in the 6th: 0 runs, 1 hit, 1 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 7,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Furillo",
+  "pitcher": "Hoyt",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Furillo lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "second base",
+  "fielder": "2B",
+  "fielder_name": "Lazzeri",
+  "batter_today": "0 for 3",
+  "pitcher_today": "6 and 1/3 innings, 0 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Furillo struck out looking in the 1st, grounded out in the 4th.",
+   "Brooklyn Dodgers still do not have a hit."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 7,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Hodges",
+  "pitcher": "Hoyt",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Hodges lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Combs",
+  "batter_today": "0 for 3",
+  "pitcher_today": "6 and 2/3 innings, 0 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Hodges flied out in the 1st, grounded out in the 4th.",
+   "Brooklyn Dodgers still do not have a hit.",
+   "Hoyt has retired 6 in a row."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 7,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Zimmer",
+  "pitcher": "Hoyt",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Zimmer singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Zimmer",
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Ruth",
+  "batter_today": "1 for 3",
+  "pitcher_today": "6 and 2/3 innings, 1 hit, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Zimmer struck out looking in the 2nd, struck out swinging in the 5th.",
+   "First hit of the game for Brooklyn Dodgers.",
+   "Hoyt had retired 6 in a row before this."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 7,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Reese",
+  "pitcher": "Hoyt",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Reese singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 2,
+  "bases_before": [
+   "Zimmer",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Reese",
+   "Zimmer",
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Meusel",
+  "batter_today": "1 for 1, 2 walks",
+  "pitcher_today": "6 and 2/3 innings, 2 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Reese walked in the 2nd, walked in the 5th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "big",
+  "inning": 7,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Robinson",
+  "pitcher": "Hoyt",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Robinson lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Reese",
+   "Zimmer",
+   null
+  ],
+  "bases_after": [
+   "Reese",
+   "Zimmer",
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Ruth",
+  "batter_today": "0 for 3",
+  "pitcher_today": "7 innings, 2 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Robinson grounded into a double play in the 2nd, put a ball in play that was misplayed for an error in the 5th.",
+   "Brooklyn Dodgers in the 7th: 0 runs, 2 hits, 2 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 7,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Dugan",
+  "pitcher": "Newcombe",
+  "outcome": "DOUBLE",
+  "engine_outcome": "DOUBLE",
+  "what": "Dugan doubled.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 0,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   "Dugan",
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "right-center gap",
+  "fielder": "RF",
+  "fielder_name": "Furillo",
+  "batter_today": "2 for 3",
+  "pitcher_today": "6 innings, 9 hits, 1 run, 1 walk, 3 strikeouts",
+  "notes": [
+   "Earlier today Dugan singled in the 3rd, lined out in the 5th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "substitution",
+  "sub": "pitching_change",
+  "weight": "notable",
+  "team": "Brooklyn Dodgers",
+  "inning": 7,
+  "half": "bottom",
+  "out": "Newcombe",
+  "in": "Hughes",
+  "in_full": "Jim Hughes",
+  "about": "right-hander; 1955: 0 wins, 2 losses, 4.22 ERA, 20 strikeouts, 19 walks in 42 innings, 6 saves; from Chicago, IL, age 32, first big-league game in 1952",
+  "outs": 0,
+  "bases": [
+   null,
+   "Dugan",
+   null
+  ],
+  "score": [
+   0,
+   1
+  ],
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "out_line": "6 innings, 9 hits, 1 run, 1 walk, 3 strikeouts"
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 7,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Combs",
+  "pitcher": "Hughes",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Combs grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   "Dugan",
+   null
+  ],
+  "bases_after": [
+   null,
+   "Dugan",
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "in front of the plate",
+  "fielder": "C",
+  "fielder_name": "Campanella",
+  "batter_today": "1 for 4",
+  "pitcher_today": "1/3 of an inning, 0 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "Earlier today Combs grounded out in the 1st, grounded out in the 3rd, singled in the 5th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 7,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Ruth",
+  "pitcher": "Hughes",
+  "outcome": "REACHED_ON_ERROR",
+  "engine_outcome": "REACHED_ON_ERROR",
+  "what": "Ruth reached on an error.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   "Dugan",
+   null
+  ],
+  "bases_after": [
+   "Ruth",
+   null,
+   "Dugan"
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "third base",
+  "fielder": "3B",
+  "fielder_name": "Robinson",
+  "batter_today": "1 for 3, 1 walk",
+  "pitcher_today": "1/3 of an inning, 0 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "Earlier today Ruth singled in the 1st, walked in the 3rd, flied out in the 5th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 7,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Gehrig",
+  "pitcher": "Hughes",
+  "outcome": "WALK",
+  "engine_outcome": "WALK",
+  "what": "Gehrig walked.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   "Ruth",
+   null,
+   "Dugan"
+  ],
+  "bases_after": [
+   "Gehrig",
+   "Ruth",
+   "Dugan"
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "1 for 3, 1 walk",
+  "pitcher_today": "1/3 of an inning, 0 hits, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Gehrig grounded into a double play in the 1st, grounded out in the 3rd, singled in the 5th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 7,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Meusel",
+  "pitcher": "Hughes",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Meusel grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   "Gehrig",
+   "Ruth",
+   "Dugan"
+  ],
+  "bases_after": [
+   "Gehrig",
+   "Ruth",
+   "Dugan"
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "up the middle",
+  "fielder": "2B",
+  "fielder_name": "Gilliam",
+  "batter_today": "0 for 4",
+  "pitcher_today": "2/3 of an inning, 0 hits, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Meusel lined out in the 2nd, grounded out in the 4th, lined out in the 5th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 7,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Lazzeri",
+  "pitcher": "Hughes",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Lazzeri flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Gehrig",
+   "Ruth",
+   "Dugan"
+  ],
+  "bases_after": [
+   "Gehrig",
+   "Ruth",
+   "Dugan"
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "left-center",
+  "fielder": "LF",
+  "fielder_name": "Amoros",
+  "batter_today": "1 for 4, 1 home run, 1 run batted in",
+  "pitcher_today": "1 inning, 0 hits, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Lazzeri grounded out in the 2nd, homered in the 4th, struck out swinging in the 6th.",
+   "New York Yankees in the 7th: 0 runs, 1 hit, 3 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 8,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Gilliam",
+  "pitcher": "Hoyt",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Gilliam lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   0,
+   1
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Ruth",
+  "batter_today": "0 for 3",
+  "pitcher_today": "7 and 1/3 innings, 2 hits, 0 runs, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Gilliam popped out in the 3rd, grounded into a double play in the 5th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "big",
+  "inning": 8,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Amoros",
+  "pitcher": "Hoyt",
+  "outcome": "HOME_RUN",
+  "engine_outcome": "HOME_RUN",
+  "what": "Amoros hit a home run.",
+  "careful": null,
+  "runs": 1,
+  "scored": [
+   "Amoros"
+  ],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   0,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "right-center",
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "1 for 3, 1 home run, 1 run batted in",
+  "pitcher_today": "7 and 1/3 innings, 3 hits, 1 run, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Amoros grounded out in the 3rd, grounded out in the 6th.",
+   "That ties the game."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 8,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Snider",
+  "pitcher": "Hoyt",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Snider singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Snider",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Ruth",
+  "batter_today": "1 for 4",
+  "pitcher_today": "7 and 1/3 innings, 4 hits, 1 run, 3 walks, 4 strikeouts",
+  "notes": [
+   "Earlier today Snider struck out swinging in the 1st, flied out in the 3rd, flied out in the 6th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "substitution",
+  "sub": "pitching_change",
+  "weight": "notable",
+  "team": "New York Yankees",
+  "inning": 8,
+  "half": "top",
+  "out": "Hoyt",
+  "in": "Moore",
+  "in_full": "Wilcy Moore",
+  "about": "right-hander; 1927: 19 wins, 7 losses, 2.28 ERA, 75 strikeouts, 59 walks in 213 innings, 13 saves; from Bonita, TX, age 30, first big-league game in 1927",
+  "outs": 1,
+  "bases": [
+   "Snider",
+   null,
+   null
+  ],
+  "score": [
+   1,
+   1
+  ],
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "out_line": "7 and 1/3 innings, 4 hits, 1 run, 3 walks, 4 strikeouts"
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 8,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Campanella",
+  "pitcher": "Moore",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Campanella flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   "Snider",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Snider",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Ruth",
+  "batter_today": "0 for 3, 1 walk",
+  "pitcher_today": "1/3 of an inning, 0 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "Earlier today Campanella walked in the 1st, flied out in the 4th, lined out in the 6th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 8,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Furillo",
+  "pitcher": "Moore",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Furillo singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 2,
+  "bases_before": [
+   "Snider",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Furillo",
+   "Snider",
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Combs",
+  "batter_today": "1 for 4",
+  "pitcher_today": "1/3 of an inning, 1 hit, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "Earlier today Furillo struck out looking in the 1st, grounded out in the 4th, lined out in the 7th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "big",
+  "inning": 8,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Hodges",
+  "pitcher": "Moore",
+  "outcome": "STRIKEOUT_LOOKING",
+  "engine_outcome": "STRIKEOUT_LOOKING",
+  "what": "Hodges struck out looking, on a called third strike.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Furillo",
+   "Snider",
+   null
+  ],
+  "bases_after": [
+   "Furillo",
+   "Snider",
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 4",
+  "pitcher_today": "2/3 of an inning, 1 hit, 0 runs, 0 walks, 1 strikeout",
+  "notes": [
+   "Earlier today Hodges flied out in the 1st, grounded out in the 4th, lined out in the 7th.",
+   "Brooklyn Dodgers in the 8th: 1 run, 3 hits, 2 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 8,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Koenig",
+  "pitcher": "Hughes",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Koenig grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "second base",
+  "fielder": "2B",
+  "fielder_name": "Gilliam",
+  "batter_today": "2 for 4",
+  "pitcher_today": "1 and 1/3 innings, 0 hits, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Koenig singled in the 2nd, grounded out in the 4th, singled in the 6th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "substitution",
+  "sub": "pinch_hit",
+  "weight": "notable",
+  "team": "New York Yankees",
+  "inning": 8,
+  "half": "bottom",
+  "out": "Grabowski",
+  "in": "Paschal",
+  "in_full": "Ben Paschal",
+  "about": "bats right; 1927: .317, 2 HR, 16 RBI, 0 SB in 50 games; from Enterprise, AL, age 32, first big-league game in 1915",
+  "outs": 1,
+  "bases": [
+   null,
+   null,
+   null
+  ],
+  "score": [
+   1,
+   1
+  ],
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "out_line": "1 for 3"
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 8,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Paschal",
+  "pitcher": "Hughes",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Paschal flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Amoros",
+  "batter_today": "0 for 1",
+  "pitcher_today": "1 and 2/3 innings, 0 hits, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 8,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Collins",
+  "pitcher": "Hughes",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Collins lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "first base",
+  "fielder": "1B",
+  "fielder_name": "Hodges",
+  "batter_today": "0 for 4",
+  "pitcher_today": "2 innings, 0 hits, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Collins popped out in the 3rd, struck out swinging in the 4th, struck out looking in the 6th.",
+   "New York Yankees in the 8th: 0 runs, 0 hits, 0 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "substitution",
+  "sub": "pinch_hit",
+  "weight": "notable",
+  "team": "Brooklyn Dodgers",
+  "inning": 9,
+  "half": "top",
+  "out": "Zimmer",
+  "in": "Kellert",
+  "in_full": "Frank Kellert",
+  "about": "bats right; 1955: .325, 4 HR, 19 RBI, 0 SB in 39 games; from Oklahoma City, OK, age 31, first big-league game in 1953",
+  "outs": 0,
+  "bases": [
+   null,
+   null,
+   null
+  ],
+  "score": [
+   1,
+   1
+  ],
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "out_line": "1 for 3"
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 9,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Kellert",
+  "pitcher": "Moore",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Kellert singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 0,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Kellert",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Combs",
+  "batter_today": "1 for 1",
+  "pitcher_today": "2/3 of an inning, 2 hits, 0 runs, 0 walks, 1 strikeout",
+  "notes": [],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "notable",
+  "inning": 9,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Reese",
+  "pitcher": "Moore",
+  "outcome": "GIDP",
+  "engine_outcome": "GIDP",
+  "what": "Reese grounded into a double play. Two outs on the play.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 2,
+  "bases_before": [
+   "Kellert",
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "the mound",
+  "fielder": "P",
+  "fielder_name": "Moore",
+  "batter_today": "1 for 2, 2 walks",
+  "pitcher_today": "1 and 1/3 innings, 2 hits, 0 runs, 0 walks, 1 strikeout",
+  "notes": [
+   "Earlier today Reese walked in the 2nd, walked in the 5th, singled in the 7th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 9,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Robinson",
+  "pitcher": "Moore",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Robinson lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "shortstop",
+  "fielder": "SS",
+  "fielder_name": "Koenig",
+  "batter_today": "0 for 4",
+  "pitcher_today": "1 and 2/3 innings, 2 hits, 0 runs, 0 walks, 1 strikeout",
+  "notes": [
+   "Earlier today Robinson grounded into a double play in the 2nd, put a ball in play that was misplayed for an error in the 5th, lined out in the 7th.",
+   "Brooklyn Dodgers in the 9th: 0 runs, 1 hit, 0 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 9,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Dugan",
+  "pitcher": "Hughes",
+  "outcome": "INFIELD_SINGLE",
+  "engine_outcome": "INFIELD_SINGLE",
+  "what": "Dugan beat out an infield single.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 0,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Dugan",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "the third-base line",
+  "fielder": "3B",
+  "fielder_name": "Robinson",
+  "batter_today": "3 for 4",
+  "pitcher_today": "2 innings, 1 hit, 0 runs, 1 walk, 0 strikeouts",
+  "notes": [
+   "Earlier today Dugan singled in the 3rd, lined out in the 5th, doubled in the 7th.",
+   "Hit number 3 today for Dugan."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "substitution",
+  "sub": "pitching_change",
+  "weight": "notable",
+  "team": "Brooklyn Dodgers",
+  "inning": 9,
+  "half": "bottom",
+  "out": "Hughes",
+  "in": "Labine",
+  "in_full": "Clem Labine",
+  "about": "right-hander; 1955: 13 wins, 5 losses, 3.24 ERA, 67 strikeouts, 55 walks in 144 innings, 11 saves; from Lincoln, RI, age 29, first big-league game in 1950",
+  "outs": 0,
+  "bases": [
+   "Dugan",
+   null,
+   null
+  ],
+  "score": [
+   1,
+   1
+  ],
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "out_line": "2 innings, 1 hit, 0 runs, 1 walk, 0 strikeouts"
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 9,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Combs",
+  "pitcher": "Labine",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Combs flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   "Dugan",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Dugan",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Amoros",
+  "batter_today": "1 for 5",
+  "pitcher_today": "1/3 of an inning, 0 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "Earlier today Combs grounded out in the 1st, grounded out in the 3rd, singled in the 5th, grounded out in the 7th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 9,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Ruth",
+  "pitcher": "Labine",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Ruth lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   "Dugan",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Dugan",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Furillo",
+  "batter_today": "1 for 4, 1 walk",
+  "pitcher_today": "2/3 of an inning, 0 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "Earlier today Ruth singled in the 1st, walked in the 3rd, flied out in the 5th, put a ball in play that was misplayed for an error in the 7th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "big",
+  "inning": 9,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Gehrig",
+  "pitcher": "Labine",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Gehrig lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Dugan",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Dugan",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Furillo",
+  "batter_today": "1 for 4, 1 walk",
+  "pitcher_today": "1 inning, 0 hits, 0 runs, 0 walks, 0 strikeouts",
+  "notes": [
+   "Earlier today Gehrig grounded into a double play in the 1st, grounded out in the 3rd, singled in the 5th, walked in the 7th.",
+   "New York Yankees in the 9th: 0 runs, 1 hit, 1 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 10,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Gilliam",
+  "pitcher": "Moore",
+  "outcome": "STRIKEOUT_SWINGING",
+  "engine_outcome": "STRIKEOUT_SWINGING",
+  "what": "Gilliam struck out swinging.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 4",
+  "pitcher_today": "2 innings, 2 hits, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Gilliam popped out in the 3rd, grounded into a double play in the 5th, lined out in the 8th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 10,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Amoros",
+  "pitcher": "Moore",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Amoros lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "second base",
+  "fielder": "2B",
+  "fielder_name": "Lazzeri",
+  "batter_today": "1 for 4, 1 home run, 1 run batted in",
+  "pitcher_today": "2 and 1/3 innings, 2 hits, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Amoros grounded out in the 3rd, grounded out in the 6th, homered in the 8th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 10,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Snider",
+  "pitcher": "Moore",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Snider lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Combs",
+  "batter_today": "1 for 5",
+  "pitcher_today": "2 and 2/3 innings, 2 hits, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Snider struck out swinging in the 1st, flied out in the 3rd, flied out in the 6th, singled in the 8th.",
+   "Brooklyn Dodgers in the 10th: 0 runs, 0 hits, 0 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 10,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Meusel",
+  "pitcher": "Labine",
+  "outcome": "STRIKEOUT_SWINGING",
+  "engine_outcome": "STRIKEOUT_SWINGING",
+  "what": "Meusel struck out swinging.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "0 for 5",
+  "pitcher_today": "1 and 1/3 innings, 0 hits, 0 runs, 0 walks, 1 strikeout",
+  "notes": [
+   "Earlier today Meusel lined out in the 2nd, grounded out in the 4th, lined out in the 5th, grounded out in the 7th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 10,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Lazzeri",
+  "pitcher": "Labine",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Lazzeri singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Lazzeri",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "right field",
+  "fielder": "RF",
+  "fielder_name": "Furillo",
+  "batter_today": "2 for 5, 1 home run, 1 run batted in",
+  "pitcher_today": "1 and 1/3 innings, 1 hit, 0 runs, 0 walks, 1 strikeout",
+  "notes": [
+   "Earlier today Lazzeri grounded out in the 2nd, homered in the 4th, struck out swinging in the 6th, flied out in the 7th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 10,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Koenig",
+  "pitcher": "Labine",
+  "outcome": "STRIKEOUT_SWINGING",
+  "engine_outcome": "STRIKEOUT_SWINGING",
+  "what": "Koenig struck out swinging.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   "Lazzeri",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Lazzeri",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "2 for 5",
+  "pitcher_today": "1 and 2/3 innings, 1 hit, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Koenig singled in the 2nd, grounded out in the 4th, singled in the 6th, grounded out in the 8th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "big",
+  "inning": 10,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Paschal",
+  "pitcher": "Labine",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Paschal grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   "Lazzeri",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Lazzeri",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "the mound",
+  "fielder": "P",
+  "fielder_name": "Labine",
+  "batter_today": "0 for 2",
+  "pitcher_today": "2 innings, 1 hit, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Paschal flied out in the 8th.",
+   "New York Yankees in the 10th: 0 runs, 1 hit, 1 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 11,
+  "half": "top",
+  "first_of_half": true,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Campanella",
+  "pitcher": "Moore",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Campanella singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 0,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Campanella",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Meusel",
+  "batter_today": "1 for 4, 1 walk",
+  "pitcher_today": "2 and 2/3 innings, 3 hits, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Campanella walked in the 1st, flied out in the 4th, lined out in the 6th, flied out in the 8th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 11,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Furillo",
+  "pitcher": "Moore",
+  "outcome": "FLYOUT",
+  "engine_outcome": "FLYOUT",
+  "what": "Furillo flied out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   "Campanella",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Campanella",
+   null,
+   null
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   1,
+   1
+  ],
+  "hit_location": "left field",
+  "fielder": "LF",
+  "fielder_name": "Meusel",
+  "batter_today": "1 for 5",
+  "pitcher_today": "3 innings, 3 hits, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Furillo struck out looking in the 1st, grounded out in the 4th, lined out in the 7th, singled in the 8th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "big",
+  "inning": 11,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Hodges",
+  "pitcher": "Moore",
+  "outcome": "TRIPLE",
+  "engine_outcome": "TRIPLE",
+  "what": "Hodges tripled.",
+  "careful": null,
+  "runs": 1,
+  "scored": [
+   "Campanella"
+  ],
+  "outs_before": 1,
+  "outs_after": 1,
+  "bases_before": [
+   "Campanella",
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   "Hodges"
+  ],
+  "score_before": [
+   1,
+   1
+  ],
+  "score_after": [
+   2,
+   1
+  ],
+  "hit_location": "right-field corner",
+  "fielder": "RF",
+  "fielder_name": "Ruth",
+  "batter_today": "1 for 5, 1 run batted in",
+  "pitcher_today": "3 innings, 4 hits, 1 run, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Hodges flied out in the 1st, grounded out in the 4th, lined out in the 7th, struck out looking in the 8th.",
+   "That puts Brooklyn Dodgers ahead."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 11,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Kellert",
+  "pitcher": "Moore",
+  "outcome": "STRIKEOUT_SWINGING",
+  "engine_outcome": "STRIKEOUT_SWINGING",
+  "what": "Kellert struck out swinging.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   null,
+   null,
+   "Hodges"
+  ],
+  "bases_after": [
+   null,
+   null,
+   "Hodges"
+  ],
+  "score_before": [
+   2,
+   1
+  ],
+  "score_after": [
+   2,
+   1
+  ],
+  "hit_location": null,
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "1 for 2",
+  "pitcher_today": "3 and 1/3 innings, 4 hits, 1 run, 0 walks, 3 strikeouts",
+  "notes": [
+   "Earlier today Kellert singled in the 9th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 11,
+  "half": "top",
+  "first_of_half": false,
+  "batting_team": "Brooklyn Dodgers",
+  "fielding_team": "New York Yankees",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Reese",
+  "pitcher": "Moore",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Reese grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 2,
+  "outs_after": 3,
+  "bases_before": [
+   null,
+   null,
+   "Hodges"
+  ],
+  "bases_after": [
+   null,
+   null,
+   "Hodges"
+  ],
+  "score_before": [
+   2,
+   1
+  ],
+  "score_after": [
+   2,
+   1
+  ],
+  "hit_location": "up the middle",
+  "fielder": "2B",
+  "fielder_name": "Lazzeri",
+  "batter_today": "1 for 3, 2 walks",
+  "pitcher_today": "3 and 2/3 innings, 4 hits, 1 run, 0 walks, 3 strikeouts",
+  "notes": [
+   "Earlier today Reese walked in the 2nd, walked in the 5th, singled in the 7th, grounded into a double play in the 9th.",
+   "Brooklyn Dodgers in the 11th: 1 run, 2 hits, 1 left on base."
+  ],
+  "half_over": true,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 11,
+  "half": "bottom",
+  "first_of_half": true,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Collins",
+  "pitcher": "Labine",
+  "outcome": "SINGLE",
+  "engine_outcome": "SINGLE",
+  "what": "Collins singled to the outfield.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 0,
+  "bases_before": [
+   null,
+   null,
+   null
+  ],
+  "bases_after": [
+   "Collins",
+   null,
+   null
+  ],
+  "score_before": [
+   2,
+   1
+  ],
+  "score_after": [
+   2,
+   1
+  ],
+  "hit_location": "center field",
+  "fielder": "CF",
+  "fielder_name": "Snider",
+  "batter_today": "1 for 5",
+  "pitcher_today": "2 innings, 2 hits, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Collins popped out in the 3rd, struck out swinging in the 4th, struck out looking in the 6th, lined out in the 8th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 11,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Dugan",
+  "pitcher": "Labine",
+  "outcome": "GROUNDOUT",
+  "engine_outcome": "GROUNDOUT",
+  "what": "Dugan grounded out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 0,
+  "outs_after": 1,
+  "bases_before": [
+   "Collins",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Collins",
+   null,
+   null
+  ],
+  "score_before": [
+   2,
+   1
+  ],
+  "score_after": [
+   2,
+   1
+  ],
+  "hit_location": "up the middle",
+  "fielder": "2B",
+  "fielder_name": "Gilliam",
+  "batter_today": "3 for 5",
+  "pitcher_today": "2 and 1/3 innings, 2 hits, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Dugan singled in the 3rd, lined out in the 5th, doubled in the 7th, beat out an infield single in the 9th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "routine",
+  "inning": 11,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Combs",
+  "pitcher": "Labine",
+  "outcome": "LINEOUT",
+  "engine_outcome": "LINEOUT",
+  "what": "Combs lined out.",
+  "careful": null,
+  "runs": 0,
+  "scored": [],
+  "outs_before": 1,
+  "outs_after": 2,
+  "bases_before": [
+   "Collins",
+   null,
+   null
+  ],
+  "bases_after": [
+   "Collins",
+   null,
+   null
+  ],
+  "score_before": [
+   2,
+   1
+  ],
+  "score_after": [
+   2,
+   1
+  ],
+  "hit_location": "second base",
+  "fielder": "2B",
+  "fielder_name": "Gilliam",
+  "batter_today": "1 for 6",
+  "pitcher_today": "2 and 2/3 innings, 2 hits, 0 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Combs grounded out in the 1st, grounded out in the 3rd, singled in the 5th, grounded out in the 7th, flied out in the 9th."
+  ],
+  "half_over": false,
+  "game_over": false
+ },
+ {
+  "kind": "play",
+  "weight": "big",
+  "inning": 11,
+  "half": "bottom",
+  "first_of_half": false,
+  "batting_team": "New York Yankees",
+  "fielding_team": "Brooklyn Dodgers",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "batter": "Ruth",
+  "pitcher": "Labine",
+  "outcome": "HOME_RUN",
+  "engine_outcome": "HOME_RUN",
+  "what": "Ruth hit a home run.",
+  "careful": null,
+  "runs": 2,
+  "scored": [
+   "Collins",
+   "Ruth"
+  ],
+  "outs_before": 2,
+  "outs_after": 2,
+  "bases_before": [
+   "Collins",
+   null,
+   null
+  ],
+  "bases_after": [
+   null,
+   null,
+   null
+  ],
+  "score_before": [
+   2,
+   1
+  ],
+  "score_after": [
+   2,
+   3
+  ],
+  "hit_location": "left-center",
+  "fielder": null,
+  "fielder_name": null,
+  "batter_today": "2 for 5, 1 home run, 2 runs batted in, 1 walk",
+  "pitcher_today": "2 and 2/3 innings, 3 hits, 2 runs, 0 walks, 2 strikeouts",
+  "notes": [
+   "Earlier today Ruth singled in the 1st, walked in the 3rd, flied out in the 5th, put a ball in play that was misplayed for an error in the 7th, lined out in the 9th.",
+   "That puts New York Yankees ahead.",
+   "New York Yankees in the 11th: 2 runs, 2 hits, 0 left on base."
+  ],
+  "half_over": false,
+  "game_over": true
+ },
+ {
+  "kind": "signoff",
+  "weight": "notable",
+  "teams": [
+   "Brooklyn Dodgers",
+   "New York Yankees"
+  ],
+  "score": [
+   2,
+   3
+  ],
+  "hits": [
+   8,
+   13
+  ],
+  "errors": [
+   1,
+   1
+  ],
+  "innings": 11,
+  "stars": [
+   "Ruth: 2 for 5, 1 home run, 2 runs batted in, 1 walk",
+   "Lazzeri: 2 for 5, 1 home run, 1 run batted in",
+   "Amoros: 1 for 4, 1 home run, 1 run batted in"
+  ],
+  "pitchers": [
+   "Hoyt: 7 and 1/3 innings, 4 hits, 1 run, 3 walks, 4 strikeouts",
+   "Newcombe: 6 innings, 9 hits, 1 run, 1 walk, 3 strikeouts",
+   "Hughes: 2 innings, 1 hit, 0 runs, 1 walk, 0 strikeouts",
+   "Moore: 3 and 2/3 innings, 4 hits, 1 run, 0 walks, 3 strikeouts",
+   "Labine: 2 and 2/3 innings, 3 hits, 2 runs, 0 walks, 2 strikeouts"
+  ]
+ }
+]

@@ -8,6 +8,10 @@ dependencies = [
     "textual>=0.85.0",
 ]
 
+[project.optional-dependencies]
+# The AI radio announcer. Without it, commentary comes from templates.
+announcer = ["anthropic>=2,<3"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]

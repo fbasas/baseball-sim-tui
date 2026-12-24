@@ -1,0 +1,542 @@
+"""Turns simulated plays into *moments*: the facts an announcer may use.
+
+A moment is a JSON-friendly dict, so a whole game can be saved and announced
+later (or by several models) without the simulator or the database. ``kind`` is
+one of ``intro``, ``play``, ``substitution`` or ``signoff``.
+
+The current engine sometimes records an outcome its own runners contradict: a
+sacrifice fly that scores nobody, a double play that leaves the runner on
+first, an error whose batter is not on base. ``describe_play`` words those from
+what the game state shows and adds a ``careful`` instruction. Once the engine
+moves runners properly, those branches stop triggering.
+"""
+
+import re
+import sqlite3
+from typing import Any, Dict, List, Optional, Tuple
+
+from src.game.engine import check_game_complete
+from src.game.state import GameState, InningHalf
+from src.game.team import Team
+from src.simulation.engine import AtBatResult
+from src.simulation.outcomes import AtBatOutcome as O
+
+Moment = Dict[str, Any]
+
+_BASES = ("first", "second", "third")
+
+_PLAIN = {
+    O.STRIKEOUT_SWINGING: "{b} struck out swinging.",
+    O.STRIKEOUT_LOOKING: "{b} struck out looking, on a called third strike.",
+    O.WALK: "{b} walked.",
+    O.HIT_BY_PITCH: "{b} was hit by the pitch.",
+    O.SINGLE: "{b} singled to the outfield.",
+    O.INFIELD_SINGLE: "{b} beat out an infield single.",
+    O.DOUBLE: "{b} doubled.",
+    O.TRIPLE: "{b} tripled.",
+    O.HOME_RUN: "{b} hit a home run.",
+    O.GROUNDOUT: "{b} grounded out.",
+    O.FLYOUT: "{b} flied out.",
+    O.LINEOUT: "{b} lined out.",
+    O.POPUP: "{b} popped out.",
+    O.FOUL_OUT: "{b} fouled out: a foul ball, caught.",
+}
+
+# Past-tense words for "earlier today" lines.
+_SHORT = {
+    O.STRIKEOUT_SWINGING: "struck out swinging",
+    O.STRIKEOUT_LOOKING: "struck out looking",
+    O.WALK: "walked", O.HIT_BY_PITCH: "was hit by a pitch",
+    O.SINGLE: "singled", O.INFIELD_SINGLE: "beat out an infield single",
+    O.DOUBLE: "doubled", O.TRIPLE: "tripled", O.HOME_RUN: "homered",
+    O.GROUNDOUT: "grounded out", O.FLYOUT: "flied out", O.LINEOUT: "lined out",
+    O.POPUP: "popped out", O.FOUL_OUT: "fouled out",
+    O.REACHED_ON_ERROR: "put a ball in play that was misplayed for an error",
+    O.GIDP: "grounded into a double play", O.SACRIFICE_FLY: "hit a sacrifice fly",
+    O.SACRIFICE_HIT: "laid down a sacrifice bunt", O.FIELD_CHOICE: "hit into a fielder's choice",
+}
+
+
+def ordinal(n: int) -> str:
+    if 10 <= n % 100 <= 20:
+        return f"{n}th"
+    return f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th') }"
+
+
+def innings(outs: int) -> str:
+    whole, part = divmod(outs, 3)
+    if not part:
+        return f"{whole} inning{'' if whole == 1 else 's'}"
+    return f"{whole} and {part}/3 innings" if whole else f"{part}/3 of an inning"
+
+
+def count(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def describe_play(
+    outcome: O,
+    batter: str,
+    batter_on_base: bool,
+    outs_before: int,
+    outs_after: int,
+    runs: int,
+    runners_moved: bool,
+) -> Tuple[str, str, Optional[str]]:
+    """Return (call_as, sentence, careful) for one play.
+
+    ``call_as`` is the outcome name the announcer should use. It differs from
+    the engine's when the engine's own state rules that outcome out.
+    """
+    b = batter
+    outs = outs_after - outs_before
+    over = outs_after >= 3
+    if outcome in _PLAIN:
+        return outcome.name, _PLAIN[outcome].format(b=b), None
+
+    if outcome is O.SACRIFICE_FLY:
+        if runs:
+            return outcome.name, f"{b} hit a sacrifice fly, caught for the out.", None
+        return "FLYOUT", f"{b} flied out.", "No runner tagged up, moved or scored."
+
+    if outcome is O.SACRIFICE_HIT:
+        if runners_moved:
+            return outcome.name, f"{b} was out on a sacrifice bunt that moved the runners up.", None
+        return "GROUNDOUT", f"{b} bunted into an out.", "No runner moved."
+
+    if outcome is O.GIDP:
+        if outs < 2:
+            return "GROUNDOUT", f"{b} grounded out to end the inning.", None
+        careful = None
+        if not over and not runners_moved:
+            careful = (
+                "Do not say which runner was put out. The runners listed as on "
+                "base afterwards are correct."
+            )
+        return outcome.name, f"{b} grounded into a double play. Two outs on the play.", careful
+
+    if outcome is O.FIELD_CHOICE:
+        if batter_on_base:
+            return outcome.name, f"{b} reached on a fielder's choice; a runner was put out.", None
+        return (
+            "GROUNDOUT", f"{b} grounded out.",
+            None if over else "One out was made and the runners did not move.",
+        )
+
+    if outcome is O.REACHED_ON_ERROR:
+        if batter_on_base:
+            return outcome.name, f"{b} reached on an error.", None
+        return (
+            outcome.name, f"{b} put the ball in play and the defense made an error. No out was recorded.",
+            f"Say it was an error, but do not say {b} is on base or where {b} ended up.",
+        )
+    return outcome.name, f"{b}: {outcome.name.replace('_', ' ').lower()}.", None
+
+
+class _Names:
+    """Last names, with the first name added when two players would clash."""
+
+    def __init__(self, *teams: Team):
+        self._full: Dict[str, str] = {}
+        self._last: Dict[str, str] = {}
+        self._active: Dict[str, str] = {}
+        for team in teams:
+            for p in team.roster:
+                self._full[p.player_id] = f"{p.name_first or ''} {p.name_last}".strip()
+                self._last[p.player_id] = p.name_last
+
+    def activate(self, pid: str) -> str:
+        """Give a player entering the game a name that stays fixed."""
+        if pid not in self._active:
+            last = self._last.get(pid, pid)
+            self._active[pid] = self.full(pid) if last in self._active.values() else last
+        return self._active[pid]
+
+    def full(self, pid: str) -> str:
+        return self._full.get(pid, pid)
+
+
+def load_background(conn: sqlite3.Connection, away: Team, home: Team) -> Dict[str, Dict[str, str]]:
+    """Read birthplaces, debuts, records and parks from the Lahman database."""
+    players: Dict[str, str] = {}
+    teams: Dict[str, str] = {}
+    for side, team in (("away", away), ("home", home)):
+        row = conn.execute(
+            "SELECT W, L, park FROM Teams WHERE teamID = ? AND yearID = ?",
+            (team.info.team_id, team.info.year),
+        ).fetchone()
+        if row:
+            teams[side] = f"{row[0]} wins and {row[1]} losses that season"
+            if side == "home" and row[2]:
+                # Lahman numbers rebuilt parks: "Yankee Stadium I".
+                teams["park"] = re.sub(r" I+$", "", row[2])
+        for p in team.roster:
+            row = conn.execute(
+                "SELECT birthCity, birthState, birthCountry, birthYear, debut "
+                "FROM People WHERE playerID = ?", (p.player_id,),
+            ).fetchone()
+            if not row:
+                continue
+            city, state, country, born, debut = row
+            where = state if country in ("USA", "US") else country
+            bits = []
+            if city and where:
+                bits.append(f"from {city}, {where}")
+            if born:
+                bits.append(f"age {team.info.year - int(born)}")
+            if debut:
+                bits.append(f"first big-league game in {str(debut)[:4]}")
+            players[p.player_id] = ", ".join(bits)
+    return {"players": players, "teams": teams}
+
+
+class GameReporter:
+    """Watches one game and records its moments, in order, in ``moments``.
+
+    Drive it with ``start``, ``play``, ``substitution`` and ``finish``. Each
+    returns the new moment so a live game can announce it straight away.
+    """
+
+    def __init__(self, away: Team, home: Team, background: Optional[dict] = None):
+        self.away, self.home = away, home
+        self._bg = background or {"players": {}, "teams": {}}
+        self._names = _Names(away, home)
+        self.moments: List[Moment] = []
+        self._log: Dict[str, List[str]] = {}       # batter -> results so far
+        self._bat: Dict[str, Dict[str, int]] = {}
+        self._pit: Dict[str, Dict[str, int]] = {}
+        self._hits = {"away": 0, "home": 0}
+        self._errors = {"away": 0, "home": 0}
+        self._half = (0, "")
+        self._half_runs = self._half_hits = 0
+
+    # -- helpers ----------------------------------------------------------
+
+    def _team_label(self, team: Team) -> str:
+        return team.info.team_name
+
+    def _bats(self, team: Team, pid: str) -> str:
+        p, s = team.get_player(pid), team.batting_stats.get(pid)
+        bits = []
+        if p and p.bats:
+            bits.append({"L": "bats left", "R": "bats right", "B": "switch-hitter"}.get(p.bats, ""))
+        if s and s.at_bats:
+            bits.append(
+                f"{s.year}: {s.hits / s.at_bats:.3f}".replace(": 0.", ": .")
+                + f", {s.home_runs} HR, {s.rbi} RBI, {s.stolen_bases} SB in {s.games} games"
+            )
+        bits.append(self._bg["players"].get(pid, ""))
+        return "; ".join(b for b in bits if b)
+
+    def _pitches(self, team: Team, pid: str) -> str:
+        p, s = team.get_player(pid), team.pitching_stats.get(pid)
+        bits = []
+        if p and p.throws:
+            bits.append({"L": "left-hander", "R": "right-hander"}.get(p.throws, ""))
+        if s and s.ip_outs:
+            line = (
+                f"{s.year}: {s.wins} wins, {s.losses} losses, "
+                f"{s.earned_runs * 27 / s.ip_outs:.2f} ERA, {s.strikeouts} strikeouts, "
+                f"{s.walks_allowed} walks in {s.ip_outs // 3} innings"
+            )
+            bits.append(line + (f", {count(s.saves, 'save')}" if s.saves else ""))
+        bits.append(self._bg["players"].get(pid, ""))
+        return "; ".join(b for b in bits if b)
+
+    def _bases(self, state: GameState) -> List[Optional[str]]:
+        b = state.base_state
+        return [self._names.activate(r) if r else None for r in (b.first, b.second, b.third)]
+
+    def _fielder_name(self, team: Team, position: Optional[str], pitcher_id: str) -> Optional[str]:
+        """Who is playing ``position`` (an abbreviation such as "SS")."""
+        if position == "P":
+            return self._names.activate(pitcher_id)
+        for slot in team.lineup.slots:
+            if position and getattr(slot.position, "abbreviation", None) == position:
+                return self._names.activate(slot.player_id)
+        return None
+
+    def _today(self, pid: str) -> str:
+        b = self._bat[pid]
+        text = f"{b['H']} for {b['AB']}"
+        for key, word in (("HR", "home run"), ("RBI", "run batted in"), ("BB", "walk")):
+            if b[key]:
+                plural = "runs batted in" if key == "RBI" else word + "s"
+                text += f", {b[key]} {word if b[key] == 1 else plural}"
+        return text
+
+    def _pitcher_line(self, pid: str) -> str:
+        p = self._pit[pid]
+        return (
+            f"{innings(p['outs'])}, {count(p['H'], 'hit')}, {count(p['R'], 'run')}, "
+            f"{count(p['BB'], 'walk')}, {count(p['K'], 'strikeout')}"
+        )
+
+    def _pitcher(self, pid: str) -> Dict[str, int]:
+        return self._pit.setdefault(pid, dict.fromkeys(("outs", "H", "R", "BB", "K", "row"), 0))
+
+    def _add(self, moment: Moment) -> Moment:
+        self.moments.append(moment)
+        return moment
+
+    # -- events -----------------------------------------------------------
+
+    def start(self, state: GameState) -> Moment:
+        cast = {}
+        for side, team, starter in (
+            ("away", self.away, state.away_pitcher_id or self.away.lineup.starting_pitcher_id),
+            ("home", self.home, state.home_pitcher_id or self.home.lineup.starting_pitcher_id),
+        ):
+            order = []
+            for i, slot in enumerate(team.lineup.slots, 1):
+                pos = getattr(slot.position, "abbreviation", "DH")
+                self._names.activate(slot.player_id)
+                order.append(
+                    f"{i}. {self._names.full(slot.player_id)}, {pos}; {self._bats(team, slot.player_id)}"
+                )
+            self._names.activate(starter)
+            cast[side] = {
+                "team": self._team_label(team), "year": team.info.year,
+                "record": self._bg["teams"].get(side, ""),
+                "lineup": order,
+                "starter": f"{self._names.full(starter)}; {self._pitches(team, starter)}",
+            }
+        return self._add({
+            "kind": "intro", "weight": "notable", "cast": cast,
+            "park": self._bg["teams"].get("park", ""),
+        })
+
+    def substitution(self, state: GameState, kind: str, player_out: str, player_in: str) -> Moment:
+        """``kind`` is ``pitching_change`` or ``pinch_hit``."""
+        top = state.half is InningHalf.TOP
+        pitching = kind == "pitching_change"
+        team = (self.home if top else self.away) if pitching else (self.away if top else self.home)
+        moment = {
+            "kind": "substitution", "sub": kind, "weight": "notable",
+            "team": self._team_label(team),
+            "inning": state.inning, "half": state.half.name.lower(),
+            "out": self._names.activate(player_out),
+            "in": self._names.activate(player_in),
+            "in_full": self._names.full(player_in),
+            "about": (self._pitches if pitching else self._bats)(team, player_in),
+            "outs": state.outs, "bases": self._bases(state),
+            "score": [state.away_score, state.home_score],
+            "teams": [self._team_label(self.away), self._team_label(self.home)],
+        }
+        if pitching:
+            self._pitcher(player_out)
+            moment["out_line"] = self._pitcher_line(player_out)
+        elif player_out in self._bat:
+            moment["out_line"] = self._today(player_out)
+        return self._add(moment)
+
+    def play(
+        self, before: GameState, result: AtBatResult, after: GameState,
+        batter_id: str, pitcher_id: str,
+    ) -> Moment:
+        """Record one plate appearance.
+
+        ``after`` must be the state right after the play, before the half
+        inning turns over.
+        """
+        top = before.half is InningHalf.TOP
+        side, other = ("away", "home") if top else ("home", "away")
+        half = (before.inning, side)
+        first_of_half = half != self._half
+        if first_of_half:
+            self._half, self._half_runs, self._half_hits = half, 0, 0
+
+        batter, pitcher = self._names.activate(batter_id), self._names.activate(pitcher_id)
+        bases_before, bases_after = self._bases(before), self._bases(after)
+        over = after.outs >= 3
+        game_over = check_game_complete(after)
+        runs = result.runs_scored
+        call_as, sentence, careful = describe_play(
+            result.outcome, batter, batter in bases_after, before.outs, after.outs,
+            runs, bases_before != bases_after,
+        )
+
+        earlier = list(self._log.get(batter_id, []))
+        bat = self._bat.setdefault(batter_id, dict.fromkeys(("AB", "H", "HR", "RBI", "BB"), 0))
+        pit = self._pitcher(pitcher_id)
+        streak = pit["row"]
+        outcome = result.outcome
+        if outcome not in (O.WALK, O.HIT_BY_PITCH, O.SACRIFICE_FLY, O.SACRIFICE_HIT):
+            bat["AB"] += 1
+        bat["RBI"] += runs
+        bat["BB"] += outcome is O.WALK
+        bat["HR"] += outcome is O.HOME_RUN
+        outs_made = after.outs - before.outs
+        pit["outs"] += outs_made
+        pit["R"] += runs
+        pit["BB"] += outcome is O.WALK
+        pit["K"] += outcome.is_strikeout
+        # "Retired in a row" counts batters, and only while nobody reaches.
+        pit["row"] = streak + 1 if outs_made and batter not in bases_after else 0
+        if outcome.is_hit:
+            bat["H"] += 1
+            pit["H"] += 1
+            self._hits[side] += 1
+            self._half_hits += 1
+        self._errors[other] += outcome is O.REACHED_ON_ERROR
+        self._half_runs += runs
+        short = _SHORT.get(O[call_as], call_as.replace("_", " ").lower())
+        self._log.setdefault(batter_id, []).append(f"{short} in the {ordinal(before.inning)}")
+
+        team = self._team_label(self.away if top else self.home)
+        opponent = self._team_label(self.home if top else self.away)
+        bat_before, field_before = before.batting_team_score, before.fielding_team_score
+        bat_after = bat_before + runs
+        fielder = getattr(result, "fielder", None)
+        notes = []
+        if earlier:
+            notes.append(f"Earlier today {batter} " + ", ".join(earlier) + ".")
+        if runs:
+            if bat_before < field_before and bat_after == field_before:
+                notes.append("That ties the game.")
+            elif bat_before <= field_before < bat_after:
+                notes.append(f"That puts {team} ahead.")
+        if outcome.is_hit and self._hits[side] == 1:
+            notes.append(f"First hit of the game for {team}.")
+        elif not self._hits[side] and before.inning >= 5:
+            notes.append(f"{team} still do not have a hit.")
+        if pit["row"] >= 6:
+            notes.append(f"{pitcher} has retired {pit['row']} in a row.")
+        elif streak >= 6:
+            notes.append(f"{pitcher} had retired {streak} in a row before this.")
+        if bat["H"] >= 3 and outcome.is_hit:
+            notes.append(f"Hit number {bat['H']} today for {batter}.")
+        if outcome.is_strikeout and pit["K"] >= 5:
+            notes.append(f"Strikeout number {pit['K']} for {pitcher}.")
+        if over or game_over:
+            left = sum(1 for b in bases_after if b)
+            notes.append(
+                f"{team} in the {ordinal(before.inning)}: {count(self._half_runs, 'run')}, "
+                f"{count(self._half_hits, 'hit')}, {left} left on base."
+            )
+
+        margin = field_before - bat_before
+        late_close = before.inning >= 7 and 0 <= margin <= 1 + before.base_state.count
+        weight = "routine"
+        if runs or outcome in (O.DOUBLE, O.TRIPLE, O.GIDP, O.REACHED_ON_ERROR) or pit["row"] >= 12 \
+                or (before.base_state.count >= 2 and over):
+            weight = "notable"
+        if game_over or outcome is O.HOME_RUN or runs >= 2 or (runs and before.inning >= 7) \
+                or (late_close and before.base_state.count and over):
+            weight = "big"
+
+        return self._add({
+            "kind": "play", "weight": weight,
+            "inning": before.inning, "half": before.half.name.lower(),
+            "first_of_half": first_of_half,
+            "batting_team": team, "fielding_team": opponent,
+            "teams": [self._team_label(self.away), self._team_label(self.home)],
+            "batter": batter, "pitcher": pitcher,
+            "outcome": call_as, "engine_outcome": outcome.name,
+            "what": sentence, "careful": careful,
+            "runs": runs,
+            "scored": [self._names.activate(r) for r in result.advancement.runners_scored],
+            "outs_before": before.outs, "outs_after": after.outs,
+            "bases_before": bases_before, "bases_after": bases_after,
+            "score_before": [before.away_score, before.home_score],
+            "score_after": [after.away_score, after.home_score],
+            "hit_location": getattr(result, "hit_location", None),
+            "fielder": fielder,
+            "fielder_name": self._fielder_name(self.home if top else self.away, fielder, pitcher_id),
+            "batter_today": self._today(batter_id),
+            "pitcher_today": self._pitcher_line(pitcher_id),
+            "notes": notes, "half_over": over, "game_over": game_over,
+        })
+
+    def finish(self, state: GameState) -> Moment:
+        stars = sorted(
+            (pid for pid in self._bat if self._bat[pid]["H"]),
+            key=lambda pid: -(self._bat[pid]["H"] + 2 * self._bat[pid]["HR"] + self._bat[pid]["RBI"]),
+        )[:3]
+        return self._add({
+            "kind": "signoff", "weight": "notable",
+            "teams": [self._team_label(self.away), self._team_label(self.home)],
+            "score": [state.away_score, state.home_score],
+            "hits": [self._hits["away"], self._hits["home"]],
+            "errors": [self._errors["away"], self._errors["home"]],
+            "innings": state.inning,
+            "stars": [f"{self._names.activate(p)}: {self._today(p)}" for p in stars],
+            "pitchers": [f"{self._names.activate(p)}: {self._pitcher_line(p)}" for p in self._pit],
+        })
+
+
+# -- Rendering ------------------------------------------------------------
+
+def _where(bases: List[Optional[str]]) -> str:
+    on = [f"{name} on {base}" for name, base in zip(bases, _BASES) if name]
+    return ", ".join(on) if on else "bases empty"
+
+
+def _score(teams: List[str], score: List[int]) -> str:
+    return f"{teams[0]} {score[0]}, {teams[1]} {score[1]}"
+
+
+def render(m: Moment) -> str:
+    """The text the model sees for a moment. Must be deterministic: it is
+    hashed into the key that saved commentary is found by."""
+    if m["kind"] == "intro":
+        lines = ["MOMENT: opening the broadcast. Welcome the listener and set up the game.",
+                 f"weight: {m['weight']}"]
+        if m["park"]:
+            lines.append(f"Ballpark: {m['park']}")
+        lines.append("\nCAST LIST (for use all game; do not read it out)")
+        for side in ("away", "home"):
+            c = m["cast"][side]
+            lines.append(f"\n{side.upper()}: {c['year']} {c['team']}"
+                         + (f", {c['record']}" if c["record"] else ""))
+            lines += c["lineup"]
+            lines.append(f"Starting pitcher: {c['starter']}")
+        return "\n".join(lines)
+
+    if m["kind"] == "substitution":
+        what = "pitching change" if m["sub"] == "pitching_change" else "pinch-hitter"
+        lines = [
+            f"MOMENT: {what} for {m['team']}. {m['in_full']} in for {m['out']}.",
+            f"weight: {m['weight']}",
+            f"About {m['in']}: {m['about']}",
+        ]
+        if m.get("out_line"):
+            lines.append(f"{m['out']} today: {m['out_line']}")
+        lines.append(
+            f"{m['half']} of the {ordinal(m['inning'])}, {m['outs']} out, {_where(m['bases'])}. "
+            f"Score: {_score(m['teams'], m['score'])}"
+        )
+        return "\n".join(lines)
+
+    if m["kind"] == "signoff":
+        return "\n".join([
+            "MOMENT: signing off. Sum up the game and the thread you followed, then say good night.",
+            f"weight: {m['weight']}",
+            f"Final: {_score(m['teams'], m['score'])} in {m['innings']} innings",
+            f"Hits: {_score(m['teams'], m['hits'])}. Errors: {_score(m['teams'], m['errors'])}",
+            "Best at the plate: " + "; ".join(m["stars"]),
+            "Pitchers: " + "; ".join(m["pitchers"]),
+        ])
+
+    lines = [
+        f"MOMENT: {m['half']} of the {ordinal(m['inning'])}, {m['batting_team']} batting"
+        + (" (first batter of the half-inning)" if m["first_of_half"] else ""),
+        f"weight: {m['weight']}",
+        f"Before: {m['pitcher']} pitching to {m['batter']}, {m['outs_before']} out, "
+        f"{_where(m['bases_before'])}. {_score(m['teams'], m['score_before'])}",
+        f"WHAT HAPPENED: {m['what']}",
+    ]
+    if m["hit_location"]:
+        lines.append(f"Hit location: {m['hit_location']}")
+    if m["fielder"]:
+        name = m.get("fielder_name")
+        lines.append(f"Fielder: {m['fielder']}" + (f" {name}" if name else ""))
+    lines.append(f"Runs on the play: {m['runs']}" + (f" ({', '.join(m['scored'])} scored)" if m["scored"] else ""))
+    end = "GAME OVER" if m["game_over"] else "HALF-INNING OVER" if m["half_over"] else (
+        f"{m['outs_after']} out, {_where(m['bases_after'])}")
+    lines.append(f"After: {end}. {_score(m['teams'], m['score_after'])}")
+    lines.append(f"{m['batter']} today: {m['batter_today']}. {m['pitcher']} today: {m['pitcher_today']}.")
+    lines += m["notes"]
+    if m["careful"]:
+        lines.append(f"CAREFUL: {m['careful']}")
+    return "\n".join(lines)
