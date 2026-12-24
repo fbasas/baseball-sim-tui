@@ -517,8 +517,10 @@ def _check_next(t: str, m: Moment, known: Known) -> List[str]:
     due = m.get("due")
     for sentence in re.split(r"(?<=[^\d])[.!?;](?=\s|$)", t):
         cues = _claims(_NEXT, sentence)
-        if all("here come" in c.group() for c in cues) and not any(_said(p, sentence) for p in known.people):
-            continue  # nothing said, or "here comes more trouble"
+        if not cues:
+            continue
+        if all("here come" in c.group() and not any(_said(p, sentence[c.end():]) for p in known.people) for c in cues):
+            continue  # "here comes more trouble"
         if due:
             named = [due, *(m["scored"] if "here come" in sentence else [])]
             if not any(_said(m["last_names"].get(p, p), sentence) for p in named) and "top of the order" not in sentence:

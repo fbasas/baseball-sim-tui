@@ -59,7 +59,8 @@ INTRO = {
     "cast": {
         "away": cast(("Snider", "Duke Snider, 42 HR, .309"), ("Reese", "Pee Wee Reese"), ("Hodges", "Gil Hodges"),
                      ("Furillo", "Carl Furillo"), ("Newcombe", "Don Newcombe, 20 wins, 5 losses")),
-        "home": cast(("Ruth", "Babe Ruth, 60 HR, .356"), ("Gehrig", "Lou Gehrig, 47 HR, .373")),
+        "home": cast(("Ruth", "Babe Ruth, 60 HR, .356"), ("Gehrig", "Lou Gehrig, 47 HR, .373"),
+                     ("Lazzeri", "Tony Lazzeri"), ("Meusel", "Bob Meusel")),
     },
 }
 SINGLE = dict(outcome="SINGLE", what="Gehrig singled to the outfield.", outs_after=1,
