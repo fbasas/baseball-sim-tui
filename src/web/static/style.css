@@ -23,6 +23,7 @@ a { color: inherit; }
 nav { display: flex; gap: 20px; }
 main { flex: 1; padding-bottom: 24px; }
 footer { padding-block: 16px; color: var(--dim); font-size: 12px; }
+footer p { margin: 0 0 4px; }
 #notice { background: var(--lamp); color: #1d1604; padding-block: 8px; }
 
 h1, h2 { font-family: var(--voice); line-height: 1.2; text-wrap: balance; }
@@ -123,6 +124,8 @@ legend { font: 700 17px var(--voice); padding: 0 10px 0 0; }
 .field { display: block; margin: 10px 0; }
 .field > span { display: block; color: var(--dim); margin-bottom: 4px; }
 .field select, .field input { width: 100%; }
+.real { max-width: 900px; }
+.real ol { margin: 0; padding-left: 28px; }
 .league table { max-width: 820px; }
 .leaders { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 28px; }
 .mine td:first-child { color: var(--lamp); }

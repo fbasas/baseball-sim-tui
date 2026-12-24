@@ -12,7 +12,11 @@ from typing import Dict, List, Optional, Tuple
 from src.announcer import GameReporter, fallback
 from src.announcer.reveal import told_after
 from src.data.models import BattingStats, PitchingStats
-from src.game.autoplay import _starter_throws
+from src.game.autoplay import (
+    _starter_throws,
+    give_slot_to_pitcher,
+    replace_lifted_pitcher,
+)
 from src.game.config import GameConfig
 from src.game.engine import (
     GameEngine,
@@ -82,7 +86,12 @@ def format_era(earned: int, outs: int) -> str:
     return f"{earned * 27 / outs:.2f}" if outs else "---"
 
 
-def _season_batting(stats: Optional[BattingStats]) -> dict:
+def _recorded(team: Team, player_id: str) -> Optional[BattingStats]:
+    """His real season, even where the engine is given an adjusted one."""
+    return (team.recorded_batting or team.batting_stats).get(player_id)
+
+
+def season_batting(stats: Optional[BattingStats]) -> dict:
     if stats is None:
         return {"avg": "---", "hr": 0, "rbi": 0}
     return {
@@ -116,6 +125,8 @@ def plain_reason(reason: str) -> str:
         return "as far as anyone goes"
     if reason.startswith("3rd time"):
         return "tiring in a close game"
+    if reason.startswith("pinch-hit for"):
+        return "lifted for a pinch hitter"
     if reason.startswith("knocked out"):
         return "hit hard early"
     return UNKNOWN_REASON
@@ -145,6 +156,10 @@ class WebGame:
         self.starts: Dict[str, List[str]] = {"away": [], "home": []}
         self.starters: Dict[str, str] = {}
         self.workloads: Dict[str, Dict[str, int]] = {"away": {}, "home": {}}
+        # For a real game played again: what the screen says about it, and the
+        # batting slots its pitchers hold (None with a designated hitter).
+        self.real: Optional[dict] = None
+        self.pitcher_slots: Dict[str, Optional[int]] = {"away": None, "home": None}
         # The AI announcer: ``voice`` is the style that is on, if any. The
         # reporter counts from the first pitch, so one can be turned on later.
         # It is None in a game saved before there was an AI announcer.
@@ -177,14 +192,20 @@ class WebGame:
         announcer: Optional[Announcer] = None,
         voice: Optional[str] = None,
         background: Optional[dict] = None,
+        real: Optional[dict] = None,
+        pitcher_slots: Tuple[Optional[int], Optional[int]] = (None, None),
     ) -> "WebGame":
+        """``real`` starts a real game: the teams have their lineups already."""
         game = cls(
             away, home, away_ctx, home_ctx, user_side=user_side, announcer=announcer,
             voice=voice, background=background,
         )
         if seed is not None:
             game.engine.reset_rng(seed)
-        game._set_lineups(user_starter)
+        if real:
+            game.real, game.pitcher_slots = real, dict(zip(SIDES, pitcher_slots))
+        else:
+            game._set_lineups(user_starter)
         game.state = GameState(
             away_pitcher_id=away.lineup.starting_pitcher_id,
             home_pitcher_id=home.lineup.starting_pitcher_id,
@@ -194,14 +215,20 @@ class WebGame:
             lineup = game.teams[side].lineup
             game.starts[side] = [slot.player_id for slot in lineup.slots]
             game.starters[side] = lineup.starting_pitcher_id
+        opening = game.announcer.opening(
+            team_label(away),
+            team_label(home),
+            full_name(away, game.starters["away"]),
+            full_name(home, game.starters["home"]),
+        )
+        if real:
+            opening += (
+                f" It's {real['date']} again, with the real starting lineups, "
+                "but anything can happen from here."
+            )
         game._say(
             "opening",
-            game.announcer.opening(
-                team_label(away),
-                team_label(home),
-                full_name(away, game.starters["away"]),
-                full_name(home, game.starters["home"]),
-            ),
+            opening,
             moment=game.reporter.start(game.state) if voice else None,
         )
         return game
@@ -246,6 +273,8 @@ class WebGame:
 
     @property
     def label(self) -> str:
+        if self.real:
+            return f"{self.real['title']} (re-simulated)"
         return f"{team_label(self.teams['away'])} at {team_label(self.teams['home'])}"
 
     def set_voice(self, voice: Optional[str], background: Optional[dict] = None) -> None:
@@ -294,7 +323,13 @@ class WebGame:
             raise Conflict("This game is over.")
         start = (self.state.inning, self.state.half)
         self._following = until == "play"
-        for _ in range(_MAX_PLATE_APPEARANCES):
+        for turn in range(_MAX_PLATE_APPEARANCES):
+            if self.needs_pitcher:
+                if turn:
+                    return  # stop here for the user to choose
+                raise Conflict(
+                    "Your pitcher left the game for a pinch hitter. Choose a new one."
+                )
             self._play_one()
             if self.finished or until == "play":
                 return
@@ -414,16 +449,39 @@ class WebGame:
 
     def _view(self, side: str):
         runs = self.box.pitching_line(self._pitcher(side), side).get("R", 0)
-        return build_view(
+        view = build_view(
             self.state, self.teams[side], side == "away",
             self.engine.sub_manager, self.ctxs[side], pitcher_runs_allowed=runs,
+        )
+        if self.real:
+            # Someone already batting cannot also take the pitcher's slot.
+            view = dataclasses.replace(view, available_pitchers=tuple(
+                pid for pid in view.available_pitchers if pid not in view.lineup
+            ))
+        return view
+
+    def _pitcher_lifted(self, side: str) -> bool:
+        """Whether this side's pitcher has left the game for a pinch hitter."""
+        return self.pitcher_slots[side] is not None and \
+            not self.engine.sub_manager.is_player_available(self._pitcher(side))
+
+    @property
+    def needs_pitcher(self) -> bool:
+        """Whether the user must bring in a pitcher before the next play."""
+        side = self.user_side
+        return (
+            not self.finished and side is not None and side == self.fielding_side
+            and self._pitcher_lifted(side) and bool(self.options()["players"])
         )
 
     def _run_managers(self) -> None:
         """Let the manager AI act for each dugout the user isn't running."""
         side = self.fielding_side
         if side != self.user_side:
-            move = self.ctxs[side].manager.decide_defense(self._view(side))
+            view = self._view(side)
+            move = self.ctxs[side].manager.decide_defense(view)
+            if move is None and self._pitcher_lifted(side):
+                move = replace_lifted_pitcher(view, self.ctxs[side], self._pitcher(side))
             if move is not None:
                 self._change_pitcher(side, move.pitcher_in, move.reason)
         side = self.batting_side
@@ -449,28 +507,33 @@ class WebGame:
             return {"kind": "pitcher", "players": players, "replaces": self._pitcher(side)}
         players = [
             {"id": pid, "name": full_name(team, pid),
-             **_season_batting(team.batting_stats[pid])}
+             **season_batting(_recorded(team, pid))}
             for pid in view.available_bench
             if pid != self._pitcher(side)
         ]
         players.sort(
-            key=lambda p: (-team.batting_stats[p["id"]].at_bats, p["name"])
+            key=lambda p: (-_recorded(team, p["id"]).at_bats, p["name"])
         )
         batter = team.lineup.get_batter(self.state.current_batting_index).player_id
         return {"kind": "hitter", "players": players, "replaces": batter}
 
-    def substitute(self, player_in: str, replaces: Optional[str] = None) -> None:
+    def substitute(
+        self, player_in: str, replaces: Optional[str] = None, kind: Optional[str] = None
+    ) -> None:
         """Bring in a reliever or a pinch hitter for the user's team.
 
-        ``replaces`` is the man the user meant to take out. They may have chosen
-        while a play was still being told, and by now it can be someone else's turn.
+        ``replaces`` is the man the user meant to take out, and ``kind`` the job
+        ("pitcher" or "hitter"). They may have chosen while a play was still being
+        told, and by now it can be someone else's turn, or the pitcher's own turn
+        to bat.
         """
         if self.finished:
             raise Conflict("This game is over.")
         if self.user_side is None:
             raise Conflict("You're listening to this game, not managing it.")
         options = self.options()
-        if replaces is not None and replaces != options["replaces"]:
+        if (replaces is not None and replaces != options["replaces"]) or \
+                (kind is not None and kind != options["kind"]):
             raise Conflict("That play was already under way, so it was too late for the change. "
                            "Nobody was replaced.")
         if player_in not in {p["id"] for p in options["players"]}:
@@ -516,6 +579,9 @@ class WebGame:
             player_out_id=player_out, player_in_id=player_in,
             new_position=Position.PITCHER, is_pitching_change=True,
         )
+        if self.pitcher_slots[side] is not None:
+            give_slot_to_pitcher(
+                team, self.pitcher_slots[side], player_in, self.engine.sub_manager)
         self.retired_in_a_row = 0
         names = full_name(team, player_out), full_name(team, player_in)
         self._say(
@@ -565,7 +631,7 @@ class WebGame:
                     "id": batter,
                     "name": full_name(batting, batter),
                     "today": f"{line.get('H', 0)}-{line.get('AB', 0)}",
-                    **_season_batting(batting.batting_stats.get(batter)),
+                    **season_batting(_recorded(batting, batter)),
                 },
                 "pitcher": {
                     "id": pitcher,
@@ -595,6 +661,11 @@ class WebGame:
         return {
             **self.board(),
             "label": self.label,
+            "real": self.real and {
+                "gid": self.real["gid"], "replay": False, "caution": "",
+                "result": self.real["result"] if self.finished else "",
+            },
+            "needs_pitcher": self.needs_pitcher,
             "user_side": self.user_side,
             "voice": self.voice,
             "can_announce": self.reporter is not None and not self.finished,
@@ -635,25 +706,37 @@ class WebGame:
         }
 
     def _batters(self, side: str) -> List[dict]:
-        """Batting lines in order, each pinch hitter under the man he replaced."""
-        team = self.teams[side]
+        """Batting lines in order, each substitute under the man he replaced."""
+        team, pitcher_slot = self.teams[side], self.pitcher_slots[side]
         half = InningHalf.TOP if side == "away" else InningHalf.BOTTOM
         slots = [[pid] for pid in self.starts[side]]
+        came_as = {}
         for record in self.engine.sub_manager.substitution_history:
+            pid = record.player_in_id
             if record.sub_type == SubstitutionType.PINCH_HITTER and record.half == half:
-                slots[record.batting_order_slot].append(record.player_in_id)
+                slots[record.batting_order_slot].append(pid)
+                came_as[pid] = "PH"
+            elif (
+                record.sub_type == SubstitutionType.PITCHING_CHANGE
+                and record.half != half and pitcher_slot is not None
+                and pid in team.batting_stats  # as give_slot_to_pitcher requires
+            ):
+                slots[pitcher_slot].append(pid)
+                came_as[pid] = "P"
         rows = []
         for index, players in enumerate(slots):
-            position = position_to_abbrev(team.lineup.slots[index].position)
+            position = "P" if index == pitcher_slot else position_to_abbrev(
+                team.lineup.slots[index].position)
             for turn, pid in enumerate(players):
                 line = self.box.batting_line(pid, side)
                 rows.append({
                     "slot": index,
                     "id": pid,
                     "name": full_name(team, pid),
-                    "position": position if turn == 0 else "PH",
+                    "position": came_as[pid] if turn else position,
                     "active": pid == players[-1],
-                    "avg": _season_batting(team.batting_stats.get(pid))["avg"],
+                    "sub": turn > 0,
+                    "avg": season_batting(_recorded(team, pid))["avg"],
                     **{key: line.get(key, 0)
                        for key in ("AB", "R", "H", "RBI", "BB", "K", "HR")},
                 })
@@ -721,6 +804,8 @@ class WebGame:
                 "half_runs": self.half_runs,
                 "half_errors": self.half_errors,
             },
+            "real": self.real,
+            "pitcher_slots": self.pitcher_slots,
             "voice": self.voice,
             "reporter": self.reporter and self.reporter.to_doc(),
         }
@@ -755,6 +840,8 @@ class WebGame:
         game.starts = doc["starts"]
         game.starters = doc["starters"]
         game.workloads = doc["workloads"]
+        game.real = doc.get("real")
+        game.pitcher_slots = doc.get("pitcher_slots") or game.pitcher_slots
         for name, value in doc["counts"].items():
             setattr(game, name, value)
         if doc.get("reporter"):

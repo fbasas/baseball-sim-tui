@@ -76,6 +76,20 @@ Create a service from the repository (it finds the `Dockerfile`), add a 3 GB vol
 mounted at `/data`, set the health check path to `/api/health`, turn on
 Serverless, set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to 65, then follow steps 4 to 6.
 
+## Real games
+
+These go on the volume, not in the image. After the first deployment, open a
+shell in the running service with [`railway ssh`](https://docs.railway.com/cli/ssh)
+and run, for example:
+
+```sh
+python scripts/build_retro_db.py --start 1970 --end 1979 --skip-existing
+```
+
+A season takes 6 to 14 MB. The 3 GB volume should hold every season (an
+estimated 1.1 to 1.2 GB) as well as the saves. These steps have not been run on
+Railway.
+
 ## Backups
 
 All saves are in `/data/app.sqlite`, including the announcer's calls.

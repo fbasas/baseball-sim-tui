@@ -17,6 +17,7 @@ Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".
 """
 
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
@@ -30,7 +31,10 @@ from src.data.retro_games import (  # noqa: E402
     open_database,
 )
 
-DEFAULT_DB = Path(__file__).parent.parent / "data" / "retrosheet.sqlite"
+# RETRO_DB is also where the web app looks.
+DEFAULT_DB = Path(
+    os.environ.get("RETRO_DB", Path(__file__).parent.parent / "data" / "retrosheet.sqlite")
+)
 
 
 def main() -> int:
