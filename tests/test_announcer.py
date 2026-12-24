@@ -593,6 +593,14 @@ ERROR = dict(outcome="REACHED_ON_ERROR", what="Gehrig reached on an error.", out
     ("Gehrig hits it to Reese, and he drops it! Everybody's safe.", ERROR),
     ("Gehrig grounds one to Reese, and the throw to first beats him.", TO_REESE),
     ("Gehrig bounces to short, Reese to Hodges, and Ruth stays put.", TO_REESE),
+    ("Gehrig rips one down the right-field line for a double!",
+     dict(outcome="DOUBLE", what="Gehrig doubled.", outs_before=2, bases_after=[None, "Gehrig", "Ruth"],
+          hit_location="right-field line")),
+    ("Gehrig hits it to Reese, over for one, back to first for two!",
+     dict(outcome="GIDP", what="Gehrig grounded into a double play.", **INNING_OVER | {"outs_before": 1}, **TO_REESE)),
+    ("Gehrig bounds one down to Reese, over to first, in time.", TO_REESE),
+    ("Gehrig hits a high drive, and it's in the seats! 4 to 1, Yankees.", HOMER),
+    ("Newcombe blows it by Gehrig, and there are two away.", SWINGING),
     ("Gehrig pops one up to Reese, and that's the inning.", {**POPPED, **INNING_OVER}),
     ("Gehrig sends a fly ball to right, and Furillo is waiting for it.", {**FLY, "hit_location": "right field"}),
     ("Gehrig sends a fly ball out there, and Furillo pulls it in.", FLY),
@@ -652,3 +660,8 @@ def test_the_last_out_gets_a_proper_line():
 def test_beaten_names_the_winner():
     over = {**TO_REESE, **INNING_OVER, "game_over": True, "score_before": [4, 2], "score_after": [4, 2]}
     assert problems("Gehrig grounds out. The Yankees have beaten the Dodgers 4 to 2.", **over)
+
+
+def test_a_wrong_count_of_men_down_is_still_refused():
+    assert problems("Gehrig grounds out, one down in the fourth.")
+    assert problems("Gehrig grounds out, one down.")

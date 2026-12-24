@@ -32,13 +32,13 @@ _ORDINALS = {w: i for i, w in enumerate(
 _ORD = r"(?:\d+(?:st|nd|rd|th)|" + "|".join(_ORDINALS) + r")\b(?! (?:deck|row|half|base|tier|hole|spot|place|game|and))"
 
 _HR = (r"home run|homer|grand slam|(?<!one )(?<!two )(?<!three )gone\b|over the (?:wall|fence)"
-       r"|into the (?:seats|stands|bleachers)|out of (?:here|the (?:park|yard|ballpark))"
+       r"|in(?:to)? the (?:seats|stands|bleachers)|out of (?:here|the (?:park|yard|ballpark))"
        r"|circle[sd]? the bases|leaves the (?:park|yard)|round-tripper")
 
 # What must be said, by outcome, for a listener to know what happened.
 _MUST = {
     "HOME_RUN": _HR,
-    "STRIKEOUT_SWINGING": r"str(?:ike|ikes|uck|ikeout)|whiff|fan(?:s|ned)\b|swing.{0,30}miss|\bswinging\b|cuts? and miss|swings (?:right )?(?:through|over)",
+    "STRIKEOUT_SWINGING": r"str(?:ike|ikes|uck|ikeout)|whiff|fan(?:s|ned)\b|swing.{0,30}miss|\bswinging\b|cuts? and miss|swings (?:right )?(?:through|over)|(?:blows|throws) (?:it|one|that one) (?:by|past)",
     "STRIKEOUT_LOOKING": r"str(?:ike|ikes|uck|ikeout)|r[iu]ngs? (?:him )?up|caught looking|frozen|freez|froze|looking",
     "WALK": r"walk|ball four|base on balls|free pass|four balls|takes? (?:his base|first)|(?:puts?|putting) him (?:on|aboard)",
     "HIT_BY_PITCH": r"\bhits?\b|plunk|drill|got him|in the (?:back|ribs|arm|elbow|leg|shoulder)|struck by|nick|clip|caught him|wears",
@@ -48,13 +48,13 @@ _MUST = {
     "TRIPLE": r"tripl|three-bag|three-base|three bases|(?:into|at|to) third",
     "REACHED_ON_ERROR": r"error|misplay|miscue|boot|bobbl|mishandl|muff|drops? (?:it|the ball)|dropped|off his glove"
                         r"|can(?:no|')t (?:handle|hold|make the play|come up)|(?:do|did)(?: not|n't) come up with",
-    "GIDP": r"double play|two outs? on|\b(?:get|gets|got|turn|turns|turned) (?:the |them )?(?:two|both)|two for|there's one,.{0,30}\btwo\b",
+    "GIDP": r"double play|two outs? on|\b(?:get|gets|got|turn|turns|turned) (?:the |them )?(?:two|both)|two for|\bfor one,.{0,30}\bfor two\b|there's one,.{0,30}\btwo\b",
     "SACRIFICE_FLY": r"sac(?:rifice)?\b|\btags?\b",
     "SACRIFICE_HIT": r"sac(?:rifice)?\b|bunt",
     "FIELD_CHOICE": r"fielder's choice|force",
 }
 _OUT = (r"\bouts?\b|caught|catch|makes the (?:play|grab)|has it|retired|\bair\b|grabbed|haul(?:s|ed) (?:it |that )?in|under it|put away"
-        r"|\baway\b|\bdown\b|\bgone\b|squeezed|\bend(?:s|ed)?\b|gloved|snare[sd]?|throws? (?:him|out)"
+        r"|\baway\b|\bdown\b|\bgone\b|squeezed|\bend(?:s|ed)?\b|gloved|snare[sd]?|spear(?:s|ed)|throws? (?:him|out)"
         r"|\bg[eo]ts? (?:him|it)\b|takes? care of|gather(?:s|ed)|puts? it away|squeezes|gloves it|pull(?:s|ed) it in"
         r"|\b(?:that's|that is|that makes|there's|there are) (?:one|two|three)\b|(?:inning|side|half)(?:'s| is) (?:over|done)"
         r"|\bright (?:at|there|to)\b|\bthat(?:'ll| will) do it\b|\bball ?game\b|\bis (?:right )?there\b|\bwaiting\b|\b(?:that's|ends|end) the (?:inning|side|half)\b"
@@ -454,7 +454,8 @@ def _result_at(t: str, m: Moment) -> Optional[int]:
 
 
 def _check_outs(t: str, before: int, after: int, result_at: int) -> List[str]:
-    for m in re.finditer(r"(?<!no )\b(with )?(no|nobody|none|one|two|three|1|2|3)[ -](outs?|away|down|gone)\b(?! (?:on|away|from))", t):
+    for m in re.finditer(r"(?<!no )\b(with )?(no|nobody|none|one|two|three|1|2|3)[ -](outs?|away|down|gone)\b(?! (?:on|away|from))"
+                         r"(?!(?<=down) (?:to|toward|into|(?:the|that) (?:[\w-]+ )?(?:line|middle)))", t):
         word = m.group(2)
         said = 0 if word in ("no", "nobody", "none") else _value(word)
         if said != after and not (said == before and (m.group(1) or m.start() < result_at)):

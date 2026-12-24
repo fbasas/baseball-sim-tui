@@ -44,8 +44,9 @@ line = announcer.call(reporter.play(before, result, after, batter_id, pitcher_id
   location, fielder, and whose statistics they are). A call that fails gets one
   retry, then a template. These are word rules, not proof: a false detail in
   unusual words, or about an earlier play, can still get through. In a review
-  that set out to fool them, about half of the false calls passed before the
-  latest rules were added.
+  that set out to fool them, 69 of 164 false calls passed. They also refuse some
+  true calls, which costs a second request. Before changing them, run old and new
+  rules over saved calls, both on their own play and on other plays.
 - **Spending is capped.** `budget` is dollars per `game`, added up in the store
   over every listener and restart. `daily_cap` limits all games together. A
   request goes out only if its worst case fits, and one that times out counts as
