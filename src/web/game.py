@@ -248,6 +248,8 @@ class WebGame:
             pitcher_stats,
             state.base_state,
             year=slot.batting_stats.year,
+            park_factor=self.teams["home"].info.park_factor_batting,
+            outs=state.outs,
         )
         after = self.engine._apply_result(state, result)
         over = check_game_complete(after)

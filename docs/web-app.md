@@ -60,5 +60,5 @@ changing the same game at once.
 - Full separation of one player on two teams. The 1927 and 1928 Yankees can
   meet and each Ruth has his own line, but once one of them leaves the game the
   other can't come in as a substitute.
-- Every game uses a designated hitter, and no park factor is applied.
+- Choosing whether to use a designated hitter. Every game has one.
 - Separate accounts. Everyone with the password sees the same games.
