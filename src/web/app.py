@@ -5,6 +5,7 @@ Run it locally with ``uvicorn --factory src.web.app:create_app``.
 Settings come from the environment:
 
 * ``LAHMAN_DB``     player database (default ``data/lahman.sqlite``)
+* ``RETRO_DB``      real games (default ``data/retrosheet.sqlite``); optional
 * ``APP_DATA_DIR``  where games and seasons are kept (default ``data/web``)
 * ``APP_PASSWORD``  if set, the browser asks for it before showing anything
 * ``ANNOUNCER_API_KEY``    a Claude API key; lets listeners turn on an AI announcer
@@ -15,6 +16,7 @@ Settings come from the environment:
 
 import base64
 import binascii
+import datetime
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -100,6 +102,12 @@ class NewSeason(BaseModel):
     manage: Optional[int] = None
 
 
+class RealGame(BaseModel):
+    mode: Literal["replay", "resim"]
+    manage: Optional[Literal["away", "home"]] = None
+    voice: Optional[Voice] = None
+
+
 class SimSeason(BaseModel):
     through: Literal["day", "my_game", "end"] = "day"
 
@@ -167,11 +175,13 @@ def create_app(
     data_dir: Optional[Path] = None,
     password: Optional[str] = None,
     make_booth=Booth.from_environment,
+    retro_path: Optional[Path] = None,
 ) -> FastAPI:
     password = (password or os.environ.get("APP_PASSWORD") or "").strip() or None
     _check_password_set(password)
     service = Service(
         lahman_path or Path(os.environ.get("LAHMAN_DB", _ROOT / "data/lahman.sqlite")),
+        retro_path or Path(os.environ.get("RETRO_DB", _ROOT / "data/retrosheet.sqlite")),
         data_dir or Path(os.environ.get("APP_DATA_DIR", _ROOT / "data/web")),
         make_booth,
     )
@@ -268,6 +278,32 @@ def create_app(
     @app.delete("/api/games/{game_id}", status_code=204)
     def delete_game(game_id: str):
         service.delete_game(game_id)
+
+    @app.get("/api/real-games/seasons")
+    def real_seasons():
+        return service.real_seasons()
+
+    @app.get("/api/real-games/seasons/{year}/teams")
+    def real_teams(year: Year):
+        return service.real_teams(year)
+
+    @app.get("/api/real-games")
+    def real_games(
+        season: Annotated[int, Query(ge=1800, le=2200)],
+        date: Annotated[Optional[datetime.date], Query()] = None,
+        team: Annotated[Optional[str], Query(max_length=8)] = None,
+        offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    ):
+        day = int(date.strftime("%Y%m%d")) if date else None
+        return service.find_real_games(season, day, team, offset)
+
+    @app.get("/api/real-games/{gid}")
+    def real_game(gid: str):
+        return service.real_game(gid)
+
+    @app.post("/api/real-games/{gid}/play", status_code=201)
+    def play_real_game(gid: str, body: RealGame):
+        return service.play_real_game(gid, body.mode, body.manage, body.voice)
 
     @app.get("/api/seasons")
     def seasons():

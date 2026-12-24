@@ -22,6 +22,7 @@ python scripts/build_lahman_db.py --sqlite-url https://github.com/jknecht/baseba
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `LAHMAN_DB` | `data/lahman.sqlite` | Player database, only ever read |
+| `RETRO_DB` | `data/retrosheet.sqlite` | Real games, optional and only ever read. In the container, `/data/retrosheet.sqlite` |
 | `APP_DATA_DIR` | `data/web` | Folder for `app.sqlite` (games and leagues) and `commentary.sqlite` (AI calls and what they cost) |
 | `APP_PASSWORD` | none | If set, the browser asks for it (any user name works) |
 | `ALLOW_NO_PASSWORD` | none | On Railway the app won't start without a password unless this is `1` |
@@ -40,6 +41,7 @@ docker run -p 8000:8000 -v baseball-saves:/data baseball-radio
 - `src/web/game.py` drives one game, one plate appearance at a time.
 - `src/web/service.py` holds the operations on teams, games and leagues.
 - `src/web/app.py` turns them into HTTP endpoints.
+- `src/web/real_games.py` plays a real game back through the same screen.
 - `src/web/store.py` saves each game and league as a JSON document in SQLite.
 - `src/web/announcer.py` writes the canned line for each play.
 - `src/web/booth.py` has the AI announcer (`src/announcer`) call plays, in the
@@ -48,6 +50,37 @@ docker run -p 8000:8000 -v baseball-saves:/data baseball-radio
 
 Run one server process only. A lock inside the process stops two requests from
 changing the same game at once.
+
+## Real games
+
+"Real games" finds a game by season, team and date. You can hear it as it
+happened, or play it again from its real starting lineups, with the computer
+running both teams or with you managing one.
+
+The games are not part of the app. Without them it runs as usual and that page
+says none are installed. To add some, in the app's folder:
+
+```sh
+python scripts/build_retro_db.py --year 1975                              # one season
+python scripts/build_retro_db.py --start 1970 --end 1979 --skip-existing  # several
+```
+
+A season is a download of about 6.5 MB and takes 6 to 14 MB on disk and 4 to 14
+seconds to import. All of 1901 to 2025 is an estimated 1.1 to 1.2 GB; that has
+not been run. The app sees new seasons without a restart.
+
+- Final scores are hidden in the list until you ask for them.
+- A replay reads its plays from the file each time and saves only your place in
+  it, so removing the season makes the saved replay unreadable. The same goes
+  for a re-simulation, which gets its rosters from there.
+- Replays use plain descriptions of each play. The AI announcer can't call them
+  yet; it can call re-simulated games.
+- Regular-season play-by-play starts in 1907. Some games, mostly from the 1940s,
+  were pieced together by Retrosheet, and the screen says so.
+- Playing a game again needs both teams in the player database, so not All-Star,
+  Negro League or (with the 2022 database) later games.
+- When pitchers bat and you pinch-hit for yours, the game waits for you to choose
+  a new one before your team takes the field.
 
 ## The AI announcer
 
@@ -119,5 +152,6 @@ your game" stops before your next game so that you can play it.
 - Full separation of one player on two teams. The 1927 and 1928 Yankees can
   meet and each Ruth has his own line, but once one of them leaves the game the
   other can't come in as a substitute.
-- Choosing whether to use a designated hitter. Every game has one.
+- Choosing whether to use a designated hitter. Every game has one, except real
+  games in which the pitchers batted.
 - Separate accounts. Everyone with the password sees the same games.

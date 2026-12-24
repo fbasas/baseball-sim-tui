@@ -16,6 +16,7 @@ some games support one and not the other - see ``can_replay``/``can_resimulate``
 
 import sqlite3
 from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple
 
 from src.data.lahman import LahmanRepository
@@ -23,7 +24,7 @@ from src.data.retro_games import BATTING_SLOT, FIELD_POSITION, OUTCOMES
 from src.game.autoplay import AutoGameResult, SimulatedPlay, play_ai_game
 from src.game.manager_adapter import TeamManagerContext
 from src.game.positions import DesignatedHitter, Position
-from src.game.retro_event import POSITION_NAMES, describe_play
+from src.game.retro_event import describe_play
 from src.game.state import InningHalf
 from src.game.team import Team, create_lineup
 from src.manager.inference import build_role_card
@@ -31,6 +32,10 @@ from src.manager.manager import ManagerAI
 
 VISITORS, HOME = 0, 1
 _DH, _PINCH_HITTER, _PINCH_RUNNER = 10, 11, 12
+_PLACES = {  # as in "moves to left field"
+    2: "catcher", 3: "first base", 4: "second base", 5: "third base",
+    6: "shortstop", 7: "left field", 8: "center field", 9: "right field",
+}
 
 
 class HistoricalGameError(ValueError):
@@ -135,7 +140,8 @@ class RetroGameRepository:
 
     def __init__(self, db_path: str):
         # mode=ro: a mistyped path is an error, not a new empty database.
-        self.conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        uri = Path(db_path).resolve().as_uri()  # also right on Windows
+        self.conn = sqlite3.connect(f"{uri}?mode=ro", uri=True)
         self.conn.row_factory = sqlite3.Row
 
     def __enter__(self) -> "RetroGameRepository":
@@ -150,6 +156,14 @@ class RetroGameRepository:
             "SELECT season, COUNT(*) AS games, SUM(pbp='full') AS full, "
             "SUM(pbp='deduced') AS deduced, SUM(pbp='none') AS none "
             "FROM retro_games GROUP BY season ORDER BY season"
+        )]
+
+    def teams(self, season: int) -> List[str]:
+        """Retrosheet ids of the teams with a game in one season."""
+        return [row[0] for row in self.conn.execute(
+            "SELECT vis_team FROM retro_games WHERE season = :season UNION "
+            "SELECT home_team FROM retro_games WHERE season = :season",
+            {"season": season},
         )]
 
     def find(
@@ -372,7 +386,7 @@ class _LineupTracker:
                 return f"{name} replaces {old} on the mound."
             verb = "comes in" if is_new else "moves"
             preposition = "at" if is_new else "to"
-            return f"{name} {verb} {preposition} {POSITION_NAMES[r['idx']]}."
+            return f"{name} {verb} {preposition} {_PLACES[r['idx']]}."
         if not is_new:
             return None
         if r["pos"] == _PINCH_HITTER:
@@ -385,6 +399,38 @@ class _LineupTracker:
 # ---------------------------------------------------------------------------
 # Re-simulation
 # ---------------------------------------------------------------------------
+
+
+@dataclass
+class RealSides:
+    """Both teams of a real game, ready for the engine; visitors come first."""
+
+    teams: Tuple[Team, Team]
+    managers: Tuple[TeamManagerContext, TeamManagerContext]
+    # The batting slot (0-8) of each side's pitcher; None if he doesn't bat.
+    pitcher_slots: Tuple[Optional[int], Optional[int]]
+
+
+def real_sides(game: HistoricalGame, lahman: LahmanRepository) -> RealSides:
+    """Set up both teams with the game's real starting lineups and pitchers.
+
+    Raises:
+        HistoricalGameError: lineups are unknown, or a team or starter is not
+            in the Lahman database (All-Star, Negro League and exhibition games).
+    """
+    if not game.can_resimulate:
+        raise HistoricalGameError(
+            f"Starting lineups for {game.summary.gid} are incomplete"
+        )
+    vis, home = _load_team(game, lahman, VISITORS), _load_team(game, lahman, HOME)
+    _separate_rosters(game, lahman, vis, home)
+    slots = _set_lineup(game, lahman, vis, VISITORS), _set_lineup(game, lahman, home, HOME)
+    # Role cards come from the real statistics, so build them before the
+    # pitchers' batting lines are adjusted.
+    managers = _manager(vis, lahman), _manager(home, lahman)
+    for team in (vis, home):
+        _use_pitcher_batting(team, lahman)
+    return RealSides((vis, home), managers, slots)
 
 
 @dataclass
@@ -404,21 +450,10 @@ def resimulate(
     makes the in-game moves, so substitutions are not the historical ones.
 
     Raises:
-        HistoricalGameError: lineups are unknown, or a team or starter is not
-            in the Lahman database (All-Star, Negro League and exhibition games).
+        HistoricalGameError: as for :func:`real_sides`.
     """
-    s = game.summary
-    if not game.can_resimulate:
-        raise HistoricalGameError(f"Starting lineups for {s.gid} are incomplete")
-    vis, home = _load_team(game, lahman, VISITORS), _load_team(game, lahman, HOME)
-    _separate_rosters(game, lahman, vis, home)
-    vis_slot = _set_lineup(game, lahman, vis, VISITORS)
-    home_slot = _set_lineup(game, lahman, home, HOME)
-    # Role cards come from the real statistics, so build them before the
-    # pitchers' batting lines are adjusted.
-    vis_ctx, home_ctx = _manager(vis, lahman), _manager(home, lahman)
-    for team in (vis, home):
-        _use_pitcher_batting(team, lahman)
+    sides = real_sides(game, lahman)
+    vis, home = sides.teams
     names = {
         p.player_id: f"{p.name_first} {p.name_last}".strip()
         for team in (vis, home) for p in team.roster
@@ -452,9 +487,9 @@ def resimulate(
         ))
 
     result = play_ai_game(
-        vis, home, vis_ctx, home_ctx, rng_seed=seed,
-        use_set_lineups=True, away_pitcher_slot=vis_slot,
-        home_pitcher_slot=home_slot, on_play=record,
+        vis, home, *sides.managers, rng_seed=seed,
+        use_set_lineups=True, away_pitcher_slot=sides.pitcher_slots[VISITORS],
+        home_pitcher_slot=sides.pitcher_slots[HOME], on_play=record,
     )
     return Resimulation(result, plays, vis, home)
 

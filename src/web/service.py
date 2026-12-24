@@ -14,10 +14,19 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple, Union
 
 from src.announcer.facts import load_background
 from src.data.lahman import LahmanRepository
+from src.data.retro_games import RETROSHEET_NOTICE
+from src.game.historical import (
+    GameSummary,
+    HistoricalGame,
+    HistoricalGameError,
+    RealSides,
+    RetroGameRepository,
+    real_sides,
+)
 from src.game.manager_adapter import TeamManagerContext, ai_pregame
 from src.game.persistence import MissingTeamError, SeasonSnapshot
 from src.game.team import Team
@@ -33,12 +42,22 @@ from src.web.game import (
     format_innings,
     full_name,
     refs,
+    season_batting,
     season_pitching,
     team_label,
+)
+from src.web.real_games import (
+    DEDUCED,
+    ReplayGame,
+    about_real_game,
+    game_title,
+    long_date,
+    occasion,
 )
 from src.web.store import Store, StoreSession, new_id
 
 TeamPick = Tuple[str, int]  # (team_id, year)
+AnyGame = Union[WebGame, ReplayGame]
 _LEADERS = 10
 
 # With every slot used and every play called by the AI, saves come to roughly
@@ -47,12 +66,16 @@ _LEADERS = 10
 MAX_GAMES = 200
 MAX_SEASONS = 50
 
+REAL_GAMES_PAGE = 50
+
 
 class Service:
     def __init__(
-        self, lahman_path: Path, data_dir: Path, make_booth=Booth.from_environment
+        self, lahman_path: Path, retro_path: Path, data_dir: Path,
+        make_booth=Booth.from_environment,
     ) -> None:
         self._lahman_path = Path(lahman_path)
+        self._retro_path = Path(retro_path)
         self._roles_dir = Path(data_dir) / "roles"
         self.store = Store(Path(data_dir) / "app.sqlite")
         self.booth = make_booth(self.store, Path(data_dir) / "commentary.sqlite")
@@ -133,6 +156,9 @@ class Service:
                 user_side=manage, user_starter=starter_id, voice=voice,
                 background=self._background(repo, away_team, home_team) if voice else None,
             )
+        return self._keep_new_game(game)
+
+    def _keep_new_game(self, game: AnyGame) -> dict:
         game_id = new_id()
         with self._lock, self.store.session() as db:
             if db.count_single_games() >= MAX_GAMES:
@@ -158,7 +184,9 @@ class Service:
     def set_voice(self, game_id: str, voice: Optional[str]) -> dict:
         self._require_booth(voice)
 
-        def change(game: WebGame) -> None:
+        def change(game: AnyGame) -> None:
+            if isinstance(game, ReplayGame):
+                return game.set_voice(voice)
             with self._repo() as repo:
                 background = self._background(repo, *game.teams.values()) if voice else None
             game.set_voice(voice, background)
@@ -215,7 +243,13 @@ class Service:
 
     def _load_game(
         self, db: StoreSession, repo: LahmanRepository, doc: dict
-    ) -> WebGame:
+    ) -> AnyGame:
+        if doc.get("kind") == "replay":
+            real = self._load_real(doc["gid"])
+            return self._replay(repo, real, doc["played"])
+        if doc.get("real"):
+            sides = self._real_sides(repo, self._load_real(doc["real"]["gid"]))
+            return self._rebuild(repo, doc, *sides.teams, *sides.managers)
         loaded = {
             side: self._load(repo, ref.team_id, ref.year)
             for side, ref in refs(doc).items()
@@ -230,12 +264,14 @@ class Service:
                 ctx.ledger = snapshot.ledgers[key]
                 ctx.batter_ledger = snapshot.batter_ledgers[key]
                 ctx.day = link["day"]
+        return self._rebuild(repo, doc, away, home, away_ctx, home_ctx)
+
+    def _rebuild(self, repo, doc: dict, away: Team, home: Team, *ctxs) -> WebGame:
         background = self._background(repo, away, home) if doc.get("voice") else None
-        return WebGame.from_doc(
-            doc, away, home, away_ctx, home_ctx, background=background)
+        return WebGame.from_doc(doc, away, home, *ctxs, background=background)
 
     def _save_game(
-        self, db: StoreSession, game_id: str, game: WebGame, link: Optional[dict] = None,
+        self, db: StoreSession, game_id: str, game: AnyGame, link: Optional[dict] = None,
         jumped: bool = False,
     ) -> None:
         doc = game.to_doc()
@@ -252,7 +288,7 @@ class Service:
         game.new_calls = []
 
     def _game_view(
-        self, game_id: str, game: WebGame, link: Optional[dict] = None, since: int = 0
+        self, game_id: str, game: AnyGame, link: Optional[dict] = None, since: int = 0
     ) -> dict:
         view = game.view(since)
         with self.store.session() as db:
@@ -264,6 +300,154 @@ class Service:
         view["id"] = game_id
         view["season_id"] = link["id"] if link else None
         return view
+
+    # --- Real games ------------------------------------------------------------
+
+    @contextmanager
+    def _real_games(self) -> Iterator[RetroGameRepository]:
+        """The Retrosheet file, which is optional and may be in the middle of an import."""
+        if not self._retro_path.is_file():
+            raise Conflict("No real games are installed on this server.")
+        try:
+            with RetroGameRepository(str(self._retro_path)) as games:
+                yield games
+        except sqlite3.Error as exc:
+            if "locked" in str(exc):
+                raise Busy("Real games are being added right now. Try again in a minute.") from exc
+            raise Conflict(
+                "The real-game data can't be read. Import a season again to repair it."
+            ) from exc
+
+    def real_seasons(self) -> dict:
+        """What is installed. With nothing there, ``problem`` says so."""
+        try:
+            with self._real_games() as games:
+                seasons = [
+                    {"season": row["season"], "games": row["games"]}
+                    for row in reversed(games.seasons())
+                ]
+            problem = "" if seasons else "No real games are installed on this server."
+        except WebError as exc:
+            seasons, problem = [], str(exc)
+        return {"seasons": seasons, "problem": problem, "notice": RETROSHEET_NOTICE}
+
+    def real_teams(self, season: int) -> List[dict]:
+        with self._real_games() as games:
+            ids = games.teams(season)
+        with self._repo() as repo:
+            teams = [{"team_id": t, "name": repo.retro_team_name(t, season)} for t in ids]
+        return sorted(teams, key=lambda team: team["name"])
+
+    def find_real_games(
+        self, season: int, date: Optional[int], team: Optional[str], offset: int
+    ) -> dict:
+        with self._real_games() as games:
+            found = games.find(season, date, team, limit=REAL_GAMES_PAGE + 1, offset=offset)
+        names: Dict[str, str] = {}
+        with self._repo() as repo:
+            for team_id in {t for g in found for t in (g.vis_team, g.home_team)}:
+                names[team_id] = repo.retro_team_name(team_id, season)
+        return {
+            "games": [{
+                "gid": g.gid,
+                "date": long_date(g.date),
+                "away": names[g.vis_team],
+                "home": names[g.home_team],
+                "score": [g.vis_runs, g.home_runs],
+                "occasion": occasion(g),
+                "can_replay": g.can_replay,
+            } for g in found[:REAL_GAMES_PAGE]],
+            "more": len(found) > REAL_GAMES_PAGE,
+        }
+
+    def real_game(self, gid: str) -> dict:
+        """One game's starting lineups, and what can be done with it."""
+        game = self._load_real(gid)
+        with self._repo() as repo:
+            names = self._real_names(repo, game.summary)
+            try:
+                self._real_sides(repo, game)
+                problem = ""
+            except WebError as exc:
+                problem = str(exc)
+        return {
+            "gid": gid,
+            "title": game_title(game.summary, names),
+            "occasion": occasion(game.summary),
+            "can_replay": game.summary.can_replay,
+            "caution": DEDUCED if game.summary.pbp == "deduced" else "",
+            "resim_problem": problem,
+            "teams": {
+                side: {
+                    "name": names[side],
+                    "starter": pitcher.name if pitcher else "unknown",
+                    "lineup": [entry.player.name for entry in lineup],
+                }
+                for side, lineup, pitcher in zip(names, game.lineups, game.starting_pitchers)
+            },
+        }
+
+    def play_real_game(
+        self, gid: str, mode: str, manage: Optional[str], voice: Optional[str]
+    ) -> dict:
+        """Start a real game: a ``replay`` of it, or a ``resim`` with its lineups."""
+        real = self._load_real(gid)
+        with self._repo() as repo:
+            if mode == "replay":
+                return self._keep_new_game(self._replay(repo, real, played=0))
+            self._require_booth(voice)
+            sides = self._real_sides(repo, real)
+            game = WebGame.start(
+                *sides.teams, *sides.managers, user_side=manage, voice=voice,
+                background=self._background(repo, *sides.teams) if voice else None,
+                real=about_real_game(real, self._real_names(repo, real.summary)),
+                pitcher_slots=sides.pitcher_slots,
+            )
+        return self._keep_new_game(game)
+
+    def _load_real(self, gid: str) -> HistoricalGame:
+        with self._real_games() as games:
+            try:
+                return games.load(gid)
+            except HistoricalGameError as exc:
+                raise NotFound(
+                    "That real game isn't installed on this server. "
+                    "Its season may have been removed."
+                ) from exc
+
+    @staticmethod
+    def _real_names(repo: LahmanRepository, summary: GameSummary) -> Dict[str, str]:
+        return {
+            "away": repo.retro_team_name(summary.vis_team, summary.season),
+            "home": repo.retro_team_name(summary.home_team, summary.season),
+        }
+
+    @staticmethod
+    def _real_sides(repo: LahmanRepository, game: HistoricalGame) -> RealSides:
+        try:
+            return real_sides(game, repo)
+        except HistoricalGameError as exc:
+            raise WebError(str(exc)) from exc
+
+    def _replay(
+        self, repo: LahmanRepository, game: HistoricalGame, played: int
+    ) -> ReplayGame:
+        season = game.summary.season
+
+        def season_line(retro_id: str, kind: str) -> dict:
+            with self._repo() as repo:
+                player = repo.retro_to_lahman_player(retro_id)
+                if kind == "batting":
+                    stats = player and repo.get_batting_stats(player, season)
+                    return season_batting(stats) if stats else {}
+                stats = player and repo.get_pitching_stats(player, season)
+                return season_pitching(stats) if stats else {}
+
+        try:
+            return ReplayGame(
+                game, self._real_names(repo, game.summary), season_line, played)
+        except HistoricalGameError as exc:
+            raise Conflict("There is no play-by-play for this game.") from exc
 
     # --- Seasons -------------------------------------------------------------
 

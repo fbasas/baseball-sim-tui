@@ -5,6 +5,7 @@ from typing import Dict, List, Optional, Tuple
 
 from src.data import schedule_ingest
 from src.data.retro_team_aliases import resolve_retro_alias
+from src.data.retro_team_names import RETRO_TEAM_NAMES
 from src.data.models import (
     BattingStats,
     PitchingStats,
@@ -513,6 +514,27 @@ class LahmanRepository:
         # Final step: committed year-scoped alias table for divergent franchises
         # (read-only; resolves stale, teamIDretro-less DBs with no rebuild).
         return resolve_retro_alias(retro_id, year)
+
+    def retro_team_name(self, retro_id: str, year: int) -> str:
+        """A name for any Retrosheet team id, even one with no season here.
+
+        A season newer than the database borrows the club's latest name.
+        """
+        team_id = self.retro_to_lahman_team(retro_id, year)
+        row = None
+        if team_id is not None:
+            row = self.conn.execute(
+                "SELECT name FROM Teams WHERE teamID = ? AND yearID = ?", (team_id, year)
+            ).fetchone()
+        if row is None and retro_id not in RETRO_TEAM_NAMES:
+            try:
+                row = self.conn.execute(
+                    "SELECT name FROM Teams WHERE teamIDretro = ? "
+                    "ORDER BY ABS(yearID - ?) LIMIT 1", (retro_id, year)
+                ).fetchone()
+            except sqlite3.OperationalError:  # an older database without the column
+                pass
+        return (row and row["name"]) or RETRO_TEAM_NAMES.get(retro_id, retro_id)
 
     def get_pitcher_batting_rates(self, year: int) -> Dict[str, float]:
         """How pitchers hit around ``year``, per plate appearance.

@@ -101,6 +101,7 @@ python scripts/play_historical_game.py replay BOS197510210
 python scripts/play_historical_game.py resim BOS197510210 --seed 7
 ```
 
+The [web app](docs/web-app.md#real-games) has the same games under "Real games".
 Regular-season play-by-play starts in 1907. See
 [ADR 002](docs/adr/002-historical-games-data.md) for coverage and size.
 

@@ -106,7 +106,8 @@ async function home() {
     h("h1", {}, "Any team, any year, on the radio"),
     h("div", { class: "controls" },
       h("button", { class: "main", onclick: () => go("#/new-game") }, "Start a game"),
-      h("button", { onclick: () => go("#/new-season") }, "Start a league")),
+      h("button", { onclick: () => go("#/new-season") }, "Start a league"),
+      h("button", { onclick: () => go("#/real") }, "Find a real game")),
     seasons.length > 0 && [h("h2", {}, "Leagues"),
       list("seasons", seasons, "season", (s) => s.status, "Delete with its games?")],
     games.length > 0 && [h("h2", {}, "Games"),
@@ -197,6 +198,124 @@ async function newGame() {
   ];
 }
 
+// --- Real games --------------------------------------------------------------
+
+const realSearch = {}; // what was last looked for, so that Back returns to it
+
+async function realGames() {
+  const { seasons, problem } = await api("real-games/seasons");
+  if (problem) {
+    return [h("h1", {}, "Real games"),
+      h("p", {}, problem),
+      h("p", {}, "Everything else works without them. To add a season (6 to 14 MB), run this in the app's folder on the server, then reload this page:"),
+      h("p", {}, h("code", {}, "python scripts/build_retro_db.py --year 1975"))];
+  }
+  const year = h("select", {}, seasons.map((s) => option(s.season, s.season, s.season === realSearch.season)));
+  const team = h("select", {});
+  const date = h("input", { type: "date", value: realSearch.date ?? "" });
+  const scores = h("input", { type: "checkbox", checked: realSearch.scores ?? false, onchange: () => { realSearch.scores = scores.checked; draw(); } });
+  const results = h("div", { "aria-live": "polite" });
+  let found = [];
+  let more = false;
+  let latest = 0;
+
+  function draw() {
+    const cell = (side, i) => (g) => (scores.checked && g.score[i] !== null ? `${g[side]} ${g.score[i]}` : g[side]);
+    const note = (g) => [g.occasion, !g.can_replay && "No play-by-play"].filter(Boolean).join(". ");
+    fill(results, found.length === 0 ? h("p", { class: "dim" }, date.value && !date.value.startsWith(year.value)
+      ? `The ${date.value.slice(0, 4)} season isn't installed.` : "No games match.") : [
+      table([["Date", (g) => h("a", { href: `#/real-game/${g.gid}` }, g.date)],
+        ["Visitors", cell("away", 0)], ["Home", cell("home", 1)], ["", note]], found),
+      more && h("p", {}, h("button", { type: "button", onclick: action(() => search(found.length)) }, "More games"))]);
+  }
+  async function search(offset = 0) {
+    const turn = ++latest;
+    Object.assign(realSearch, { season: Number(year.value), team: team.value, date: date.value });
+    const query = new URLSearchParams({ season: year.value, offset });
+    if (team.value) query.set("team", team.value);
+    if (date.value) query.set("date", date.value);
+    const page = await api(`real-games?${query}`);
+    if (turn !== latest) return; // they are looking for something else by now
+    found = offset ? found.concat(page.games) : page.games;
+    more = page.more;
+    draw();
+  }
+  async function loadSeason() {
+    const turn = ++latest;
+    const teams = await api(`real-games/seasons/${year.value}/teams`);
+    if (turn !== latest) return;
+    const wanted = team.value || realSearch.team;
+    fill(team, option("", "Any team"), teams.map((t) => option(t.team_id, t.name, t.team_id === wanted)));
+    await search();
+  }
+  const again = (load) => () => { notice.hidden = true; load().catch(warn); };
+  year.addEventListener("change", () => { date.value = ""; again(loadSeason)(); });
+  team.addEventListener("change", again(search));
+  date.addEventListener("change", () => {
+    // A date picks its own season, if that one is here.
+    const itsYear = Number(date.value.slice(0, 4));
+    const moved = seasons.some((s) => s.season === itsYear) && itsYear !== Number(year.value);
+    if (moved) year.value = itsYear;
+    again(moved ? loadSeason : search)();
+  });
+  await loadSeason();
+
+  return [
+    h("h1", {}, "Real games"),
+    h("p", {}, "Find a game that was really played. Hear it as it happened, or play it again with the same lineups."),
+    h("div", { class: "pickers" }, field("Season", year), field("Team", team), field("Date, if you know it", date)),
+    h("div", { class: "controls" }, h("label", {}, scores, "Show the final scores")),
+    results,
+  ];
+}
+
+async function realGame(gid) {
+  const [real, { voices }] = await Promise.all([api(`real-games/${encodeURIComponent(gid)}`), api("options")]);
+  const { home: hosts, away: visitors } = real.teams;
+  const announcer = voiceMenu(voices);
+  const voiceField = h("div", {}, field("Announcer", announcer), h("p", { class: "dim" }, AI_COST));
+  const choices = [
+    real.can_replay && { mode: "replay", title: "As it happened", detail: "Every real play, in order. Nothing is simulated." },
+    ...(real.resim_problem ? [] : [
+      { mode: "resim", title: "Play it again: computer vs computer", detail: "A new game from the real lineups. The computer runs both teams." },
+      { mode: "resim", manage: "home", title: `Play it again: you manage the ${hosts.name}`, detail: "The real lineups. You choose the relievers and pinch hitters." },
+      { mode: "resim", manage: "away", title: `Play it again: you manage the ${visitors.name}`, detail: "The real lineups. You choose the relievers and pinch hitters." },
+    ]),
+  ].filter(Boolean);
+  let chosen;
+  function choose(choice) {
+    chosen = choice;
+    voiceField.hidden = choice?.mode !== "resim" || !voices.length;
+  }
+  choose(choices[0]);
+  const seat = (choice) => h("label", { class: "seat" },
+    h("input", { type: "radio", name: "seat", checked: choice === chosen, onchange: () => choose(choice) }),
+    h("span", {}, h("strong", {}, choice.title), h("span", { class: "dim" }, choice.detail)));
+  const lineup = (team) => h("section", {}, h("h2", {}, team.name),
+    h("p", {}, h("span", { class: "dim" }, "Pitching: "), team.starter),
+    h("ol", {}, team.lineup.map((name) => h("li", {}, name))));
+  return h("div", { class: "real" },
+    h("h1", {}, real.title),
+    real.occasion && h("p", {}, real.occasion),
+    !real.can_replay && h("p", {}, "There is no play-by-play for this game, so it can't be heard as it happened."),
+    real.caution && h("p", { class: "dim" }, real.caution),
+    real.resim_problem && h("p", { class: "dim" }, `It can't be played again: ${real.resim_problem}.`),
+    choices.length > 0 && h("form", {
+      onsubmit: action(async () => {
+        const game = await api(`real-games/${encodeURIComponent(gid)}/play`, "POST", {
+          mode: chosen.mode, manage: chosen.manage ?? null,
+          voice: (chosen.mode === "resim" && announcer.value) || null,
+        });
+        go(`#/game/${game.id}`);
+      }),
+    },
+    h("fieldset", { class: "seats" }, h("legend", {}, "How do you want it?"), choices.map(seat)),
+    voiceField,
+    h("p", {}, h("button", { class: "main" }, "Play ball"))),
+    h("div", { class: "pickers" }, lineup(visitors), lineup(hosts)),
+    h("p", {}, h("a", { href: "#/real" }, "Find another real game")));
+}
+
 const FAMOUS = [["NYA", 1927], ["CIN", 1975], ["BRO", 1955], ["SLN", 1942], ["OAK", 1973], ["NYN", 1986], ["BOS", 2004], ["HOU", 2017]];
 
 async function newSeason() {
@@ -262,7 +381,8 @@ async function game(id, onLeave) {
   const cards = { away: h("section", {}), home: h("section", {}) };
   const call = h("div", { class: "call", role: "log", tabIndex: 0, "aria-label": "Play by play" });
   const bench = h("form", { class: "bench" });
-  const after = h("p", {});
+  const mustChange = h("p", { role: "status", hidden: true }, "Your pitcher left the game for a pinch hitter. Choose a new one to go on.");
+  const after = h("div", {});
 
   const voice = h("input", { type: "checkbox", onchange: () => { if (!voice.checked) speechSynthesis.cancel(); } });
   const listen = h("button", { type: "button", "aria-pressed": "false", onclick: () => setPlaying(!playing) }, "Listen");
@@ -465,10 +585,12 @@ async function game(id, onLeave) {
         h("strong", {}, `${view.half === "top" ? "Top" : "Bottom"} of the ${ordinal(view.inning)}`),
         h("span", { class: "dim" }, `${view.outs} out`))),
       h("div", {}, h("span", { class: "dim" }, "At bat"), h("strong", {}, batter.name),
-        h("span", { class: "dim" }, `${batter.today} today. Season: ${batter.avg}, ${batter.hr} HR, ${batter.rbi} RBI`)),
+        h("span", { class: "dim" }, `${batter.today} today.`,
+          batter.avg && ` Season: ${batter.avg}, ${batter.hr} HR, ${batter.rbi} RBI`)),
       h("div", {}, h("span", { class: "dim" }, "Pitching"), h("strong", {}, pitcher.name),
-        h("span", { class: `condition ${pitcher.condition}` }, pitcher.condition),
-        h("span", { class: "dim" }, `${pitcher.faced} faced${pitcher.near_limit ? ", near his usual limit" : ""}. Season: ${pitcher.record}, ${pitcher.era} ERA`)),
+        pitcher.condition && h("span", { class: `condition ${pitcher.condition}` }, pitcher.condition),
+        h("span", { class: "dim" }, `${pitcher.faced} faced${pitcher.near_limit ? ", near his usual limit" : ""}.`,
+          pitcher.record && ` Season: ${pitcher.record}, ${pitcher.era} ERA`)),
       h("div", { style: "grid-column: 1 / -1" }, words));
   }
 
@@ -476,10 +598,10 @@ async function game(id, onLeave) {
     const team = view.teams[side];
     const upNow = (b) => !view.finished && side === view.batting && b.active && b.slot === team.up;
     fill(cards[side],
-      h("h2", {}, `${team.year} ${team.name}`, h("span", { class: "dim" }, view.user_side === side ? " (you)" : " (computer)")),
+      h("h2", {}, `${team.year} ${team.name}`, !view.real?.replay && h("span", { class: "dim" }, view.user_side === side ? " (you)" : " (computer)")),
       h("div", { class: "card" },
         table([["Pos", "position"], ["Batter", "name"], ["AB", "AB", 1], ["R", "R", 1], ["H", "H", 1], ["BI", "RBI", 1]],
-          team.batters, (b) => ({ class: [upNow(b) && "up", !b.active && "out", b.position === "PH" && "sub"].filter(Boolean).join(" ") || null })),
+          team.batters, (b) => ({ class: [upNow(b) && "up", !b.active && "out", b.sub && "sub"].filter(Boolean).join(" ") || null })),
         h("p", {}),
         table([["IP", "IP"], ["Pitcher", "name"], ["H", "H", 1], ["R", "R", 1], ["BB", "BB", 1], ["K", "K", 1]],
           team.pitchers, (p) => ({ class: p.active ? null : "out" }))));
@@ -490,6 +612,7 @@ async function game(id, onLeave) {
   function drawBench() {
     const { kind, players } = view.options;
     bench.hidden = !kind;
+    mustChange.hidden = !view.needs_pitcher;
     // Leave the menu alone while it is still right: the user may be choosing.
     const wanted = JSON.stringify(view.options);
     if (!kind || wanted === benchShown) return;
@@ -535,8 +658,9 @@ async function game(id, onLeave) {
     if (view.finished) {
       playing = false;
       controls.hidden = true;
-      fill(after, h("a", { href: view.season_id ? `#/season/${view.season_id}` : "#/new-game" },
-        view.season_id ? "Back to the league" : "Play another game"));
+      const [href, text] = view.season_id ? [`#/season/${view.season_id}`, "Back to the league"]
+        : view.real ? ["#/real", "Find another real game"] : ["#/new-game", "Play another game"];
+      fill(after, view.real?.result && h("p", {}, view.real.result), h("p", {}, h("a", { href }, text)));
     }
   }
 
@@ -559,7 +683,8 @@ async function game(id, onLeave) {
   return [
     board, situation,
     h("div", { class: "booth" }, cards.away,
-      h("section", { class: "radio" }, controls, booth, boothNote, bench, after, call), cards.home),
+      h("section", { class: "radio" }, view.real?.caution && h("p", { class: "dim" }, view.real.caution),
+        controls, booth, boothNote, mustChange, bench, after, call), cards.home),
   ];
 }
 
@@ -626,7 +751,7 @@ async function season(id) {
 
 // --- Routing ---------------------------------------------------------------
 
-const routes = { "": home, "new-game": newGame, "new-season": newSeason, game, season };
+const routes = { "": home, "new-game": newGame, "new-season": newSeason, real: realGames, "real-game": realGame, game, season };
 let visit = 0;
 
 async function render() {

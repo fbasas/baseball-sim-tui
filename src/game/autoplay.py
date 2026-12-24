@@ -83,7 +83,7 @@ def _starter_throws(ctx: TeamManagerContext, pitcher_id: str) -> Optional[str]:
     return throws if throws in ("L", "R") else None
 
 
-def _replace_lifted_pitcher(
+def replace_lifted_pitcher(
     view: ManagerGameView, ctx: TeamManagerContext, pitcher_id: str
 ) -> Optional[PitchingChange]:
     """A new pitcher for one who left the game for a pinch hitter."""
@@ -100,7 +100,7 @@ def _replace_lifted_pitcher(
     )
 
 
-def _give_slot_to_pitcher(
+def give_slot_to_pitcher(
     team: Team, slot: int, pitcher_id: str, subs: SubstitutionManager
 ) -> None:
     """Put a new pitcher in the batting order; whoever held the slot is out."""
@@ -225,7 +225,7 @@ def play_ai_game(
                 and pitcher_slot is not None
                 and not engine.sub_manager.is_player_available(pitcher_id)
             ):
-                decision = _replace_lifted_pitcher(view, ctx, pitcher_id)
+                decision = replace_lifted_pitcher(view, ctx, pitcher_id)
             if decision is not None:
                 state, _ = engine.make_substitution(
                     state=state, team=team, is_away_team=fielding_is_away,
@@ -239,7 +239,7 @@ def play_ai_game(
                     player_in=decision.pitcher_in, reason=decision.reason,
                 ))
                 if pitcher_slot is not None:
-                    _give_slot_to_pitcher(
+                    give_slot_to_pitcher(
                         team, pitcher_slot, decision.pitcher_in, engine.sub_manager
                     )
 

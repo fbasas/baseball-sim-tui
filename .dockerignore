@@ -1,5 +1,6 @@
 *
 !requirements-web.lock
 !scripts/build_lahman_db.py
+!scripts/build_retro_db.py
 !src
 **/__pycache__
