@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 # Part of every saved call's key: bump it when a rule changes, so that calls
 # accepted by older rules are not replayed.
-CHECKER_VERSION = 2
+CHECKER_VERSION = 3
 
 Moment = Dict[str, Any]
 
@@ -38,7 +38,7 @@ _HR = (r"home run|homer|grand slam|(?<!one )(?<!two )(?<!three )gone\b|over the 
 # What must be said, by outcome, for a listener to know what happened.
 _MUST = {
     "HOME_RUN": _HR,
-    "STRIKEOUT_SWINGING": r"str(?:ike|ikes|uck|ikeout)|whiff|fan(?:s|ned)\b|swing.{0,30}miss",
+    "STRIKEOUT_SWINGING": r"str(?:ike|ikes|uck|ikeout)|whiff|fan(?:s|ned)\b|swing.{0,30}miss|\bswinging\b|cuts? and miss",
     "STRIKEOUT_LOOKING": r"str(?:ike|ikes|uck|ikeout)|r[iu]ngs? (?:him )?up|caught looking|frozen|looking",
     "WALK": r"walk|ball four|base on balls|free pass|four balls",
     "HIT_BY_PITCH": r"\bhits?\b|plunk|drill|struck by|nick|clip|caught him|wears",
@@ -52,11 +52,11 @@ _MUST = {
     "SACRIFICE_HIT": r"sac(?:rifice)?\b|bunt",
     "FIELD_CHOICE": r"fielder's choice|force",
 }
-_OUT = (r"\bouts?\b|caught|catch|makes the (?:play|grab)|has it|retired|\bair\b|grabbed|hauled in|put away"
+_OUT = (r"\bouts?\b|caught|catch|makes the (?:play|grab)|has it|retired|\bair\b|grabbed|haul(?:s|ed) (?:it |that )?in|under it|put away"
         r"|\baway\b|\bdown\b|\bgone\b|squeezed|\bend(?:s|ed)?\b|gloved|snared|throws? him")
 _CONTACT = {
-    "GROUNDOUT": r"ground|bounc|roll|chop|hopper|tapp|bunt|dribbl",
-    "FLYOUT": r"\bfl(?:y|ies|ied|ew)\b|lift|\bair\b|loft|high|sk(?:y|ies|ied)|under it",
+    "GROUNDOUT": r"ground|bounc|roll|chop|hopper|tapp|bunt|dribbl|scoop|comes? up with it|fields it",
+    "FLYOUT": r"\bfl(?:y|ies|ied|ew)\b|lift|\bair\b|loft|high|sk(?:y|ies|ied)|under it|haul(?:s|ed) (?:it |that )?in",
     "LINEOUT": r"lin(?:e|es|ed|er)\b|rope|hard|scorch|smok|shot|sting|stung",
     "POPUP": r"pop",
     "FOUL_OUT": r"foul",
@@ -88,7 +88,7 @@ _ONLY = [
 
 _NOBODY = r"\b(?:nobody|no one|none|neither \w+)(?: (?:has|had|have|is|yet|even|else)){0,2} scor(?:es|ed|ing)\b"
 _SCORED = r"(?:scores|scored|(?:comes?|came) (?:home|around to score|in to score)|crosse[sd] the plate|trots home|walks home|races home)"
-_SCORING = r"\bscores\b|\bscored\b|score!|comes? (?:in|home|around) to score|crosses the plate|across the plate|runs? (?:is|are|comes?|came) in|brings? (?:him|them|\w+) (?:in|home)|drives? (?:him|them|\w+) (?:in|home)|(?<!no )\bruns? score\b"
+_SCORING = r"\bscores\b|\bscored\b|score!|comes? (?:in|home|around) to score|crosses the plate|across the plate|runs? (?:is|are|comes?|came) in|\b(?:brings?|drives?) (?!it |one |that |this |back )\w+ (?:in|home)\b|(?<!no )\bruns? score\b"
 _LOCATION = r"\b(?:left|right|center|left-center|right-center|centre)[- ]field\b|\b(?:to|into|toward|towards|in|through|down) (?:deep |shallow |straightaway |the )*(?:left|right|center|left-center|right-center)\b(?! (?:hand|now|away|here|there|off|back|on base|side of the ledger))|\b(?:left|right)-center\b|up the middle|down the line|\bthe gap\b|\bthe hole\b|\boff the wall|\bthe corner\b|(?:left|right|first-base|third-base) side\b"
 _FIELDER = r"\b(?:shortstop|(?:first|second|third) baseman|(?:left|right|center) fielder|back to the mound)\b|\bto short\b|\b(?:to|by) the catcher\b|\bcatcher (?:has|is under|circles|takes|makes|snags)"
 _POSITION = {
@@ -99,7 +99,7 @@ _POSITION = {
 _COUNT = r"\b(?:full count|payoff pitch|on (?:three|four|five|six|seven|eight|nine|ten|\d+) (?:straight )?pitches|first pitch\b|(?:two|three)-(?:and-)?(?:nothing|one|two) (?:pitch|count)|(?:oh|nothing)[- ]and[- ](?:one|two)|(?:one|two|three)[- ]and[- ](?:oh|nothing|one|two))\b"
 _PITCH = r"\b(?:fastball|curveball|curve|slider|change-?up|knuckle(?:ball|r)|sinker|cutter|splitter|spitball|screwball|forkball|miles an hour|mph)\b"
 _OVER = r"\bball ?game is over|\bgame is over|\bball ?game!|\bwalk-?off|\bthat's the ball ?game|\bwins? it\b|\bfinal score"
-_NEXT = r"\bbrings? up\b|\b(?:coming|comes) (?:up|to (?:bat|the plate))\b|\bon deck\b|\bdue up\b|\bup next\b|\bnext (?:up|batter|man)\b"
+_NEXT = r"\bbrings? up\b|\bhere comes?\b|\b(?:is|\w's) next\b|\b(?:coming|comes) (?:up(?! with| empty| short| big| throwing)|to (?:bat|the plate))\b|\bon deck\b|\bdue up\b|\bup next\b|\bnext (?:up|batter|man)\b"
 
 # Real announcers' best-known calls, which the voices must not borrow.
 _SIGNATURE = (
@@ -121,13 +121,28 @@ _TIED = r"\btied\b|\btie game\b|\bknotted\b|\ball even\b|\bdeadlock|\bties (?:it
 _IF = r"(?:\bto|\bcould|\bwould|\bmight|\bcan|\bif|\bno longer|\bnever|\bnot|n't|\bneeds?|\bwants?|\b(?:a|one|one more|another|any) run|\ba hit|\blooking for|\bhoping for|\bafter)(?: [\w'-]+){0,3} $"
 # "47 homers", "his doubles": nouns, not verbs.
 _COUNTED = r"(?:\d|" + "|".join([*_UNITS, *_TENS]) + r"|\bhis|\bmore|\bmany|\bof) $"
+# A margin: "up by two", "a one-run lead".
+_MARGIN = (
+    rf"\b(?:up|down|leads?|leading|trails?|trailing|ahead|behind|wins?|won|beats?) by (a|{_NUM})\b(?! (?:step|mile|stride))"
+    rf"|\b({_NUM})[- ]run (?:lead|advantage|cushion|edge|deficit|game|margin)\b"
+)
+_WINS = r"(?:takes? it|took it|prevails?|prevailed|come(?:s)? out on top|gets? the win|pulls? it out|holds? on)(?=[,.!]| in\b| by\b| \d|$)"
+# Other names in common use, by the last word of the club's own.
+_NICKNAMES = {
+    "yankees": ["yanks", "bombers"], "dodgers": ["bums"], "cardinals": ["cards", "redbirds"],
+    "athletics": ["a's"], "phillies": ["phils"], "pirates": ["bucs"], "indians": ["tribe"],
+    "cubs": ["cubbies"], "senators": ["nats"], "nationals": ["nats"], "orioles": ["o's"],
+    "red sox": ["sox", "bosox"], "white sox": ["sox", "chisox"], "diamondbacks": ["d-backs"],
+    "braves": ["bravos"], "royals": ["kc"], "blue jays": ["jays"], "devil rays": ["rays"],
+}
 _PAST = r"\bearlier\b|\blast time\b|\btime up\b|\blast (?:trip|at-bat)\b|\balready\b|\bback in\b|\bhad (?:\w+ed|been|gone|hit|a|an|his|two|three|four)\b|\bmoments? ago\b|\bbefore that\b"
 
 
 def normalize(text: str) -> str:
     text = unicodedata.normalize("NFKD", text)
     text = "".join(c for c in text if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", text.replace("\u2019", "'").replace("\u2014", " - ")).strip().lower()
+    text = re.sub(r"\s+", " ", text.replace("\u2019", "'").replace("\u2014", " - ")).strip().lower()
+    return re.sub(r"\bst\. (?=\w)", "st ", text)  # "St. Louis" does not end a sentence
 
 
 def _value(word: str) -> int:
@@ -216,7 +231,8 @@ def _check_numbers(text: str, known: Known) -> List[str]:
     name there ("A .269 hitter, and ..."), it may refer back to anyone in the call.
     """
     problems = []
-    whole = normalize(text)
+    years = {n[2:] for n in known.numbers if re.fullmatch(r"(?:18|19|20)\d\d", n)}
+    whole = re.sub(r"'(\d\d)\b", lambda y: "" if y.group(1) in years else y.group(), normalize(text))
     everyone = {p for p in known.people if _said(p, whole)}
     for sentence in re.split(r"(?<=[a-z0-9])[.!?;](?=\s|$)", whole):
         # A runner on third is "ninety feet away": geometry, not a statistic.
@@ -256,9 +272,11 @@ class _Teams:
             if re.match(r"\d{4} ", name):  # one club, two seasons: the year tells them apart
                 words.append({name[:4], "'" + name[2:4]})
                 continue
-            parts = name.split()
-            cut = -2 if parts[-1] in ("sox", "jays", "stockings") and len(parts) > 2 else -1
-            words.append({" ".join(parts[cut:]), " ".join(parts[:cut])} - {""})
+            parts = name.split(" of ")[0].split()  # "Los Angeles Angels of Anaheim"
+            cut = -2 if parts[-1] in ("sox", "jays", "stockings") and len(parts) > 2 \
+                or parts[-2:] == ["devil", "rays"] else -1
+            club = " ".join(parts[cut:])
+            words.append({club, " ".join(parts[:cut]), *_NICKNAMES.get(club, [])} - {""})
         self._words = [words[0] - words[1], words[1] - words[0]]
 
     def pattern(self, i: int) -> str:
@@ -300,6 +318,21 @@ def _check_score(t: str, names: List[str], before: Optional[List[int]], after: L
         mentions = teams.mentions(sentence)
         allowed = scores(at)
         leaders = {_leader(s) for s in allowed}
+        totals = re.search(r"\bhits?\b|\berrors?\b", sentence)  # not the score
+
+        margins = {abs(s[0] - s[1]) for s in ([after] if before is None else [before, after])}
+        for m in _claims(_MARGIN, sentence):
+            said = m.group(1) or m.group(2)
+            if recap and not re.match(r"wins?|won|beats?", m.group()):
+                continue
+            if (1 if said == "a" else _value(said)) not in margins:
+                problems.append(f'The margin is not "{m.group()}".')
+        for i in (0, 1):
+            for m in re.finditer(rf"\b{teams.pattern(i)}(?: \w+)? {_WINS}", sentence):
+                if over and i not in leaders:
+                    problems.append(f'"{m.group()}" names the wrong winner.')
+                elif not over and not m.group().endswith((" hold on", " holds on")):
+                    problems.append("Nobody has won; the game is not over.")
 
         for verb, sign in [(m, 0) for m in _claims(_LEAD, sentence)] + [
                 (m, 1) for m in _claims(_TRAIL, sentence)]:
@@ -321,7 +354,7 @@ def _check_score(t: str, names: List[str], before: Optional[List[int]], after: L
             pair = sorted((_value(m.group(1)), _value(m.group(2))))
             here = [s for s in scores(at + m.start()) if sorted(s) == pair]
             if not here:
-                if pair not in others:
+                if pair not in others or not totals:
                     problems.append(f'The score is not "{m.group()}".')
                 continue
             if pair[0] == pair[1] or re.search(_TRAIL, sentence):
@@ -341,7 +374,7 @@ def _check_score(t: str, names: List[str], before: Optional[List[int]], after: L
         for i in (0, 1):  # "Yankees 4, Dodgers 1"
             for m in re.finditer(rf"\b{teams.pattern(i)},? ({_NUM}),? (?:and )?(?:the )?{teams.pattern(1 - i)},? ({_NUM})\b", sentence):
                 said = [_value(m.group(1)), _value(m.group(2))]
-                if (said if i == 0 else said[::-1]) not in [*allowed, *raw_others]:
+                if (said if i == 0 else said[::-1]) not in [*allowed, *(raw_others if totals else [])]:
                     problems.append(f'"{m.group()}" is not the score.')
     return problems
 
@@ -416,6 +449,11 @@ def _check_people(t: str, m: Moment, known: Known, result_at: int) -> List[str]:
                     or (m["outcome"] in _CONTACT and who == normalize(m["batter_last"]) and base == 0 and "throw" in t)
                 if not fine:
                     problems.append(f"{who.title()} is not on {hit.group(1)}.")
+            before, now = (bases.index(who) if who in bases else -1 for bases in at)
+            if re.search(rf"{name},?{filler} (?:in|into|to) scoring position\b", t) and max(before, now) < 1:
+                problems.append(f"{who.title()} is not in scoring position.")
+            if re.search(rf"{name} (?:advances|moves up|moves over)\b", t) and now <= before and who not in scored:
+                problems.append(f"{who.title()} did not move up.")
         else:  # a fielder may be "at first", but only a runner is "on" it
             if re.search(rf"{name},?(?: is| still| now)* on (?:first|second|third)\b", t):
                 problems.append(f"{who.title()} is not on base.")
@@ -440,7 +478,7 @@ def _areas(phrase: str) -> Set[str]:
     return areas
 
 
-def _check_where(t: str, m: Moment) -> List[str]:
+def _check_where(t: str, m: Moment, known: Known) -> List[str]:
     """Location and fielder may be named only if given, and must agree."""
     problems = []
     location, fielder = m["hit_location"], m["fielder"]
@@ -451,6 +489,15 @@ def _check_where(t: str, m: Moment) -> List[str]:
             problems.append(f'"{hit.group()}" is wrong: the ball went to {location}.')
     if re.search(r"\bpulls? (?:it|one|that)|\bpulled\b|opposite[- ]field|the other way", t):
         problems.append("Do not say the ball was pulled or hit the other way.")
+
+    who = normalize(m.get("fielder_last") or "")
+    for person in known.people - {who, normalize(m["pitcher_last"]) if fielder == "P" else who}:
+        name = rf"{re.escape(person)}(?![\w-])"
+        hit = re.search(rf"\b(?:ground|flie|fly|line|pop|bounce|roll|chop|tap|lift|hit)\w* (?:it |one |out |up |back |softly |weakly |hard |right |high |a \w+ )*to {name}", t)
+        if not hit and m["outcome"] in ("FLYOUT", "LINEOUT", "POPUP", "FOUL_OUT"):
+            hit = re.search(rf"\b{name},?(?: \w+){{0,2}} (?:has it|makes the (?:play|catch|grab)|gloves it|squeezes it|under it|hauls it in)\b", t)
+        if hit and person != normalize(m["batter_last"]):
+            problems.append(f"{person.title()} did not field it" + (f"; {m['fielder_last']} did." if who else "."))
 
     allowed = {fielder}
     if fielder and m["outcome"] in ("GROUNDOUT", "GIDP", "REACHED_ON_ERROR", "INFIELD_SINGLE"):
@@ -472,11 +519,42 @@ def _check_next(t: str, m: Moment) -> List[str]:
         if not _claims(_NEXT, sentence):
             continue
         if due:
-            if not _said(m["last_names"].get(due, due), sentence) and "top of the order" not in sentence:
+            named = [due, *(m["scored"] if "here come" in sentence else [])]
+            if not any(_said(m["last_names"].get(p, p), sentence) for p in named) and "top of the order" not in sentence:
                 return [f"{due} bats next."]
-        elif not _Teams(m["teams"]).mentions(sentence):
+        elif not _Teams(m["teams"]).mentions(sentence) and not (
+                "here come" in sentence and any(_said(m["last_names"].get(p, p), sentence) for p in m["scored"])):
             return ["Do not say who bats next; it was not given."]
     return []
+
+
+def _check_history(t: str, m: Moment, known: Known) -> List[str]:
+    """The pitcher's strikeouts and walks, and the batter's earlier times up."""
+    problems = []
+    pitcher = re.escape(normalize(m["pitcher_last"]))
+    for word in ("strikeout", "walk"):
+        real = re.search(rf"(\d+) {word}", m["pitcher_today"])
+        if not real:
+            continue
+        for hit in re.finditer(
+                rf"\b({_NUM}) {word}s? (?:now |today )?(?:for|by) {pitcher}\b|\b{pitcher},? (?:now )?(?:has|with) ({_NUM}) {word}s?\b"
+                rf"|\b({_ORD}) {word} (?:of the (?:day|game|afternoon|night) )?(?:for|by) {pitcher}\b|\b{pitcher}'s ({_ORD}) {word}\b", t):
+            said = hit.group(1) or hit.group(2)
+            said = _value(said) if said else _ordinal(hit.group(3) or hit.group(4))
+            if said != int(real.group(1)) and said < 10:
+                problems.append(f"{m['pitcher_last']} has {real.group(0)}{'' if real.group(1) == '1' else 's'} today.")
+
+    if "earlier" in m:
+        batter = normalize(m["batter_last"])
+        for clause in re.split(r"[.!?;](?=\s|$)", t):
+            if {p for p in known.people if _said(p, clause)} - {normalize(m["pitcher_last"])} != {batter}:
+                continue  # someone else may be the one who did it
+            for hit in re.finditer(
+                    rf"\b(singled|doubled|tripled|homered|walked)\b(?: [\w'-]+){{0,4}}? in the ({_ORD})", clause):
+                verb = "singled|infield single" if hit.group(1) == "singled" else hit.group(1)
+                if not any(re.search(verb, e) and f"in the {_ordinal(hit.group(2))}" in e for e in m["earlier"]):
+                    problems.append(f'{m["batter_last"]} was not "{hit.group()}".')
+    return problems
 
 
 def _check_today(t: str, m: Moment) -> List[str]:
@@ -579,5 +657,6 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
     problems += _check_people(now, m, known, result_at)
     problems += _check_score(now, m["teams"], m["score_before"], m["score_after"], result_at, m["game_over"])
     problems += _check_today(now, m)
-    problems += _check_where(now, m)
+    problems += _check_where(now, m, known)
+    problems += _check_history(t, m, known)
     return list(dict.fromkeys(problems))

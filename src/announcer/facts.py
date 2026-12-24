@@ -271,13 +271,13 @@ class GameReporter:
         b = state.base_state
         return [self._names(r) if r else None for r in (b.first, b.second, b.third)]
 
-    def _fielder_name(self, team: Team, position: Optional[str], pitcher_id: str) -> Optional[str]:
+    def _fielder_id(self, team: Team, position: Optional[str], pitcher_id: str) -> Optional[str]:
         """Who is playing ``position`` (an abbreviation such as "SS")."""
         if position == "P":
-            return self._names(pitcher_id)
+            return pitcher_id
         for slot in team.lineup.slots:
             if position and getattr(slot.position, "abbreviation", None) == position:
-                return self._names(slot.player_id)
+                return slot.player_id
         return None
 
     @staticmethod
@@ -434,6 +434,7 @@ class GameReporter:
         bat_before, field_before = before.batting_team_score, before.fielding_team_score
         bat_after = bat_before + runs
         fielder = getattr(result, "fielder", None)
+        fielder_id = self._fielder_id(self.home if top else self.away, fielder, pitcher_id)
         notes = []
         if earlier:
             notes.append(f"Earlier today {batter} " + ", ".join(earlier) + ".")
@@ -491,7 +492,9 @@ class GameReporter:
             "score_after": [after.away_score, after.home_score],
             "hit_location": getattr(result, "hit_location", None),
             "fielder": fielder,
-            "fielder_name": self._fielder_name(self.home if top else self.away, fielder, pitcher_id),
+            "earlier": earlier,
+            "fielder_name": self._names(fielder_id) if fielder_id else None,
+            "fielder_last": self._names.last(fielder_id) if fielder_id else None,
             "batter_before": batter_before,
             "batter_today": self._today(bat_key),
             "pitcher_today": self._pitcher_line(pit_key),

@@ -49,11 +49,11 @@ class CommentaryStore:
 
     def put(self, key: str, text: str, source: str) -> None:
         with self._lock:
-            self._db.execute(
-                "INSERT OR REPLACE INTO calls (key, text, source) VALUES (?, ?, ?)",
-                (key, text, source),
-            )
-            self._db.commit()
+            with self._db:  # commits, or rolls back on an error
+                self._db.execute(
+                    "INSERT OR REPLACE INTO calls (key, text, source) VALUES (?, ?, ?)",
+                    (key, text, source),
+                )
 
     @contextmanager
     def making(self, key: str) -> Iterator[None]:

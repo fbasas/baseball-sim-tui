@@ -16,6 +16,8 @@ PRICES = {
 _HAIKU_TIER = 100_000
 
 _MAX_TOKENS = 4000   # thinking counts toward this; calls are ~100 tokens
+# The HTTP library's errors for a connection that was never made.
+_NEVER_SENT = {"ConnectError", "ConnectTimeout", "PoolTimeout", "ProxyError", "UnsupportedProtocol"}
 _TIMEOUT = 30        # seconds; the median reply took 1.5
 
 DEFAULT_MODEL = "claude-opus-5-6"  # Fred's choice after comparing all three on one game
@@ -112,8 +114,12 @@ class ClaudeModel:
             raise ModelError(f"{type(exc).__name__}: {exc}", fatal=True) from exc
         except anthropic.APIStatusError as exc:
             raise ModelError(f"{type(exc).__name__}: {exc}") from exc
-        except anthropic.APIConnectionError as exc:  # timeouts too: it may have been answered
-            raise ModelError(f"{type(exc).__name__}: {exc}", cost=self.ceiling(system, messages)) from exc
+        except anthropic.APIConnectionError as exc:
+            # Once sent, a request may have been answered and billed. If no
+            # connection was ever made, it cost nothing.
+            unsent = type(exc.__cause__).__name__ in _NEVER_SENT
+            cost = 0.0 if unsent else self.ceiling(system, messages)
+            raise ModelError(f"{type(exc).__name__}: {exc}", cost=cost) from exc
         except (TypeError, anthropic.AnthropicError) as exc:  # no credentials found
             raise ModelError(f"{type(exc).__name__}: {exc}", fatal=True) from exc
         except Exception as exc:  # such as a proxy's page in place of a reply

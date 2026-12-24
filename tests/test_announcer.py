@@ -57,7 +57,8 @@ def cast(*people):
 INTRO = {
     "kind": "intro", "weight": "notable", "park": "",
     "cast": {
-        "away": cast(("Snider", "Duke Snider, 42 HR, .309"), ("Newcombe", "Don Newcombe, 20 wins, 5 losses")),
+        "away": cast(("Snider", "Duke Snider, 42 HR, .309"), ("Reese", "Pee Wee Reese"), ("Hodges", "Gil Hodges"),
+                     ("Furillo", "Carl Furillo"), ("Newcombe", "Don Newcombe, 20 wins, 5 losses")),
         "home": cast(("Ruth", "Babe Ruth, 60 HR, .356"), ("Gehrig", "Lou Gehrig, 47 HR, .373")),
     },
 }
@@ -66,6 +67,9 @@ SINGLE = dict(outcome="SINGLE", what="Gehrig singled to the outfield.", outs_aft
 SWINGING = dict(outcome="STRIKEOUT_SWINGING", what="Gehrig struck out swinging.")
 SAC_FLY = dict(outcome="SACRIFICE_FLY", what="Gehrig hit a sacrifice fly, caught for the out.", runs=1,
                scored=["Ruth"], bases_before=[None, None, "Ruth"], bases_after=[None] * 3, score_after=[1, 3])
+FLY = dict(outcome="FLYOUT", what="Gehrig flied out.", fielder="RF", fielder_name="Furillo", fielder_last="Furillo")
+TO_REESE = dict(fielder="SS", fielder_name="Reese", fielder_last="Reese")
+SEVEN_K = dict(pitcher_today="3 innings, 2 hits, 2 runs, 1 walk, 7 strikeouts")
 LEVEL = dict(score_before=[1, 1], score_after=[1, 1])
 INNING_OVER = dict(outs_before=2, outs_after=3, half_over=True)
 MEUSEL_DUE = dict(due="Meusel", last_names={"Gehrig": "Gehrig", "Ruth": "Ruth", "Meusel": "Meusel"})
@@ -111,6 +115,21 @@ class TestChecker:
         ("Gehrig grounds out. New York leads Brooklyn 2 to 1.", {}),
         ("Gehrig bounces out. That's 47 home runs of hitter, and Newcombe has beaten him twice.", {}),
         ("Gehrig grounds out. That's 20 wins all year for Newcombe, and he looks it.", {}),
+        ("Gehrig goes down swinging.", SWINGING),
+        ("Gehrig cuts and misses, and he's gone.", SWINGING),
+        ("Gehrig drives it into right field for a single.", {**SINGLE, "hit_location": "right field"}),
+        ("Gehrig sends it up, and Furillo hauls it in.", FLY),
+        ("Gehrig flies out to Furillo.", FLY),
+        ("Reese scoops it, throws to Hodges, and Gehrig is out.", TO_REESE),
+        ("Gehrig grounds out to Reese.", TO_REESE),
+        ("Gehrig singles, and that moves Ruth into scoring position.", SINGLE),
+        ("Gehrig grounds out, and it's still a one-run lead for the Yanks.", {}),
+        ("Gehrig grounds out. New York up by one.", {}),
+        ("Gehrig homers, and here comes Ruth ahead of him! 4 to 1.", HOMER),
+        ("Gehrig grounds out, and here comes Meusel.", MEUSEL_DUE),
+        ("Gehrig goes down swinging, the 7th strikeout for Newcombe.", {**SWINGING, **SEVEN_K}),
+        ("Gehrig, who doubled in the 2nd, grounds out.", {"earlier": ["doubled in the 2nd"]}),
+        ("Gehrig homers, and the Yankees take it, 3 to 1!", WALK_OFF),
         ("They scored twice in the top of the 2nd, and now Gehrig grounds out.", {}),
     ])
     def test_accepts_true_calls(self, text, changes):
@@ -163,6 +182,19 @@ class TestChecker:
         ("The Yankees win it on Gehrig's homer!", HOMER, "not over"),
         ("Gehrig grounds out. The Dodgers win.", {}, "wrong team"),
         ("Gehrig grounds out, and the Dodgers lead.", {}, "wrong team"),
+        ("Gehrig grounds out, and that moves Ruth into scoring position.", {}, "scoring position"),
+        ("Gehrig grounds out, and Ruth moves up.", {}, "did not move up"),
+        ("Gehrig grounds out. New York is up by two.", {}, "margin"),
+        ("Gehrig grounds out, and it's a three-run lead.", {}, "margin"),
+        ("Gehrig homers, and Brooklyn takes it, 3 to 1!", WALK_OFF, "wrong"),
+        ("Gehrig homers, and the Dodgers prevail!", WALK_OFF, "wrong winner"),
+        ("Gehrig grounds out to Reese.", {**TO_REESE, "fielder": "2B", "fielder_last": "Gilliam"}, "Gilliam did"),
+        ("Gehrig flies out to Snider.", FLY, "Furillo did"),
+        ("Gehrig grounds out, and here comes Lazzeri.", MEUSEL_DUE, "Meusel bats next"),
+        ("Gehrig goes down swinging, the 4th strikeout for Newcombe.", {**SWINGING, **SEVEN_K}, "7 strikeouts"),
+        ("Gehrig, who homered in the 2nd, grounds out.", {"earlier": ["doubled in the 2nd"]}, "was not"),
+        ("Gehrig grounds out, and the Yanks trail 2 to 1.", {}, "wrong team"),
+        ("Gehrig grounds out, and the Bums lead 2 to 1.", {}, "wrong team"),
         ("Gehrig bounces out, and Snider is on third.", {}, "not on base"),
         ("Gehrig singles, runners at the corners.", SINGLE, "first and third"),
         ("Gehrig singles, his 3rd hit today.", SINGLE, "1 hits"),
@@ -180,6 +212,10 @@ class TestChecker:
         ("The 1927 Yankees beat the 1955 Dodgers 3 to 2. Good night.", True),
         ("The Dodgers beat the Yankees 3 to 2. Good night.", False),
         ("Dodgers 3, Yankees 2. Good night.", False),
+        ("The Yankees win it, 13 to 8. Good night.", False),
+        ("Yankees 13, Dodgers 8. Good night.", False),
+        ("Yankees 3, Dodgers 2. New York had 13 hits to 8 for Brooklyn. Good night.", True),
+        ("Yankees 3, Dodgers 2. In hits it was 13 to 8. Good night.", True),
         ("The Yankees win it, 4 to 2. Good night.", False),
         ("Good night.", False),
     ])
@@ -189,6 +225,16 @@ class TestChecker:
         known = checker.Known(INTRO, m)
         known.numbers |= {"1927", "1955"}
         assert (checker.check(text, m, known) == []) is ok
+
+    @pytest.mark.parametrize("teams,wrong,right", [
+        (["St. Louis Cardinals", "Chicago Cubs"], "St. Louis trails", "St. Louis leads"),
+        (["Los Angeles Angels of Anaheim", "Seattle Mariners"], "The Angels trail", "The Angels lead"),
+        (["Boston Red Sox", "Chicago White Sox"], "The Red Sox trail", "The Red Sox lead"),
+    ])
+    def test_every_club_is_recognized(self, teams, wrong, right):
+        changes = dict(teams=teams, batting_team=teams[1], fielding_team=teams[0], score_before=[2, 1], score_after=[2, 1])
+        assert "wrong team" in " ".join(problems(f"Gehrig grounds out. {wrong} 2 to 1.", **changes))
+        assert problems(f"Gehrig grounds out. {right} 2 to 1.", **changes) == []
 
     def test_earlier_numbers_may_be_recalled(self):
         m = play()
@@ -376,6 +422,9 @@ class TestClaudeModel:
     def test_a_timeout_is_charged_and_a_refused_key_is_not(self):
         anthropic = pytest.importorskip("anthropic")
         request = SimpleNamespace()
+        offline = anthropic.APIConnectionError(request=request)
+        offline.__cause__ = type("ConnectError", (Exception,), {})()
+        assert self.ask(offline).cost == 0
         assert self.ask(anthropic.APITimeoutError(request)).cost > 0
         refused = anthropic.AuthenticationError("no", response=SimpleNamespace(request=request, status_code=401, headers={}), body=None)
         error = self.ask(refused)
