@@ -8,11 +8,6 @@ output is an original voice rather than an impression of a person.
 from dataclasses import dataclass
 from typing import Dict
 
-# Part of every saved call's key. Bump it when the prompt, the facts format or
-# a style changes, so stale commentary is not replayed.
-PROMPT_VERSION = 1
-
-
 @dataclass(frozen=True)
 class Style:
     key: str
@@ -71,6 +66,7 @@ THE FACTS ARE FINAL
 - Statistics and biography may come only from the cast list and the moments. A famous nickname is fine. No other facts from memory.
 - Each season line covers that player's whole season, so speak of it as the kind of year they have had, not as numbers up to today.
 - Write statistics and any number of ten or more in figures: .356, 47 home runs, 12 in a row. Say a score as figures with "to": 3 to 2.
+- Do not say who bats next; you are not told.
 - When a moment has an instruction marked CAREFUL, follow it without mentioning it.
 
 CALLING THE GAME

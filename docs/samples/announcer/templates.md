@@ -6,233 +6,233 @@ Good day, everyone. The 1955 Brooklyn Dodgers meet the 1927 New York Yankees at 
 
 A big swing and a miss for Snider. He's struck out.
 
-Ball four -- Campanella takes his base.
+Campanella works a walk.
 
-The ump calls it -- strike three! Furillo shakes his head.
+Strike three, called! Furillo stood there frozen.
 
-High fly ball... settling under it... caught! Hodges is out.
+Hodges flies out to Meusel, the left fielder.
 
 ## Bottom of inning 1: New York Yankees batting
 
-Combs bounces one to second. Easy out.
+Combs grounds it to Gilliam, the second baseman. Out.
 
-A sharp single by Ruth!
+Base hit for Ruth!
 
-Groundball -- pivot -- throw! Double play! Gehrig grounds into two.
+Gehrig bounces into a rally-killing double play.
 
 ## Top of inning 2: Brooklyn Dodgers batting
 
-The umpire rings him up! Zimmer watches strike three go by.
+Punch him out! Zimmer caught staring at strike three.
 
-Reese shows patience and draws a free pass.
+A walk issued to Reese. Runner aboard.
 
-Robinson rolls one to second -- turn two! Double play!
+Robinson hits into a double play! Two down on that one.
 
 ## Bottom of inning 2: New York Yankees batting
 
-A line shot by Meusel -- caught! Tough luck.
+A line drive from Meusel, caught by Hodges, the first baseman.
 
-Lazzeri bounces one to second. Easy out.
+Lazzeri grounds it to Newcombe, the pitcher. Out.
 
-Koenig lines one into the outfield for a base hit!
+Base hit for Koenig!
 
-High fly ball... settling under it... caught! Grabowski is out.
+Grabowski flies out to Amoros, the left fielder.
 
 ## Top of inning 3: Brooklyn Dodgers batting
 
-Gilliam pops one straight up. The catcher has it. Out.
+A pop-up from Gilliam, caught by Gehrig, the first baseman.
 
-Amoros bounces one to second. Easy out.
+Amoros grounds it to Dugan, the third baseman. Out.
 
-High fly ball... settling under it... caught! Snider is out.
+In the air to Ruth, the right fielder, and Snider is out.
 
 ## Bottom of inning 3: New York Yankees batting
 
-Collins skies one -- the catcher circles under it. Pop out.
+A pop-up from Collins, caught by Reese, the shortstop.
 
 A sharp single by Dugan!
 
-Routine grounder -- Combs is retired at first.
+On the ground to Gilliam, the second baseman, and Combs is out.
 
-Ruth shows patience and draws a free pass.
+Ball four -- Ruth takes his base.
 
-Gehrig bounces one to second. Easy out.
+Gehrig grounds it to Reese, the shortstop. Out.
 
 ## Top of inning 4: Brooklyn Dodgers batting
 
-High fly ball... settling under it... caught! Campanella is out.
+In the air to Meusel, the left fielder, and Campanella is out.
 
-Furillo bounces one to second. Easy out.
+Furillo grounds it to Lazzeri, the second baseman. Out.
 
-Routine grounder -- Hodges is retired at first.
+On the ground to Koenig, the shortstop, and Hodges is out.
 
 ## Bottom of inning 4: New York Yankees batting
 
-Routine grounder -- Meusel is retired at first.
+On the ground to Robinson, the third baseman, and Meusel is out.
 
-Lazzeri crushes one! No doubt about it -- home run! Brooklyn Dodgers 0, New York Yankees 1.
+Off the bat of Lazzeri -- and that's a no-doubter! Home run! Brooklyn Dodgers 0, New York Yankees 1.
 
-Routine grounder -- Koenig is retired at first.
+Koenig grounds it to Gilliam, the second baseman. Out.
 
-Grabowski hits one over the outfielder's head! He'll coast into third!
+Blazing speed from Grabowski! That's a triple!
 
-Newcombe blows one by Collins. Strike three, swinging!
+Collins swings and misses! Strike three!
 
 ## Top of inning 5: Brooklyn Dodgers batting
 
-Swinging strike three -- Zimmer heads back to the dugout.
+A big swing and a miss for Zimmer. He's struck out.
 
-Ball four -- Reese takes his base.
+That's ball four. Reese earns a walk.
 
-Robinson reaches on an error!
+That's an error! Robinson is aboard!
 
-Gilliam rolls one to second -- turn two! Double play!
+Gilliam bounces into a rally-killing double play.
 
 ## Bottom of inning 5: New York Yankees batting
 
-A screaming liner by Dugan -- but it's snared! What a catch!
+Dugan lines out to Hodges, the first baseman.
 
-A sharp single by Combs!
+Combs singles!
 
-A lazy fly ball to center. Ruth is retired.
+Ruth flies out to Snider, the center fielder.
 
-Gehrig lines one into the outfield for a base hit!
+Base hit for Gehrig!
 
-Meusel lines out to the shortstop.
+A line drive from Meusel, caught by Reese, the shortstop.
 
 ## Top of inning 6: Brooklyn Dodgers batting
 
-Routine grounder -- Amoros is retired at first.
+On the ground to Koenig, the shortstop, and Amoros is out.
 
-Snider gets under one and lifts it to the outfield. Caught.
+In the air to Combs, the center fielder, and Snider is out.
 
-A line shot by Campanella -- caught! Tough luck.
+A line drive from Campanella, caught by Ruth, the right fielder.
 
 ## Bottom of inning 6: New York Yankees batting
 
-Newcombe blows one by Lazzeri. Strike three, swinging!
+Lazzeri swings and misses! Strike three!
 
-Base hit for Koenig! He ropes one into left.
+Koenig singles!
 
-Grabowski flies out to center.
+Grabowski flies out to Snider, the center fielder.
 
-That was right on the black. Collins goes down looking.
+Collins is rung up on a borderline pitch. Strikeout looking.
 
 ## Top of inning 7: Brooklyn Dodgers batting
 
-A line shot by Furillo -- caught! Tough luck.
+A line drive from Furillo, caught by Lazzeri, the second baseman.
 
-Hodges smokes one, but it's caught! Liner right at the fielder.
+Hodges lines out to Combs, the center fielder.
 
-Zimmer fights one off and drops it into right for a single.
+Zimmer singles!
 
-Base hit for Reese! He ropes one into left.
+Reese singles!
 
-Hard-hit ball, but right at somebody. Robinson is out on a liner.
+Robinson lines out to Ruth, the right fielder.
 
 ## Bottom of inning 7: New York Yankees batting
 
-Dugan splits the outfielders! Stand-up double!
+That's a double for Dugan!
 
 Pitching change for Brooklyn Dodgers: Hughes comes in for Newcombe.
 
-Combs bounces one to second. Easy out.
+On the ground to Campanella, the catcher, and Combs is out.
 
-Bobbled! Ruth takes advantage of the error.
+Error on the play! Ruth reaches safely.
 
-Gehrig lays off the low one. That's a walk.
+A base on balls for Gehrig. Good eye at the plate.
 
-Meusel bounces one to second. Easy out.
+On the ground to Gilliam, the second baseman, and Meusel is out.
 
-Lazzeri gets under one and lifts it to the outfield. Caught.
+In the air to Amoros, the left fielder, and Lazzeri is out.
 
 ## Top of inning 8: Brooklyn Dodgers batting
 
-A line shot by Gilliam -- caught! Tough luck.
+A line drive from Gilliam, caught by Ruth, the right fielder.
 
-Swing and a drive! Amoros puts one over the wall! Brooklyn Dodgers 1, New York Yankees 1.
+Amoros connects and it's GONE! Brooklyn Dodgers 1, New York Yankees 1.
 
 A sharp single by Snider!
 
 Pitching change for New York Yankees: Moore comes in for Hoyt.
 
-Campanella gets under one and lifts it to the outfield. Caught.
+In the air to Ruth, the right fielder, and Campanella is out.
 
-Furillo lines one into the outfield for a base hit!
+A sharp single by Furillo!
 
-Strike three, called! Hodges stood there frozen.
+The umpire rings him up! Hodges watches strike three go by.
 
 ## Bottom of inning 8: New York Yankees batting
 
-Koenig bounces one to second. Easy out.
+On the ground to Gilliam, the second baseman, and Koenig is out.
 
 Paschal will bat for Grabowski.
 
-High fly ball... settling under it... caught! Paschal is out.
+In the air to Amoros, the left fielder, and Paschal is out.
 
-A line shot by Collins -- caught! Tough luck.
+Collins lines out to Hodges, the first baseman.
 
 Kellert will bat for Zimmer.
 
 ## Top of inning 9: Brooklyn Dodgers batting
 
-Kellert slaps one through the infield. Single!
+A sharp single by Kellert!
 
-Groundball -- pivot -- throw! Double play! Reese grounds into two.
+There's the double play! Reese kills the rally.
 
-Robinson smokes one, but it's caught! Liner right at the fielder.
+Robinson lines out to Koenig, the shortstop.
 
 ## Bottom of inning 9: New York Yankees batting
 
-A high bouncer to third -- Dugan beats the throw! Infield hit!
+Dugan puts one on the ground and outruns it! Single!
 
 Pitching change for Brooklyn Dodgers: Labine comes in for Hughes.
 
-Combs gets under one and lifts it to the outfield. Caught.
+Combs flies out to Amoros, the left fielder.
 
-A line shot by Ruth -- caught! Tough luck.
+Ruth lines out to Furillo, the right fielder.
 
-A screaming liner by Gehrig -- but it's snared! What a catch!
+A line drive from Gehrig, caught by Furillo, the right fielder.
 
 ## Top of inning 10: Brooklyn Dodgers batting
 
-Gilliam goes around on a breaking ball. Strikeout!
+Gilliam swings and misses! Strike three!
 
-A line shot by Amoros -- caught! Tough luck.
+A line drive from Amoros, caught by Lazzeri, the second baseman.
 
-Snider smokes one, but it's caught! Liner right at the fielder.
+Snider lines out to Combs, the center fielder.
 
 ## Bottom of inning 10: New York Yankees batting
 
-Meusel goes around on a breaking ball. Strikeout!
+Meusel swings and misses! Strike three!
 
-Ground ball... through the infield! Single for Lazzeri!
+Lazzeri singles!
 
-Labine blows one by Koenig. Strike three, swinging!
+Koenig swings and misses! Strike three!
 
-Paschal bounces one to second. Easy out.
+Paschal grounds it to Labine, the pitcher. Out.
 
 ## Top of inning 11: Brooklyn Dodgers batting
 
 A sharp single by Campanella!
 
-High fly ball... settling under it... caught! Furillo is out.
+In the air to Meusel, the left fielder, and Furillo is out.
 
-The outfielder can't run that one down! Hodges pulls into third with a triple! Brooklyn Dodgers 2, New York Yankees 1.
+Hodges tripled. Campanella scored. Brooklyn Dodgers 2, New York Yankees 1.
 
-Moore blows one by Kellert. Strike three, swinging!
+A big swing and a miss for Kellert. He's struck out.
 
-Ground ball to the second baseman -- flip to first. Reese is out.
+On the ground to Lazzeri, the second baseman, and Reese is out.
 
 ## Bottom of inning 11: New York Yankees batting
 
-Collins lines one into the outfield for a base hit!
+Collins singles!
 
-Dugan beats it into the ground. Fielded and thrown out at first.
+Dugan grounds it to Gilliam, the second baseman. Out.
 
-A line shot by Combs -- caught! Tough luck.
+A line drive from Combs, caught by Gilliam, the second baseman.
 
-Ruth gets all of it! Way back... GONE! Brooklyn Dodgers 2, New York Yankees 3. The game is over in the 11th.
+Ruth drives one deep... it's out of here! Home run! Brooklyn Dodgers 2, New York Yankees 3. The game is over in the 11th.
 
 ## Sign-off
 

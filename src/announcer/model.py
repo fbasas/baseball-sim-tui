@@ -15,11 +15,17 @@ PRICES = {
 # nine-inning game stays far below it.
 _HAIKU_TIER = 100_000
 
+_MAX_TOKENS = 4000   # thinking counts toward this; calls are ~100 tokens
+_TIMEOUT = 30        # seconds; the median reply took 1.5
+
 DEFAULT_MODEL = "claude-opus-5-6"  # Fred's choice after comparing all three on one game
 
 
 class ModelError(Exception):
-    """The model could not produce a call. ``fatal`` means stop asking."""
+    """The model could not produce a call. ``fatal`` means stop asking.
+
+    ``cost`` is what it cost, or the most it can have cost when that is unknown.
+    """
 
     def __init__(self, message: str, fatal: bool = False, cost: float = 0.0):
         super().__init__(message)
@@ -56,6 +62,14 @@ class ClaudeModel:
         self.name, self.effort = name, effort
         self._client = client
 
+    def ceiling(self, system: str, messages: List[dict]) -> float:
+        """The most one request can cost: nothing cached and a full-length reply."""
+        characters = len(system) + sum(len(m["content"]) for m in messages)
+        return cost_of(self.name, {
+            "input": 0, "cache_write": int(characters / 2.5) + 100, "cache_read": 0,
+            "output": _MAX_TOKENS,
+        })
+
     def _connect(self):
         if self._client is None:
             try:
@@ -67,17 +81,25 @@ class ClaudeModel:
             # ANNOUNCER_API_KEY keeps this app's key apart from other tools that
             # read ANTHROPIC_API_KEY. Without it, the SDK looks in its usual places.
             key: Optional[str] = os.environ.get("ANNOUNCER_API_KEY")
-            self._client = anthropic.Anthropic(api_key=key, timeout=60) if key else anthropic.Anthropic(timeout=60)
+            # No automatic retries: each one that times out may be billed unseen.
+            options = {"timeout": _TIMEOUT, "max_retries": 0, **({"api_key": key} if key else {})}
+            self._client = anthropic.Anthropic(**options)
         return self._client
 
     def reply(self, system: str, messages: List[dict]) -> Reply:
-        client = self._connect()
+        """Ask for one call. Raises only ``ModelError``."""
+        try:
+            client = self._connect()
+        except ModelError:
+            raise
+        except Exception as exc:  # a missing or broken credentials profile
+            raise ModelError(f"{type(exc).__name__}: {exc}", fatal=True) from exc
         import anthropic
 
         try:
             response = client.messages.create(
                 model=self.name,
-                max_tokens=4000,  # thinking counts toward this; calls are ~100 tokens
+                max_tokens=_MAX_TOKENS,
                 system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
                 cache_control={"type": "ephemeral"},
                 output_config={"effort": self.effort},
@@ -88,18 +110,25 @@ class ClaudeModel:
             anthropic.NotFoundError, anthropic.BadRequestError,
         ) as exc:
             raise ModelError(f"{type(exc).__name__}: {exc}", fatal=True) from exc
-        except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
+        except anthropic.APIStatusError as exc:
             raise ModelError(f"{type(exc).__name__}: {exc}") from exc
+        except anthropic.APIConnectionError as exc:  # timeouts too: it may have been answered
+            raise ModelError(f"{type(exc).__name__}: {exc}", cost=self.ceiling(system, messages)) from exc
         except (TypeError, anthropic.AnthropicError) as exc:  # no credentials found
             raise ModelError(f"{type(exc).__name__}: {exc}", fatal=True) from exc
+        except Exception as exc:  # such as a proxy's page in place of a reply
+            raise ModelError(f"{type(exc).__name__}: {exc}", cost=self.ceiling(system, messages)) from exc
 
-        u = response.usage
-        usage = {
-            "input": u.input_tokens, "output": u.output_tokens,
-            "cache_write": u.cache_creation_input_tokens or 0,
-            "cache_read": u.cache_read_input_tokens or 0,
-        }
-        cost = cost_of(self.name, usage)
+        try:
+            u = response.usage
+            usage = {
+                "input": u.input_tokens, "output": u.output_tokens,
+                "cache_write": u.cache_creation_input_tokens or 0,
+                "cache_read": u.cache_read_input_tokens or 0,
+            }
+            cost = cost_of(self.name, usage)
+        except (AttributeError, TypeError) as exc:
+            raise ModelError("the reply was not a message", cost=self.ceiling(system, messages)) from exc
         # A refusal or a cut-off reply is not a call. The templates cover it.
         if response.stop_reason != "end_turn":
             raise ModelError(f"stopped early: {response.stop_reason}", cost=cost)

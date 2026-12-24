@@ -32,14 +32,19 @@ To use it in an app:
 
 ```python
 reporter = GameReporter(away_team, home_team, background)
-announcer = Announcer("storyteller", ClaudeModel(), CommentaryStore(), budget=1.50)
+announcer = Announcer("storyteller", ClaudeModel(), CommentaryStore(daily_cap=10), budget=1.50, game=game_id)
 line = announcer.call(reporter.play(before, result, after, batter_id, pitcher_id)).text
 ```
 
 - **The simulator has the last word.** Each call is checked against the facts
-  (result, runs, outs, runners, score, location, fielder, statistics). A call that
-  fails gets one retry, then a template. The rules catch most contradictions,
-  not every possible one.
+  (result, runs, outs, inning, named runners, score, who leads or wins,
+  location, fielder, and whose statistics they are). A call that fails gets one
+  retry, then a template. These are word rules, so an oddly worded mistake, or
+  one about an earlier play, can still get through.
+- **Spending is capped.** `budget` is dollars per `game`, added up in the store
+  over every listener and restart. `daily_cap` limits all games together. A
+  request goes out only if its worst case fits, and one that times out counts as
+  its worst case.
 - **Replays are free.** Finished calls are saved in `data/commentary.sqlite`.
 - **It never blocks a game.** With no key, no network or no budget left, the
   templates in `src/game/narrative.py` take over.

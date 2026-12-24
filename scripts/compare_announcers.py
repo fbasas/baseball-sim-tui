@@ -18,6 +18,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from uuid import uuid4
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
@@ -61,7 +62,8 @@ REVIEW_SCHEMA = {
 
 
 def announce(name, moments, style, store, budget):
-    announcer = Announcer(style, ClaudeModel(name), store, budget)
+    # A new name each run: here the budget is for the run, not the game.
+    announcer = Announcer(style, ClaudeModel(name), store, budget, game=f"compare {name} {uuid4()}")
     calls, seconds = [], []
     for i, moment in enumerate(moments, 1):
         started = time.monotonic()
