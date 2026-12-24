@@ -37,6 +37,7 @@ _BALL_TYPES = {
     "BG": "bunt", "BP": "bunt pop-up", "BL": "bunt line drive", "BF": "bunt pop-up",
     "G": "ground ball", "L": "line drive", "P": "pop-up", "F": "fly ball",
 }
+_UNKNOWN_FIELDERS = "99"  # Retrosheet's code for an unrecorded fielding play
 _BALL_RE = re.compile(r"^(BG|BP|BL|BF|G|L|P|F)(\d*)")
 
 
@@ -67,10 +68,10 @@ def _ball(modifiers: List[str]):
 
 
 def _fielders(basic: str) -> str:
-    """'64(1)3' -> '6-4-3'."""
+    """'64(1)3' -> '6-4-3'; '' when Retrosheet does not know (99)."""
     digits = re.sub(r"\([^)]*\)|E\d", "", basic)
     digits = re.match(r"\d*", digits).group()
-    return "-".join(digits)
+    return "" if _UNKNOWN_FIELDERS in digits else "-".join(digits)
 
 
 def _error_by(text: str) -> Optional[str]:
@@ -136,7 +137,7 @@ def describe_play(
 
     if outcome in _HIT_VERBS:
         hit = re.match(r"(?:DGR|HR|H|[SDT])(\d*)", basic)
-        fielder = hit.group(1)[:1] if hit else ""
+        fielder = hit.group(1)[:1] if hit and hit.group(1) != _UNKNOWN_FIELDERS else ""
         # A ball past the infield is logged where it was hit (S8/G4) but is
         # better described by the outfielder who picked it up.
         if len(area) < 2 and (fielder in ("7", "8", "9") or not where):
@@ -211,7 +212,8 @@ def describe_play(
             origin, base, detail = match.groups()
             who = batter if origin == "B" else runners.get(origin, "The runner")
             throw = re.match(r"\((\d+)", detail)
-            by = f" ({'-'.join(throw.group(1))})" if throw else ""
+            relay = _fielders(throw.group(1)) if throw else ""
+            by = f" ({relay})" if relay else ""
             place = "at home" if base == "H" else f"at {_BASES[base]}"
             sentences.append(f"{who} is out {place}{by}.")
 

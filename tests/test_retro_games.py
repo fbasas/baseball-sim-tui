@@ -5,12 +5,15 @@ matching Lahman database, so nothing here needs the network or real data files.
 """
 
 import csv
+import http.client
 import io
 import sqlite3
+import sys
 import zipfile
 
 import pytest
 
+from scripts import build_retro_db
 from src.data.lahman import LahmanRepository
 from src.data.retro_games import (
     _FLAGS,
@@ -93,7 +96,10 @@ def to_csv(rows):
     return out.getvalue()
 
 
-def season_zip(plays=None, drop_column=None):
+def season_zip(
+    plays=None, drop_column=None, vis_center_fielder=VIS[0],
+    vis_right_fielder=VIS[4],
+):
     plays = default_plays() if plays is None else plays
     if drop_column:
         plays = [{k: v for k, v in p.items() if k != drop_column} for p in plays]
@@ -113,6 +119,7 @@ def season_zip(plays=None, drop_column=None):
         return row
 
     vis_field = [*fielders(VIS, VIS_POS, VIS_P), ""]
+    vis_field[7], vis_field[8] = vis_center_fielder, vis_right_fielder
     home_field = [*fielders(HOM[:8], HOM_POS[:8], HOM_P), HOM[8]]
     everyone = [*VIS, *HOM, HOM_P, RELIEVER, PINCH]
     members = {
@@ -299,6 +306,131 @@ class TestResimulate:
             resimulate(repo.load("HHH197504020"), lahman)
 
 
+    def _games(self, repo, lahman, seeds=25):
+        game = repo.load(GID)
+        return [resimulate(game, lahman, seed=seed) for seed in range(seeds)]
+
+    def test_pitcher_who_never_bats_hits_like_a_pitcher(self, repo, lahman):
+        lahman.conn.execute(
+            'UPDATE Batting SET AB=0, H=0, "2B"=0, RBI=0, R=0, BB=0, SO=0, SH=0, '
+            "GIDP=0 WHERE playerID = ?", (f"L{VIS_P}",),
+        )
+        team = resimulate(repo.load(GID), lahman, seed=1).vis_team
+        line = team.batting_stats[f"L{VIS_P}"]
+        assert line.plate_appearances > 0
+        assert line.hits / line.at_bats < 0.12  # the other pitchers hit .083
+        assert line.home_runs == 0
+
+    def test_two_way_player_keeps_his_own_batting(self, repo, lahman):
+        lahman.conn.execute(
+            "UPDATE Batting SET G=150, AB=500, H=150 WHERE playerID = ?",
+            (f"L{VIS_P}",),
+        )
+        team = resimulate(repo.load(GID), lahman, seed=1).vis_team
+        assert team.batting_stats[f"L{VIS_P}"].hits == 150
+
+    def test_fielder_who_can_pitch_never_holds_two_slots(self, repo, lahman):
+        # The only other arm on the staff is already playing center field.
+        fielder = f"L{VIS[0]}"
+        lahman.conn.execute(
+            "UPDATE Pitching SET playerID = ? WHERE playerID = ?",
+            (fielder, f"L{RELIEVER}"),
+        )
+        for sim in self._games(repo, lahman):
+            order = [slot.player_id for slot in sim.vis_team.lineup.slots]
+            assert len(set(order)) == 9
+            assert all(p.batter not in p.bases_before for p in sim.plays)
+
+    @pytest.mark.parametrize("player, vis_keeps", [
+        (HOM[0], False),  # started for the home side
+        (RELIEVER, True),  # came in for the visitors
+        ("hben1001", False),  # did not play: on neither roster
+    ])
+    def test_traded_player_is_on_one_team_at_most(self, repo, lahman, player, vis_keeps):
+        if player == "hben1001":
+            lahman.conn.execute(
+                "INSERT INTO People VALUES (?, 'Bench', '1', 'R', 'R', ?)",
+                (f"L{player}", player),
+            )
+        for table in ("Batting", "Pitching"):
+            lahman.conn.execute(f"DELETE FROM {table} WHERE playerID=?", (f"L{player}",))
+        for team in ("VVV", "HHH"):
+            lahman.conn.execute(
+                "INSERT INTO Batting SELECT ?, yearID, ?, G, " + ", ".join(
+                    f'"{c}"' for c in "AB R H 2B 3B HR RBI SB CS BB SO HBP SF SH GIDP".split()
+                ) + " FROM Batting WHERE playerID=?", (f"L{player}", team, f"L{VIS[1]}"),
+            )
+        sim = resimulate(repo.load(GID), lahman, seed=0)
+        on_vis = sim.vis_team.get_player(f"L{player}") is not None
+        on_home = sim.home_team.get_player(f"L{player}") is not None
+        assert on_vis == vis_keeps
+        assert on_home == (player == HOM[0])
+
+    def test_play_rbi_match_the_box_score(self, repo, lahman):
+        for sim in self._games(repo, lahman):
+            box = sim.result.box_score.batting_lines.values()
+            assert sum(p.rbi for p in sim.plays) == sum(line["RBI"] for line in box)
+
+
+class TestStarterWhoNeverFielded:
+    """He bats in the first, then a teammate takes his place in the field."""
+
+    def _load(self, tmp_path, plays):
+        path = tmp_path / "left.sqlite"
+        conn = sqlite3.connect(path)
+        data = season_zip(plays, vis_center_fielder="vsub1001")
+        import_season(conn, YEAR, data)
+        conn.close()
+        with RetroGameRepository(str(path)) as repo:
+            return repo.load(GID)
+
+    def test_position_comes_from_his_first_play(self, tmp_path, lahman):
+        game = self._load(tmp_path, default_plays())
+        assert game.lineups[0][0].position == VIS_POS[0]
+        assert resimulate(game, lahman, seed=1).plays
+
+    def test_teammates_who_shifted_get_their_own_positions(self, tmp_path, lahman):
+        # The right fielder moves to center once the starter there is gone, so
+        # he is listed as the starting center fielder.
+        conn = sqlite3.connect(tmp_path / "left.sqlite")
+        import_season(conn, YEAR, season_zip(
+            vis_center_fielder=VIS[4], vis_right_fielder="vsub1001",
+        ))
+        conn.close()
+        with RetroGameRepository(str(tmp_path / "left.sqlite")) as repo:
+            game = repo.load(GID)
+        assert [e.position for e in game.lineups[0]] == VIS_POS
+        assert resimulate(game, lahman, seed=1).plays
+
+    def test_unknown_position_is_a_clear_error(self, tmp_path, lahman):
+        plays = [{**p, "lf1": ""} for p in default_plays()]
+        with pytest.raises(HistoricalGameError, match="position in .* is unknown"):
+            resimulate(self._load(tmp_path, plays), lahman, seed=1)
+
+
+@pytest.mark.parametrize("error", [
+    zipfile.BadZipFile("truncated"), http.client.IncompleteRead(b""),
+    csv.Error("bad row"), TimeoutError("slow"),
+])
+def test_one_bad_season_does_not_stop_the_run(tmp_path, monkeypatch, capsys, error):
+    def download(year):
+        if year == YEAR:
+            raise error
+        return season_zip()
+
+    db = tmp_path / "run.sqlite"
+    monkeypatch.setattr(build_retro_db, "download_season", download)
+    monkeypatch.setattr(sys, "argv", [
+        "build_retro_db.py", "--start", str(YEAR), "--end", str(YEAR + 1),
+        "--db", str(db),
+    ])
+    assert build_retro_db.main() == 1
+    assert f"Not imported: {YEAR}" in capsys.readouterr().err
+    assert sqlite3.connect(db).execute(
+        "SELECT DISTINCT season FROM retro_games"
+    ).fetchall() == [(YEAR + 1,)]
+
+
 @pytest.mark.parametrize("event, outcome, runners, scorers, expected", [
     ("S7/L7", "SINGLE", {}, [], "Al singles to left on a line drive."),
     ("S8/G4", "SINGLE", {}, [], "Al singles to center on a ground ball."),
@@ -319,6 +451,9 @@ class TestResimulate:
     ("CS2(26)", "CAUGHT_STEALING", {"1": "Bo"}, [], "Bo is caught stealing second."),
     ("S9/L9.1X3(95)", "SINGLE", {"1": "Bo"}, [],
      "Al singles to right on a line drive. Bo is out at third (9-5)."),
+    ("99", "OUT", {}, [], "Al is out."),
+    ("99/SH.1-2", "SACRIFICE_HIT", {"1": "Bo"}, [], "Al lays down a sacrifice bunt."),
+    ("S7.1X3(99)", "SINGLE", {"1": "Bo"}, [], "Al singles to left. Bo is out at third."),
     ("E6/G6", "REACHED_ON_ERROR", {}, [], "Al reaches on an error by the shortstop."),
 ])
 def test_describe_play(event, outcome, runners, scorers, expected):

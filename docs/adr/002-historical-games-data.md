@@ -65,3 +65,11 @@ From Retrosheet's `gameinfo` file, downloaded 2026-12-24:
 - The engine holds the ninth bat as a DH. When pitchers bat, `play_ai_game` is
   told which slot is the pitcher's and keeps it in step with pitching changes.
 - After the first pitch, substitutions in a re-simulation are the manager AI's.
+- Pitchers' batting lines are blended with 100 plate appearances of how pitchers
+  of that period hit, because the engine treats a player with no plate
+  appearances as a league-average hitter.
+- A player who was on both teams that season goes to the side he really played
+  for in that game, or sits out if he did not play in it.
+- Re-simulated games always go nine innings, have no automatic extra-inning
+  runner, treat the listed home team as home even at a neutral site, and always
+  bat the visitors first. Replays follow the real game in all of these.

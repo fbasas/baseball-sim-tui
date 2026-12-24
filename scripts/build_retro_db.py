@@ -17,8 +17,11 @@ Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".
 """
 
 import argparse
+import csv
+import http.client
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -28,6 +31,11 @@ from src.data.retro_games import (  # noqa: E402
     download_season,
     import_season,
     open_database,
+)
+
+# What a bad download or file can raise; it costs that season, not the whole run.
+_SEASON_ERRORS = (
+    OSError, ValueError, http.client.HTTPException, zipfile.BadZipFile, csv.Error,
 )
 
 DEFAULT_DB = Path(__file__).parent.parent / "data" / "retrosheet.sqlite"
@@ -68,7 +76,7 @@ def main() -> int:
                 args.local_zip.read_bytes() if args.local_zip else download_season(year)
             )
             counts = import_season(conn, year, data)
-        except (OSError, ValueError) as exc:  # network errors are OSErrors
+        except _SEASON_ERRORS as exc:
             print(f"{year}: FAILED: {exc}", file=sys.stderr)
             failed.append(year)
             continue

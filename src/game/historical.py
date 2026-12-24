@@ -15,12 +15,12 @@ some games support one and not the other - see ``can_replay``/``can_resimulate``
 """
 
 import sqlite3
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Dict, Iterator, List, Optional, Tuple
 
 from src.data.lahman import LahmanRepository
 from src.data.retro_games import BATTING_SLOT, FIELD_POSITION, OUTCOMES
-from src.game.autoplay import AutoGameResult, play_ai_game
+from src.game.autoplay import AutoGameResult, SimulatedPlay, play_ai_game
 from src.game.manager_adapter import TeamManagerContext
 from src.game.positions import DesignatedHitter, Position
 from src.game.retro_event import POSITION_NAMES, describe_play
@@ -190,7 +190,8 @@ class RetroGameRepository:
             "SELECT * FROM retro_plays WHERE game = ? ORDER BY seq", (game,)
         ).fetchall()
         lineup_rows = self.conn.execute(
-            "SELECT * FROM retro_lineups WHERE game = ? "
+            "SELECT l.*, p.retro_id AS player_id FROM retro_lineups l "
+            "JOIN retro_players p ON p.id = l.player WHERE game = ? "
             "ORDER BY seq, side, kind, idx", (game,)
         ).fetchall()
         players = self._players(plays, lineup_rows)
@@ -206,6 +207,8 @@ class RetroGameRepository:
             elif r["idx"] == Position.PITCHER:
                 pitchers[r["side"]] = players[r["player"]]
         hidden = {"id", "win_pitcher", "loss_pitcher", "save_pitcher"}
+        for side, entries in enumerate(lineups):
+            entries[:] = _real_positions(entries, side, lineup_rows)
         summary_keys = GameSummary.__dataclass_fields__
         return HistoricalGame(
             summary=GameSummary(**{k: row[k] for k in summary_keys}),
@@ -235,6 +238,30 @@ class RetroGameRepository:
             name = f"{r['first'] or ''} {r['last'] or ''}".strip() or r["retro_id"]
             found[pid] = RetroPlayer(r["retro_id"], name, r["bats"], r["throws"])
         return found
+
+
+def _real_positions(entries: List[LineupEntry], side: int, rows) -> List[LineupEntry]:
+    """Correct a lineup in which a starter batted but never took the field.
+
+    Retrosheet's starting fielders are then those who first fielded, with his
+    replacement among them and teammates perhaps shifted to make room. The
+    lineup on the side's first play at bat still has everyone's own position;
+    it was stored as a change because it differs.
+    """
+    if all(entry.position is not None for entry in entries):
+        return entries
+    changes = [
+        r for r in rows
+        if r["seq"] > 0 and r["side"] == side and r["kind"] == BATTING_SLOT
+    ]
+    first = {
+        (r["idx"], r["player_id"]): r["pos"]
+        for r in changes if r["seq"] == changes[0]["seq"]
+    }
+    return [
+        replace(e, position=first.get((e.slot, e.player.retro_id), e.position))
+        for e in entries
+    ]
 
 
 def _charges(play) -> List[Tuple[int, int]]:
@@ -383,17 +410,25 @@ def resimulate(
     s = game.summary
     if not game.can_resimulate:
         raise HistoricalGameError(f"Starting lineups for {s.gid} are incomplete")
-    vis, vis_slot = _load_side(game, lahman, VISITORS)
-    home, home_slot = _load_side(game, lahman, HOME)
+    vis, home = _load_team(game, lahman, VISITORS), _load_team(game, lahman, HOME)
+    _separate_rosters(game, lahman, vis, home)
+    vis_slot = _set_lineup(game, lahman, vis, VISITORS)
+    home_slot = _set_lineup(game, lahman, home, HOME)
+    # Role cards come from the real statistics, so build them before the
+    # pitchers' batting lines are adjusted.
+    vis_ctx, home_ctx = _manager(vis, lahman), _manager(home, lahman)
+    for team in (vis, home):
+        _use_pitcher_batting(team, lahman)
     names = {
         p.player_id: f"{p.name_first} {p.name_last}".strip()
         for team in (vis, home) for p in team.roster
     }
     plays: List[GamePlay] = []
 
-    def record(before, after, at_bat, batter_id, pitcher_id, decisions) -> None:
+    def record(play: SimulatedPlay) -> None:
+        before, after, at_bat = play.before, play.after, play.at_bat
         top = before.half == InningHalf.TOP
-        batter, pitcher = names[batter_id], names[pitcher_id]
+        batter, pitcher = names[play.batter_id], names[play.pitcher_id]
         scorers = tuple(names[pid] for pid in at_bat.advancement.runners_scored)
         text = f"{batter}: {at_bat.outcome.name.replace('_', ' ').lower()}."
         if scorers:
@@ -405,19 +440,19 @@ def resimulate(
             batter=batter, pitcher=pitcher, outcome=at_bat.outcome.name,
             description=text, outs_before=before.outs, outs_after=after.outs,
             bases_before=_bases(before, names), bases_after=_bases(after, names),
-            runs=at_bat.runs_scored, rbi=at_bat.runs_scored,
+            runs=at_bat.runs_scored, rbi=play.rbi,
             vis_score=after.away_score, home_score=after.home_score,
             scorers=scorers,
             substitutions=tuple(
                 f"{names[d.player_in]} replaces {names[d.player_out]} on the mound."
                 if d.kind == "pitching_change"
                 else f"{names[d.player_in]} pinch-hits for {names[d.player_out]}."
-                for d in decisions
+                for d in play.decisions
             ),
         ))
 
     result = play_ai_game(
-        vis, home, _manager(vis, lahman), _manager(home, lahman), rng_seed=seed,
+        vis, home, vis_ctx, home_ctx, rng_seed=seed,
         use_set_lineups=True, away_pitcher_slot=vis_slot,
         home_pitcher_slot=home_slot, on_play=record,
     )
@@ -442,10 +477,7 @@ def _manager(team: Team, lahman: LahmanRepository) -> TeamManagerContext:
     return TeamManagerContext(manager=ManagerAI(card))
 
 
-def _load_side(
-    game: HistoricalGame, lahman: LahmanRepository, side: int
-) -> Tuple[Team, Optional[int]]:
-    """The team with its real lineup set, and the pitcher's batting slot (0-8)."""
+def _load_team(game: HistoricalGame, lahman: LahmanRepository, side: int) -> Team:
     s = game.summary
     retro_team = s.home_team if side == HOME else s.vis_team
     team_id = lahman.retro_to_lahman_team(retro_team, s.season)
@@ -454,7 +486,48 @@ def _load_side(
             f"{retro_team} {s.season} is not in the Lahman database, so "
             f"{s.gid} can be replayed but not re-simulated"
         )
-    team = Team.load_from_repository(lahman, team_id, s.season)
+    return Team.load_from_repository(lahman, team_id, s.season)
+
+
+def _separate_rosters(
+    game: HistoricalGame, lahman: LahmanRepository, vis: Team, home: Team
+) -> None:
+    """Give each player who was on both teams that season to at most one.
+
+    Lahman rosters cover the whole season, so a traded player is on both. The
+    game's own starters decide first, then who else played in it. Anyone still
+    undecided is dropped from both, as his team on the day is unknown.
+    """
+    shared = {p.player_id for p in vis.roster} & {p.player_id for p in home.roster}
+    if not shared:
+        return
+    starters: Tuple[set, set] = (set(), set())
+    played: Tuple[set, set] = (set(), set())
+    for r in game.changes:
+        pid = lahman.retro_to_lahman_player(r["player_id"])
+        played[r["side"]].add(pid)
+        if r["seq"] == 0:
+            starters[r["side"]].add(pid)
+    for pid in shared:
+        keep = next(
+            (
+                side for group in (starters, played) for side in (VISITORS, HOME)
+                if pid in group[side] and pid not in group[1 - side]
+            ),
+            None,
+        )
+        for side, team in ((VISITORS, vis), (HOME, home)):
+            if side != keep:
+                team.roster = [p for p in team.roster if p.player_id != pid]
+                team.batting_stats.pop(pid, None)
+                team.pitching_stats.pop(pid, None)
+
+
+def _set_lineup(
+    game: HistoricalGame, lahman: LahmanRepository, team: Team, side: int
+) -> Optional[int]:
+    """Set the real lineup; returns the pitcher's batting slot (0-8), if any."""
+    s = game.summary
 
     def lahman_id(player: RetroPlayer, stats: dict) -> str:
         pid = lahman.retro_to_lahman_player(player.retro_id)
@@ -466,6 +539,10 @@ def _load_side(
 
     order, positions, pitcher_slot = [], {}, None
     for entry in game.lineups[side]:
+        if entry.position not in range(1, _DH + 1):
+            raise HistoricalGameError(
+                f"{entry.player.name}'s position in {s.gid} is unknown"
+            )
         pid = lahman_id(entry.player, team.batting_stats)
         order.append(pid)
         if entry.position == Position.PITCHER:
@@ -477,5 +554,42 @@ def _load_side(
             else Position(entry.position)
         )
     starter = lahman_id(game.starting_pitchers[side], team.pitching_stats)
-    team.lineup = create_lineup(team, order, positions, starter)
-    return team, pitcher_slot
+    try:
+        team.lineup = create_lineup(team, order, positions, starter)
+    except ValueError as exc:
+        raise HistoricalGameError(f"Lineup for {s.gid}: {exc}") from exc
+    return pitcher_slot
+
+
+# Plate appearances of typical pitcher hitting mixed into each pitcher's own.
+_PITCHER_PRIOR_PA = 100
+# Rates are stored as counts, so scale up to keep rounding error negligible.
+_BLENDED_PA = 10_000
+
+
+def _use_pitcher_batting(team: Team, lahman: LahmanRepository) -> None:
+    """Blend pitchers' batting lines toward how pitchers of the day hit.
+
+    The engine bats anyone without plate appearances as a league-average
+    hitter, which is far too good for a pitcher who never comes to bat, and a
+    handful of appearances is hardly better. Two-way players, who pitched in no
+    more than half their games, keep their own line.
+    """
+    rates = lahman.get_pitcher_batting_rates(team.info.year)
+    if not rates:
+        return
+    for pid, pitching in team.pitching_stats.items():
+        own = team.batting_stats.get(pid)
+        if own is None or pitching.games * 2 <= own.games:
+            continue
+        total = own.plate_appearances + _PITCHER_PRIOR_PA
+        line = replace(own, **{
+            name: round(
+                (getattr(own, name) + rate * _PITCHER_PRIOR_PA) / total * _BLENDED_PA
+            )
+            for name, rate in rates.items()
+        })
+        team.batting_stats[pid] = line
+        for slot in team.lineup.slots:
+            if slot.player_id == pid:
+                slot.batting_stats = line
