@@ -11,6 +11,13 @@ matchups are history but the outcomes are freshly played.
 ./play.sh
 ```
 
+## Checking realism
+
+```sh
+# Simulated league-wide rates beside the real ones (needs data/lahman.sqlite).
+python scripts/league_rates.py 1968 2019
+```
+
 ## Data setup
 
 The app reads a local SQLite database at `data/lahman.sqlite`. Two build
@@ -31,13 +38,6 @@ file; re-running for a year is idempotent (it clears and reinserts that year).
 > the key that joins Retrosheet schedule team ids to Lahman rosters/stats. A
 > `lahman.sqlite` built before this column was added **must be rebuilt** with
 > `build_lahman_db.py` for historical season mode to resolve teams.
-
-## Checking realism
-
-```sh
-# Simulated league-wide rates beside the real ones (needs data/lahman.sqlite).
-python scripts/league_rates.py 1968 2019
-```
 
 ## Data sources & attribution
 
