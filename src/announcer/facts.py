@@ -280,6 +280,11 @@ class GameReporter:
                 return self._names(slot.player_id)
         return None
 
+    @staticmethod
+    def _next_batter(team: Team, batter_id: str) -> Optional[str]:
+        order = [slot.player_id for slot in team.lineup.slots] if team.lineup else []
+        return order[(order.index(batter_id) + 1) % len(order)] if batter_id in order else None
+
     def _today(self, who: _Key) -> str:
         b = self._bat[who]
         text = f"{b['H']} for {b['AB']}"
@@ -423,7 +428,8 @@ class GameReporter:
 
         team, opponent = self._labels[side], self._labels[other]
         scorers = result.advancement.runners_scored
-        involved = [batter_id, pitcher_id, *scorers, *(
+        due = None if over or game_over else self._next_batter(self.away if top else self.home, batter_id)
+        involved = [*([due] if due else []), batter_id, pitcher_id, *scorers, *(
             r for s in (before, after) for r in (s.base_state.first, s.base_state.second, s.base_state.third) if r)]
         bat_before, field_before = before.batting_team_score, before.fielding_team_score
         bat_after = bat_before + runs
@@ -478,6 +484,7 @@ class GameReporter:
             "what": sentence, "careful": careful,
             "runs": runs,
             "scored": [self._names(r) for r in scorers],
+            "due": self._names(due) if due else None,
             "outs_before": before.outs, "outs_after": after.outs,
             "bases_before": bases_before, "bases_after": bases_after,
             "score_before": [before.away_score, before.home_score],
@@ -580,6 +587,8 @@ def render(m: Moment) -> str:
     end = "GAME OVER" if m["game_over"] else "HALF-INNING OVER" if m["half_over"] else (
         f"{m['outs_after']} out, {_where(m['bases_after'])}")
     lines.append(f"After: {end}. {_score(m['teams'], m['score_after'])}")
+    if m.get("due"):
+        lines.append(f"Due up: {m['due']}")
     lines.append(f"{m['batter']} today: {m['batter_today']}. {m['pitcher']} today: {m['pitcher_today']}.")
     lines += m["notes"]
     if m["careful"]:

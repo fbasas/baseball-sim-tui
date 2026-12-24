@@ -86,8 +86,9 @@ _ONLY = [
     (r"\bpops (?:out|up)", {"POPUP", "FOUL_OUT"}),
 ]
 
-_SCORED = r"(?:scores|scored|comes? (?:in|home|around)|came (?:in|home|around)|crosse[sd] the plate|trots home|walks home|races home)"
-_SCORING = r"(?<!nobody )(?<!no one )(?<!none )\bscores\b|\bscored\b|score!|comes? (?:in|home|around) to score|crosses the plate|across the plate|runs? (?:is|are|comes?|came) in|brings? (?:him|them|\w+) (?:in|home)|drives? (?:him|them|\w+) (?:in|home)|(?<!no )\bruns? score\b"
+_NOBODY = r"\b(?:nobody|no one|none|neither \w+)(?: (?:has|had|have|is|yet|even|else)){0,2} scor(?:es|ed|ing)\b"
+_SCORED = r"(?:scores|scored|(?:comes?|came) (?:home|around to score|in to score)|crosse[sd] the plate|trots home|walks home|races home)"
+_SCORING = r"\bscores\b|\bscored\b|score!|comes? (?:in|home|around) to score|crosses the plate|across the plate|runs? (?:is|are|comes?|came) in|brings? (?:him|them|\w+) (?:in|home)|drives? (?:him|them|\w+) (?:in|home)|(?<!no )\bruns? score\b"
 _LOCATION = r"\b(?:left|right|center|left-center|right-center|centre)[- ]field\b|\b(?:to|into|toward|towards|in|through|down) (?:deep |shallow |straightaway |the )*(?:left|right|center|left-center|right-center)\b(?! (?:hand|now|away|here|there|off|back|on base|side of the ledger))|\b(?:left|right)-center\b|up the middle|down the line|\bthe gap\b|\bthe hole\b|\boff the wall|\bthe corner\b|(?:left|right|first-base|third-base) side\b"
 _FIELDER = r"\b(?:shortstop|(?:first|second|third) baseman|(?:left|right|center) fielder|back to the mound)\b|\bto short\b|\b(?:to|by) the catcher\b|\bcatcher (?:has|is under|circles|takes|makes|snags)"
 _POSITION = {
@@ -98,7 +99,7 @@ _POSITION = {
 _COUNT = r"\b(?:full count|payoff pitch|on (?:three|four|five|six|seven|eight|nine|ten|\d+) (?:straight )?pitches|first pitch\b|(?:two|three)-(?:and-)?(?:nothing|one|two) (?:pitch|count)|(?:oh|nothing)[- ]and[- ](?:one|two)|(?:one|two|three)[- ]and[- ](?:oh|nothing|one|two))\b"
 _PITCH = r"\b(?:fastball|curveball|curve|slider|change-?up|knuckle(?:ball|r)|sinker|cutter|splitter|spitball|screwball|forkball|miles an hour|mph)\b"
 _OVER = r"\bball ?game is over|\bgame is over|\bball ?game!|\bwalk-?off|\bthat's the ball ?game|\bwins? it\b|\bfinal score"
-_NEXT = r"\bbrings? up\b|\bon deck\b|\bdue up\b|\bup next\b|\bnext (?:up|batter|man)\b"
+_NEXT = r"\bbrings? up\b|\b(?:coming|comes) (?:up|to (?:bat|the plate))\b|\bon deck\b|\bdue up\b|\bup next\b|\bnext (?:up|batter|man)\b"
 
 # Real announcers' best-known calls, which the voices must not borrow.
 _SIGNATURE = (
@@ -111,13 +112,13 @@ _SIGNATURE = (
 _LEAD = (
     r"\bleads\b(?! off| the league)|\b(?:still|now|and|\w+s) lead\b(?! off)|\bleading\b(?! off)"
     r"|\bled\b(?! off| the league)|\b(?:takes?|took|has|have|hold|holds|keeps?|regains?|grabs?) (?:the|a|their|its) (?:[\w-]+ )?lead\b"
-    r"|\bahead\b(?! of)|\bon top\b(?! of)|\bin front\b(?! of)|\bup by\b"
+    r"|(?<!go-)(?<!go )\bahead\b(?! (?:run|man|runner|of))|\bon top\b(?! of)|\bin front\b(?! of)|\bup by\b"
     r"|(?<!\d )\bwins\b(?! and)|\b(?!his|her)[a-z]+s win\b|\bwon\b(?! \d)|\bbeats? (?!it|the throw|out|him)|\bdefeats?\b"
 )
-_TRAIL = r"\btrail(?:s|ing|ed)?\b|\bbehind(?=[,.!]| by|$)|\bloses?\b(?! (?:it|the|sight))|\bfalls? to\b|\bdown by\b"
+_TRAIL = r"\btrail(?:s|ing|ed)?\b(?! nobody)|\bbehind(?=[,.!]| by|$)|\bloses?\b(?! (?:it|the|sight))|\bfalls? to\b|\bdown by\b"
 _TIED = r"\btied\b|\btie game\b|\bknotted\b|\ball even\b|\bdeadlock|\bties (?:it|the game|this)\b"
 # "trying to take the lead", "a single would tie it": wishes, not claims.
-_IF = r"(?:\bto|\bcould|\bwould|\bmight|\bcan|\bif|\bno longer|\bnever|\bnot|n't|\bneeds?|\bwants?|\blooking for|\bhoping for|\bafter)(?: [\w'-]+){0,3} $"
+_IF = r"(?:\bto|\bcould|\bwould|\bmight|\bcan|\bif|\bno longer|\bnever|\bnot|n't|\bneeds?|\bwants?|\b(?:a|one|one more|another|any) run|\ba hit|\blooking for|\bhoping for|\bafter)(?: [\w'-]+){0,3} $"
 # "47 homers", "his doubles": nouns, not verbs.
 _COUNTED = r"(?:\d|" + "|".join([*_UNITS, *_TENS]) + r"|\bhis|\bmore|\bmany|\bof) $"
 _PAST = r"\bearlier\b|\blast time\b|\btime up\b|\blast (?:trip|at-bat)\b|\balready\b|\bback in\b|\bhad (?:\w+ed|been|gone|hit|a|an|his|two|three|four)\b|\bmoments? ago\b|\bbefore that\b"
@@ -200,21 +201,36 @@ class Known:
         self.numbers |= numbers_in(text)
 
 
+def _find(name: str, t: str) -> Optional["re.Match"]:
+    return re.search(rf"(?<![\w-]){re.escape(normalize(name))}(?![\w-])", t)
+
+
 def _said(name: str, t: str) -> bool:
-    return re.search(rf"(?<![\w-]){re.escape(normalize(name))}(?![\w-])", t) is not None
+    return _find(name, t) is not None
 
 
 def _check_numbers(text: str, known: Known) -> List[str]:
+    """Every number must be in the facts, and said of someone it belongs to.
+
+    A number belongs to a name in its own sentence. When it comes before any
+    name there ("A .269 hitter, and ..."), it may refer back to anyone in the call.
+    """
     problems = []
-    for sentence in re.split(r"(?<=[a-z0-9])[.!?;](?=\s|$)", normalize(text)):
+    whole = normalize(text)
+    everyone = {p for p in known.people if _said(p, whole)}
+    for sentence in re.split(r"(?<=[a-z0-9])[.!?;](?=\s|$)", whole):
         # A runner on third is "ninety feet away": geometry, not a statistic.
-        found = numbers_in(re.sub(r"\b(?:90|ninety) feet\b", "", sentence)) - known.numbers
-        named = {p for p in known.people if _said(p, sentence)}
-        for n in sorted(found):
+        sentence = re.sub(r"\b(?:90|ninety) feet\b", "", sentence)
+        starts = {p: at.start() for p in everyone if (at := _find(p, sentence))}
+        for n in sorted(numbers_in(sentence) - known.numbers):
             owners = known.owned.get(n)
             if not owners:
                 problems.append(f"The number {n} was not in the facts.")
-            elif named and not named & owners:
+                continue
+            place = sentence.find(n)
+            leads = place >= 0 and all(place < s for s in starts.values())
+            named = everyone if leads or not starts else set(starts)
+            if named and not named & owners:
                 problems.append(f"The number {n} does not belong to {' or '.join(sorted(named)).title()}.")
     return problems
 
@@ -255,6 +271,9 @@ class _Teams:
         return sorted(found)
 
 
+_OBJECT = r"(?:leads?|leading|beats?|beat|over|past|defeats?|top|topped) (?:the )?(?:\d{4} )?$"
+
+
 def _leader(score: List[int]) -> Optional[int]:
     return None if score[0] == score[1] else int(score[1] > score[0])
 
@@ -267,13 +286,15 @@ def _check_score(t: str, names: List[str], before: Optional[List[int]], after: L
     """
     problems = []
     teams = _Teams(names)
-    others = [sorted(o) for o in others]
+    raw_others = list(others)
+    others = [sorted(o) for o in raw_others]
 
     def scores(at: int) -> List[List[int]]:
         return [after] if before is None or at > result_at else [before, after]
 
     start = 0
-    for sentence in re.split(r"(?<=[^\d])[.!?;](?=\s|$)", t):
+    recap = bool(others)  # a sign-off retells the whole game, so leads may be old
+    for sentence in re.split(r"[.!?;](?=\s|$)", t):
         at = t.index(sentence, start) if sentence else start
         start = at + len(sentence)
         mentions = teams.mentions(sentence)
@@ -282,13 +303,16 @@ def _check_score(t: str, names: List[str], before: Optional[List[int]], after: L
 
         for verb, sign in [(m, 0) for m in _claims(_LEAD, sentence)] + [
                 (m, 1) for m in _claims(_TRAIL, sentence)]:
-            subject = [i for _, end, i in mentions if end <= verb.end()][-1:] or [
+            if recap and not re.search(r"\bwins?$|won|beat|defeat|lose|fall", verb.group()):
+                continue
+            subject = [i for _, end, i in mentions if end <= verb.end()
+                       and not (recap and "," in sentence[end:verb.start()])][-1:] or [
                 i for s, _, i in mentions if s >= verb.end()][:1]
             if subject and (subject[0] if not sign else 1 - subject[0]) not in leaders:
                 problems.append(f'"{sentence.strip()}" has the wrong team ahead.')
             elif subject and not over and re.search(r"\bwins?$|won|beat|defeat", verb.group()):
                 problems.append("Nobody has won; the game is not over.")
-        if _claims(_TIED, sentence) and None not in leaders:
+        if not recap and _claims(_TIED, sentence) and None not in leaders:
             problems.append("The game is not tied.")
 
         for m in re.finditer(rf"\b({_NUM})(?: to |-)({_NUM})\b(?! (?:on the (?:year|season)|record))", sentence):
@@ -304,18 +328,20 @@ def _check_score(t: str, names: List[str], before: Optional[List[int]], after: L
                 continue
             near = re.match(r",? (?:the )?", sentence[m.end():])
             owner = [i for s, _, i in mentions if near and s == m.end() + near.end()] or [
-                i for _, e, i in mentions
+                i for s, e, i in mentions
                 if e <= m.start() and re.fullmatch(
                     r",? (?:(?:still|now|up|on top|ahead|in front|leads?|wins?|beats?|win it|take it|it's|by) )*",
-                    sentence[e:m.start()])][-1:]
+                    sentence[e:m.start()])
+                and not re.search(_OBJECT, sentence[:s])][-1:]
             if owner and owner[0] not in {_leader(s) for s in here}:
                 problems.append(f'"{sentence.strip()}" gives the score to the wrong team.')
-        for m in re.finditer(rf"\b({_NUM})(?:-| )(?:all|apiece)\b", sentence):
+        for m in re.finditer(rf"\b({_NUM})(?:-| )(?:all|apiece)\b(?! (?:year|day|season|night|afternoon|game|the|of|his))", sentence):
             if [_value(m.group(1))] * 2 not in allowed:
                 problems.append(f'The score is not "{m.group()}".')
-        for i in (0, 1):
-            for m in re.finditer(rf"\b{teams.pattern(i)},? ({_NUM})(?=,|$| and )", sentence):
-                if _value(m.group(1)) not in [s[i] for s in allowed] + [o[k] for o in others for k in (0, 1)]:
+        for i in (0, 1):  # "Yankees 4, Dodgers 1"
+            for m in re.finditer(rf"\b{teams.pattern(i)},? ({_NUM}),? (?:and )?(?:the )?{teams.pattern(1 - i)},? ({_NUM})\b", sentence):
+                said = [_value(m.group(1)), _value(m.group(2))]
+                if (said if i == 0 else said[::-1]) not in [*allowed, *raw_others]:
                     problems.append(f'"{m.group()}" is not the score.')
     return problems
 
@@ -439,6 +465,20 @@ def _check_where(t: str, m: Moment) -> List[str]:
     return problems
 
 
+def _check_next(t: str, m: Moment) -> List[str]:
+    """"That brings up Ruth" must name the man the facts say is due up."""
+    due = m.get("due")
+    for sentence in re.split(r"(?<=[^\d])[.!?;](?=\s|$)", t):
+        if not _claims(_NEXT, sentence):
+            continue
+        if due:
+            if not _said(m["last_names"].get(due, due), sentence) and "top of the order" not in sentence:
+                return [f"{due} bats next."]
+        elif not _Teams(m["teams"]).mentions(sentence):
+            return ["Do not say who bats next; it was not given."]
+    return []
+
+
 def _check_today(t: str, m: Moment) -> List[str]:
     """"2 for 3" must be the batter's line, before or after this play."""
     hits, at_bats = map(int, re.match(r"(\d+) for (\d+)", m["batter_today"]).groups())
@@ -518,7 +558,7 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
             problems.append("It was not a solo home run.")
         if "grand slam" in now and m["runs"] != 4:
             problems.append("It was not a grand slam.")
-    elif re.search(_SCORING, now):
+    elif _claims(_SCORING, re.sub(_NOBODY, "", now)):
         problems.append("No run scored on the play.")
 
     problems += _check_outs(now, m["outs_before"], m["outs_after"], result_at)
@@ -527,8 +567,12 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
         problems.append("The inning is not over.")
     if not m["game_over"] and _claims(_OVER, now):
         problems.append("The game is not over.")
-    if re.search(_NEXT, now):
-        problems.append("Do not say who bats next; it was not given.")
+    problems += _check_next(now, m)
+    turned = _Teams(m["teams"])
+    for i, team in enumerate(m["teams"]):
+        if team == m["batting_team"] and re.search(
+                rf"\b{turned.pattern(i)} (?:\w+ )?(?:turn(?:s|ed)?|pull(?:s|ed)? off) (?:two|(?:a|the) double play)", now):
+            problems.append(f"{m['fielding_team']} turned it; {team} were batting.")
 
     problems += _check_inning(t, m["inning"], m["half"], m["half_over"])
     problems += _check_bases(now, [m["bases_before"], m["bases_after"]])

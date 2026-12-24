@@ -141,6 +141,7 @@
   "batter_last": "Snider",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Campanella": "Campanella",
    "Snider": "Snider",
    "Hoyt": "Hoyt"
   },
@@ -150,6 +151,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Campanella",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -200,6 +202,7 @@
   "batter_last": "Campanella",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Furillo": "Furillo",
    "Campanella": "Campanella",
    "Hoyt": "Hoyt"
   },
@@ -209,6 +212,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Furillo",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -259,6 +263,7 @@
   "batter_last": "Furillo",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Hodges": "Hodges",
    "Furillo": "Furillo",
    "Hoyt": "Hoyt",
    "Campanella": "Campanella"
@@ -269,6 +274,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Hodges",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -329,6 +335,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -381,6 +388,7 @@
   "batter_last": "Combs",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Ruth": "Ruth",
    "Combs": "Combs",
    "Newcombe": "Newcombe"
   },
@@ -390,6 +398,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Ruth",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -440,6 +449,7 @@
   "batter_last": "Ruth",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Gehrig": "Gehrig",
    "Ruth": "Ruth",
    "Newcombe": "Newcombe"
   },
@@ -449,6 +459,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Gehrig",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -511,6 +522,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 1,
   "outs_after": 3,
   "bases_before": [
@@ -563,6 +575,7 @@
   "batter_last": "Zimmer",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Reese": "Reese",
    "Zimmer": "Zimmer",
    "Hoyt": "Hoyt"
   },
@@ -572,6 +585,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Reese",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -622,6 +636,7 @@
   "batter_last": "Reese",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Robinson": "Robinson",
    "Reese": "Reese",
    "Hoyt": "Hoyt"
   },
@@ -631,6 +646,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Robinson",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -691,6 +707,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 1,
   "outs_after": 3,
   "bases_before": [
@@ -743,6 +760,7 @@
   "batter_last": "Meusel",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Lazzeri": "Lazzeri",
    "Meusel": "Meusel",
    "Newcombe": "Newcombe"
   },
@@ -752,6 +770,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Lazzeri",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -802,6 +821,7 @@
   "batter_last": "Lazzeri",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Koenig": "Koenig",
    "Lazzeri": "Lazzeri",
    "Newcombe": "Newcombe"
   },
@@ -811,6 +831,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Koenig",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -861,6 +882,7 @@
   "batter_last": "Koenig",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Grabowski": "Grabowski",
    "Koenig": "Koenig",
    "Newcombe": "Newcombe"
   },
@@ -870,6 +892,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Grabowski",
   "outs_before": 2,
   "outs_after": 2,
   "bases_before": [
@@ -930,6 +953,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -982,6 +1006,7 @@
   "batter_last": "Gilliam",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Amoros": "Amoros",
    "Gilliam": "Gilliam",
    "Hoyt": "Hoyt"
   },
@@ -991,6 +1016,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Amoros",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -1041,6 +1067,7 @@
   "batter_last": "Amoros",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Snider": "Snider",
    "Amoros": "Amoros",
    "Hoyt": "Hoyt"
   },
@@ -1050,6 +1077,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Snider",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -1109,6 +1137,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -1162,6 +1191,7 @@
   "batter_last": "Collins",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Dugan": "Dugan",
    "Collins": "Collins",
    "Newcombe": "Newcombe"
   },
@@ -1171,6 +1201,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Dugan",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -1221,6 +1252,7 @@
   "batter_last": "Dugan",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Combs": "Combs",
    "Dugan": "Dugan",
    "Newcombe": "Newcombe"
   },
@@ -1230,6 +1262,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Combs",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -1280,6 +1313,7 @@
   "batter_last": "Combs",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Ruth": "Ruth",
    "Combs": "Combs",
    "Newcombe": "Newcombe",
    "Dugan": "Dugan"
@@ -1290,6 +1324,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Ruth",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -1342,6 +1377,7 @@
   "batter_last": "Ruth",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Gehrig": "Gehrig",
    "Ruth": "Ruth",
    "Newcombe": "Newcombe",
    "Dugan": "Dugan"
@@ -1352,6 +1388,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Gehrig",
   "outs_before": 2,
   "outs_after": 2,
   "bases_before": [
@@ -1415,6 +1452,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -1468,6 +1506,7 @@
   "batter_last": "Campanella",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Furillo": "Furillo",
    "Campanella": "Campanella",
    "Hoyt": "Hoyt"
   },
@@ -1477,6 +1516,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Furillo",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -1529,6 +1569,7 @@
   "batter_last": "Furillo",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Hodges": "Hodges",
    "Furillo": "Furillo",
    "Hoyt": "Hoyt"
   },
@@ -1538,6 +1579,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Hodges",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -1600,6 +1642,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -1654,6 +1697,7 @@
   "batter_last": "Meusel",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Lazzeri": "Lazzeri",
    "Meusel": "Meusel",
    "Newcombe": "Newcombe"
   },
@@ -1663,6 +1707,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Lazzeri",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -1715,6 +1760,7 @@
   "batter_last": "Lazzeri",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Koenig": "Koenig",
    "Lazzeri": "Lazzeri",
    "Newcombe": "Newcombe"
   },
@@ -1726,6 +1772,7 @@
   "scored": [
    "Lazzeri"
   ],
+  "due": "Koenig",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -1779,6 +1826,7 @@
   "batter_last": "Koenig",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Grabowski": "Grabowski",
    "Koenig": "Koenig",
    "Newcombe": "Newcombe"
   },
@@ -1788,6 +1836,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Grabowski",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -1840,6 +1889,7 @@
   "batter_last": "Grabowski",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Collins": "Collins",
    "Grabowski": "Grabowski",
    "Newcombe": "Newcombe"
   },
@@ -1849,6 +1899,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Collins",
   "outs_before": 2,
   "outs_after": 2,
   "bases_before": [
@@ -1911,6 +1962,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -1964,6 +2016,7 @@
   "batter_last": "Zimmer",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Reese": "Reese",
    "Zimmer": "Zimmer",
    "Hoyt": "Hoyt"
   },
@@ -1973,6 +2026,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Reese",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -2027,6 +2081,7 @@
   "batter_last": "Reese",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Robinson": "Robinson",
    "Reese": "Reese",
    "Hoyt": "Hoyt"
   },
@@ -2036,6 +2091,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Robinson",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -2090,6 +2146,7 @@
   "batter_last": "Robinson",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Gilliam": "Gilliam",
    "Robinson": "Robinson",
    "Hoyt": "Hoyt",
    "Reese": "Reese"
@@ -2100,6 +2157,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Gilliam",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -2164,6 +2222,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 1,
   "outs_after": 3,
   "bases_before": [
@@ -2218,6 +2277,7 @@
   "batter_last": "Dugan",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Combs": "Combs",
    "Dugan": "Dugan",
    "Newcombe": "Newcombe"
   },
@@ -2227,6 +2287,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Combs",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -2279,6 +2340,7 @@
   "batter_last": "Combs",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Ruth": "Ruth",
    "Combs": "Combs",
    "Newcombe": "Newcombe"
   },
@@ -2288,6 +2350,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Ruth",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -2340,6 +2403,7 @@
   "batter_last": "Ruth",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Gehrig": "Gehrig",
    "Ruth": "Ruth",
    "Newcombe": "Newcombe",
    "Combs": "Combs"
@@ -2350,6 +2414,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Gehrig",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -2402,6 +2467,7 @@
   "batter_last": "Gehrig",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Meusel": "Meusel",
    "Gehrig": "Gehrig",
    "Newcombe": "Newcombe",
    "Combs": "Combs"
@@ -2412,6 +2478,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Meusel",
   "outs_before": 2,
   "outs_after": 2,
   "bases_before": [
@@ -2475,6 +2542,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -2528,6 +2596,7 @@
   "batter_last": "Amoros",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Snider": "Snider",
    "Amoros": "Amoros",
    "Hoyt": "Hoyt"
   },
@@ -2537,6 +2606,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Snider",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -2590,6 +2660,7 @@
   "batter_last": "Snider",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Campanella": "Campanella",
    "Snider": "Snider",
    "Hoyt": "Hoyt"
   },
@@ -2599,6 +2670,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Campanella",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -2661,6 +2733,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -2715,6 +2788,7 @@
   "batter_last": "Lazzeri",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Koenig": "Koenig",
    "Lazzeri": "Lazzeri",
    "Newcombe": "Newcombe"
   },
@@ -2724,6 +2798,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Koenig",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -2776,6 +2851,7 @@
   "batter_last": "Koenig",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Grabowski": "Grabowski",
    "Koenig": "Koenig",
    "Newcombe": "Newcombe"
   },
@@ -2785,6 +2861,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Grabowski",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -2837,6 +2914,7 @@
   "batter_last": "Grabowski",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Collins": "Collins",
    "Grabowski": "Grabowski",
    "Newcombe": "Newcombe",
    "Koenig": "Koenig"
@@ -2847,6 +2925,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Collins",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -2909,6 +2988,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -2962,6 +3042,7 @@
   "batter_last": "Furillo",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Hodges": "Hodges",
    "Furillo": "Furillo",
    "Hoyt": "Hoyt"
   },
@@ -2971,6 +3052,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Hodges",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -3024,6 +3106,7 @@
   "batter_last": "Hodges",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Zimmer": "Zimmer",
    "Hodges": "Hodges",
    "Hoyt": "Hoyt"
   },
@@ -3033,6 +3116,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Zimmer",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -3087,6 +3171,7 @@
   "batter_last": "Zimmer",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Reese": "Reese",
    "Zimmer": "Zimmer",
    "Hoyt": "Hoyt"
   },
@@ -3096,6 +3181,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Reese",
   "outs_before": 2,
   "outs_after": 2,
   "bases_before": [
@@ -3150,6 +3236,7 @@
   "batter_last": "Reese",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Robinson": "Robinson",
    "Reese": "Reese",
    "Hoyt": "Hoyt",
    "Zimmer": "Zimmer"
@@ -3160,6 +3247,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Robinson",
   "outs_before": 2,
   "outs_after": 2,
   "bases_before": [
@@ -3223,6 +3311,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -3276,6 +3365,7 @@
   "batter_last": "Dugan",
   "pitcher_last": "Newcombe",
   "last_names": {
+   "Combs": "Combs",
    "Dugan": "Dugan",
    "Newcombe": "Newcombe"
   },
@@ -3285,6 +3375,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Combs",
   "outs_before": 0,
   "outs_after": 0,
   "bases_before": [
@@ -3365,6 +3456,7 @@
   "batter_last": "Combs",
   "pitcher_last": "Hughes",
   "last_names": {
+   "Ruth": "Ruth",
    "Combs": "Combs",
    "Hughes": "Hughes",
    "Dugan": "Dugan"
@@ -3375,6 +3467,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Ruth",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -3427,6 +3520,7 @@
   "batter_last": "Ruth",
   "pitcher_last": "Hughes",
   "last_names": {
+   "Gehrig": "Gehrig",
    "Ruth": "Ruth",
    "Hughes": "Hughes",
    "Dugan": "Dugan"
@@ -3437,6 +3531,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Gehrig",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -3489,6 +3584,7 @@
   "batter_last": "Gehrig",
   "pitcher_last": "Hughes",
   "last_names": {
+   "Meusel": "Meusel",
    "Gehrig": "Gehrig",
    "Hughes": "Hughes",
    "Ruth": "Ruth",
@@ -3500,6 +3596,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Meusel",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -3552,6 +3649,7 @@
   "batter_last": "Meusel",
   "pitcher_last": "Hughes",
   "last_names": {
+   "Lazzeri": "Lazzeri",
    "Meusel": "Meusel",
    "Hughes": "Hughes",
    "Gehrig": "Gehrig",
@@ -3564,6 +3662,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Lazzeri",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -3628,6 +3727,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -3681,6 +3781,7 @@
   "batter_last": "Gilliam",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Amoros": "Amoros",
    "Gilliam": "Gilliam",
    "Hoyt": "Hoyt"
   },
@@ -3690,6 +3791,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Amoros",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -3742,6 +3844,7 @@
   "batter_last": "Amoros",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Snider": "Snider",
    "Amoros": "Amoros",
    "Hoyt": "Hoyt"
   },
@@ -3753,6 +3856,7 @@
   "scored": [
    "Amoros"
   ],
+  "due": "Snider",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -3806,6 +3910,7 @@
   "batter_last": "Snider",
   "pitcher_last": "Hoyt",
   "last_names": {
+   "Campanella": "Campanella",
    "Snider": "Snider",
    "Hoyt": "Hoyt"
   },
@@ -3815,6 +3920,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Campanella",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -3895,6 +4001,7 @@
   "batter_last": "Campanella",
   "pitcher_last": "Moore",
   "last_names": {
+   "Furillo": "Furillo",
    "Campanella": "Campanella",
    "Moore": "Moore",
    "Snider": "Snider"
@@ -3905,6 +4012,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Furillo",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -3957,6 +4065,7 @@
   "batter_last": "Furillo",
   "pitcher_last": "Moore",
   "last_names": {
+   "Hodges": "Hodges",
    "Furillo": "Furillo",
    "Moore": "Moore",
    "Snider": "Snider"
@@ -3967,6 +4076,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Hodges",
   "outs_before": 2,
   "outs_after": 2,
   "bases_before": [
@@ -4030,6 +4140,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -4083,6 +4194,7 @@
   "batter_last": "Koenig",
   "pitcher_last": "Hughes",
   "last_names": {
+   "Grabowski": "Grabowski",
    "Koenig": "Koenig",
    "Hughes": "Hughes"
   },
@@ -4092,6 +4204,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Grabowski",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -4172,6 +4285,7 @@
   "batter_last": "Paschal",
   "pitcher_last": "Hughes",
   "last_names": {
+   "Collins": "Collins",
    "Paschal": "Paschal",
    "Hughes": "Hughes"
   },
@@ -4181,6 +4295,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Collins",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -4240,6 +4355,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -4321,6 +4437,7 @@
   "batter_last": "Kellert",
   "pitcher_last": "Moore",
   "last_names": {
+   "Reese": "Reese",
    "Kellert": "Kellert",
    "Moore": "Moore"
   },
@@ -4330,6 +4447,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Reese",
   "outs_before": 0,
   "outs_after": 0,
   "bases_before": [
@@ -4380,6 +4498,7 @@
   "batter_last": "Reese",
   "pitcher_last": "Moore",
   "last_names": {
+   "Robinson": "Robinson",
    "Reese": "Reese",
    "Moore": "Moore",
    "Kellert": "Kellert"
@@ -4390,6 +4509,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Robinson",
   "outs_before": 0,
   "outs_after": 2,
   "bases_before": [
@@ -4451,6 +4571,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -4504,6 +4625,7 @@
   "batter_last": "Dugan",
   "pitcher_last": "Hughes",
   "last_names": {
+   "Combs": "Combs",
    "Dugan": "Dugan",
    "Hughes": "Hughes"
   },
@@ -4513,6 +4635,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Combs",
   "outs_before": 0,
   "outs_after": 0,
   "bases_before": [
@@ -4594,6 +4717,7 @@
   "batter_last": "Combs",
   "pitcher_last": "Labine",
   "last_names": {
+   "Ruth": "Ruth",
    "Combs": "Combs",
    "Labine": "Labine",
    "Dugan": "Dugan"
@@ -4604,6 +4728,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Ruth",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -4656,6 +4781,7 @@
   "batter_last": "Ruth",
   "pitcher_last": "Labine",
   "last_names": {
+   "Gehrig": "Gehrig",
    "Ruth": "Ruth",
    "Labine": "Labine",
    "Dugan": "Dugan"
@@ -4666,6 +4792,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Gehrig",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -4728,6 +4855,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -4781,6 +4909,7 @@
   "batter_last": "Gilliam",
   "pitcher_last": "Moore",
   "last_names": {
+   "Amoros": "Amoros",
    "Gilliam": "Gilliam",
    "Moore": "Moore"
   },
@@ -4790,6 +4919,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Amoros",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -4842,6 +4972,7 @@
   "batter_last": "Amoros",
   "pitcher_last": "Moore",
   "last_names": {
+   "Snider": "Snider",
    "Amoros": "Amoros",
    "Moore": "Moore"
   },
@@ -4851,6 +4982,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Snider",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -4912,6 +5044,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -4965,6 +5098,7 @@
   "batter_last": "Meusel",
   "pitcher_last": "Labine",
   "last_names": {
+   "Lazzeri": "Lazzeri",
    "Meusel": "Meusel",
    "Labine": "Labine"
   },
@@ -4974,6 +5108,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Lazzeri",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -5026,6 +5161,7 @@
   "batter_last": "Lazzeri",
   "pitcher_last": "Labine",
   "last_names": {
+   "Koenig": "Koenig",
    "Lazzeri": "Lazzeri",
    "Labine": "Labine"
   },
@@ -5035,6 +5171,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Koenig",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -5087,6 +5224,7 @@
   "batter_last": "Koenig",
   "pitcher_last": "Labine",
   "last_names": {
+   "Paschal": "Paschal",
    "Koenig": "Koenig",
    "Labine": "Labine",
    "Lazzeri": "Lazzeri"
@@ -5097,6 +5235,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Paschal",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -5159,6 +5298,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -5212,6 +5352,7 @@
   "batter_last": "Campanella",
   "pitcher_last": "Moore",
   "last_names": {
+   "Furillo": "Furillo",
    "Campanella": "Campanella",
    "Moore": "Moore"
   },
@@ -5221,6 +5362,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Furillo",
   "outs_before": 0,
   "outs_after": 0,
   "bases_before": [
@@ -5273,6 +5415,7 @@
   "batter_last": "Furillo",
   "pitcher_last": "Moore",
   "last_names": {
+   "Hodges": "Hodges",
    "Furillo": "Furillo",
    "Moore": "Moore",
    "Campanella": "Campanella"
@@ -5283,6 +5426,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Hodges",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -5335,6 +5479,7 @@
   "batter_last": "Hodges",
   "pitcher_last": "Moore",
   "last_names": {
+   "Kellert": "Kellert",
    "Hodges": "Hodges",
    "Moore": "Moore",
    "Campanella": "Campanella"
@@ -5347,6 +5492,7 @@
   "scored": [
    "Campanella"
   ],
+  "due": "Kellert",
   "outs_before": 1,
   "outs_after": 1,
   "bases_before": [
@@ -5400,6 +5546,7 @@
   "batter_last": "Kellert",
   "pitcher_last": "Moore",
   "last_names": {
+   "Reese": "Reese",
    "Kellert": "Kellert",
    "Moore": "Moore",
    "Hodges": "Hodges"
@@ -5410,6 +5557,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Reese",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -5472,6 +5620,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": null,
   "outs_before": 2,
   "outs_after": 3,
   "bases_before": [
@@ -5525,6 +5674,7 @@
   "batter_last": "Collins",
   "pitcher_last": "Labine",
   "last_names": {
+   "Dugan": "Dugan",
    "Collins": "Collins",
    "Labine": "Labine"
   },
@@ -5534,6 +5684,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Dugan",
   "outs_before": 0,
   "outs_after": 0,
   "bases_before": [
@@ -5586,6 +5737,7 @@
   "batter_last": "Dugan",
   "pitcher_last": "Labine",
   "last_names": {
+   "Combs": "Combs",
    "Dugan": "Dugan",
    "Labine": "Labine",
    "Collins": "Collins"
@@ -5596,6 +5748,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Combs",
   "outs_before": 0,
   "outs_after": 1,
   "bases_before": [
@@ -5648,6 +5801,7 @@
   "batter_last": "Combs",
   "pitcher_last": "Labine",
   "last_names": {
+   "Ruth": "Ruth",
    "Combs": "Combs",
    "Labine": "Labine",
    "Collins": "Collins"
@@ -5658,6 +5812,7 @@
   "careful": null,
   "runs": 0,
   "scored": [],
+  "due": "Ruth",
   "outs_before": 1,
   "outs_after": 2,
   "bases_before": [
@@ -5723,6 +5878,7 @@
    "Collins",
    "Ruth"
   ],
+  "due": null,
   "outs_before": 2,
   "outs_after": 2,
   "bases_before": [

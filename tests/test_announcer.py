@@ -66,6 +66,9 @@ SINGLE = dict(outcome="SINGLE", what="Gehrig singled to the outfield.", outs_aft
 SWINGING = dict(outcome="STRIKEOUT_SWINGING", what="Gehrig struck out swinging.")
 SAC_FLY = dict(outcome="SACRIFICE_FLY", what="Gehrig hit a sacrifice fly, caught for the out.", runs=1,
                scored=["Ruth"], bases_before=[None, None, "Ruth"], bases_after=[None] * 3, score_after=[1, 3])
+LEVEL = dict(score_before=[1, 1], score_after=[1, 1])
+INNING_OVER = dict(outs_before=2, outs_after=3, half_over=True)
+MEUSEL_DUE = dict(due="Meusel", last_names={"Gehrig": "Gehrig", "Ruth": "Ruth", "Meusel": "Meusel"})
 WALK_OFF = {**HOMER, "game_over": True, "inning": 9, "score_before": [1, 1], "score_after": [1, 3]}
 
 
@@ -95,6 +98,19 @@ class TestChecker:
         ("Lou Gehrig grounds out.", {"batter": "Lou Gehrig"}),
         ("Gehrig grounds out.", {"batter": "Lou Gehrig"}),
         ("Gehrig grounds out here in the bottom of the fourth.", {}),
+        ("Gehrig grounds out, and that brings up Meusel.", MEUSEL_DUE),
+        ("Gehrig grounds out, with Meusel coming up.", MEUSEL_DUE),
+        ("Gehrig grounds out. The Dodgers will be up next.", INNING_OVER),
+        ("Gehrig grounds out. Four innings gone, and nobody has scored.",
+         {**INNING_OVER, "score_before": [0, 0], "score_after": [0, 0]}),
+        ("Gehrig grounds it, Snider comes in to back up the play, and he's out.", {}),
+        ("Gehrig grounds out. One more run ties it for Brooklyn.", {}),
+        ("Gehrig singles, and New York has the go-ahead run aboard.", {**SINGLE, **LEVEL}),
+        ("Gehrig grounds out. Tied at 1, and a run wins it for New York.", LEVEL),
+        ("Gehrig grounds out, and that miss costs New York two.", {}),
+        ("Gehrig grounds out. New York leads Brooklyn 2 to 1.", {}),
+        ("Gehrig bounces out. That's 47 home runs of hitter, and Newcombe has beaten him twice.", {}),
+        ("Gehrig grounds out. That's 20 wins all year for Newcombe, and he looks it.", {}),
         ("They scored twice in the top of the 2nd, and now Gehrig grounds out.", {}),
     ])
     def test_accepts_true_calls(self, text, changes):
@@ -138,6 +154,9 @@ class TestChecker:
         ("Gehrig strikes out looking.", SWINGING, "looking"),
         ("Gehrig grounds out, Ruth on to second.", {}, "Ruth is not on second"),
         ("Gehrig grounds out, and that brings up Meusel.", {}, "bats next"),
+        ("Gehrig grounds out, and that brings up Lazzeri.", MEUSEL_DUE, "Meusel bats next"),
+        ("Gehrig grounds into it, and the Yankees turn a double play.", {}, "Brooklyn Dodgers turned it"),
+        ("Gehrig, hitting .356, grounds out.", {}, "belong to Gehrig"),
         ("Ruth grounds out, and that brings up Gehrig.", {}, "The batter was Gehrig"),
         ("Gehrig, with 60 homers this year, grounds out.", {}, "60 does not belong"),
         ("Gehrig grounds out, 1 for 2 today.", {}, "0 for 2"),
@@ -155,6 +174,21 @@ class TestChecker:
     ])
     def test_rejects_contradictions(self, text, changes, expected):
         assert expected in " ".join(problems(text, **changes))
+
+    @pytest.mark.parametrize("text,ok", [
+        ("Yankees 3, Dodgers 2. Hodges put Brooklyn ahead late, Ruth won it. Good night.", True),
+        ("The 1927 Yankees beat the 1955 Dodgers 3 to 2. Good night.", True),
+        ("The Dodgers beat the Yankees 3 to 2. Good night.", False),
+        ("Dodgers 3, Yankees 2. Good night.", False),
+        ("The Yankees win it, 4 to 2. Good night.", False),
+        ("Good night.", False),
+    ])
+    def test_sign_off(self, text, ok):
+        m = {"kind": "signoff", "weight": "notable", "teams": TEAMS, "score": [2, 3], "hits": [8, 13],
+             "errors": [1, 1], "innings": 11, "stars": [], "pitchers": []}
+        known = checker.Known(INTRO, m)
+        known.numbers |= {"1927", "1955"}
+        assert (checker.check(text, m, known) == []) is ok
 
     def test_earlier_numbers_may_be_recalled(self):
         m = play()
