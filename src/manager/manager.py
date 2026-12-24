@@ -11,15 +11,23 @@ Deterministic and side-effect free: the adapter owns applying decisions to
 the actual game via the engine's substitution seam.
 """
 
+from dataclasses import replace
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from src.manager.heuristics import select_reliever, should_pinch_hit, should_pull_pitcher
-from src.manager.roles import BatterRoleCard, PitcherRoleCard, TeamRoleCard
+from src.manager.roles import BatterRoleCard, PitcherRoleCard, PitcherRoleType, TeamRoleCard
 from src.manager.view import (
     ManagerGameView,
     PinchHit,
     PitchingChange,
     SetLineup,
+)
+
+
+# Someone with too few games for a role card, or a fielder sent in to pitch.
+_UNPROVEN = PitcherRoleCard(
+    player_id="", role=PitcherRoleType.LONG_RELIEF, rotation_slot=None,
+    leash_bf=18, leash_fatigue=0.55, typical_rest_days=0, appearance_share=0.0,
 )
 
 
@@ -197,9 +205,8 @@ class ManagerAI:
         """Pitching-change check, called before each at-bat on defense."""
         if not view.is_defense or view.pitcher is None:
             return None
-        role = self.card.pitchers.get(view.pitcher.player_id)
-        if role is None:
-            return None
+        role = self.card.pitchers.get(view.pitcher.player_id) or replace(
+            _UNPROVEN, player_id=view.pitcher.player_id)
 
         hook_reason = should_pull_pitcher(view, view.pitcher, role)
         if hook_reason is None:

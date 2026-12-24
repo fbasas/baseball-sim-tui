@@ -438,13 +438,16 @@ class WebGame:
             else self.state.home_pitcher_fatigue
         )
         tired = fatigue.current_fatigue
-        role = self.ctxs[side].card.pitchers.get(self._pitcher(side))
+        pitcher = self._pitcher(side)
+        role = self.ctxs[side].card.pitchers.get(pitcher)
+        started = pitcher == self.teams[side].lineup.starting_pitcher_id
         return {
             "condition": (
                 "fresh" if tired < _TIRING else "tiring" if tired < _TIRED else "tired"
             ),
             "near_limit": (
-                role is not None and fatigue.batters_faced >= 0.85 * role.leash_bf
+                role is not None
+                and fatigue.batters_faced >= 0.85 * role.leash(started).bf
             ),
         }
 

@@ -5,6 +5,7 @@ GameScreen methods are exercised as unbound functions against a mocked
 `self`, so no Textual App context is needed.
 """
 
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Optional
 
@@ -252,6 +253,7 @@ class TestBuildView:
         assert view.pitcher.fatigue == 0.55
         assert view.pitcher.times_through_order == 3
         assert view.pitcher.runs_allowed == 2
+        assert view.pitcher.started
         # Bullpen excludes the man on the mound
         assert "p1" not in view.available_pitchers
         assert set(view.available_pitchers) == {"p2", "p3"}
@@ -286,6 +288,10 @@ class TestBuildView:
             away_pitcher_id="x", home_pitcher_id="p1",
         )
         view = build_view(state, team, is_away=False, sub_manager=subs, ctx=ctx)
+        assert view.pitcher.started
+        relieved = build_view(replace(state, home_pitcher_id="p3"), team,
+                              is_away=False, sub_manager=subs, ctx=ctx)
+        assert not relieved.pitcher.started
         assert "p2" not in view.available_pitchers
         state_bottom = GameState(
             inning=6, half=InningHalf.BOTTOM,

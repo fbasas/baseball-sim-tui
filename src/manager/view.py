@@ -22,6 +22,7 @@ class PitcherView:
     times_through_order: int       # 1-indexed trip through the batting order
     batters_faced: int             # this outing
     runs_allowed: int              # runs charged this outing (adapter-tracked)
+    started: bool = True           # False once he came in as a reliever
 
 
 @dataclass(frozen=True)

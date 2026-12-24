@@ -1,5 +1,7 @@
 """Table-driven tests for the manager AI's in-game heuristics."""
 
+from dataclasses import replace
+
 import pytest
 
 from src.manager.heuristics import (
@@ -13,6 +15,7 @@ from src.manager.manager import ManagerAI
 from src.manager.roles import (
     BatterRoleCard,
     BatterRoleType,
+    Leash,
     PitcherRoleCard,
     PitcherRoleType,
     TeamRoleCard,
@@ -21,12 +24,12 @@ from src.manager.view import BatterDueView, ManagerGameView, PitcherView
 
 
 def make_pitcher_card(pid, role, slot=None, leash_bf=25, leash_fatigue=0.60, whip=1.30,
-                      finish_runs=None):
+                      start_leash=None):
     return PitcherRoleCard(
         player_id=pid, role=role, rotation_slot=slot, leash_bf=leash_bf,
         leash_fatigue=leash_fatigue, typical_rest_days=3 if slot else 0,
         appearance_share=0.2, metrics={"whip": whip, "era": 3.50, "throws": "R"},
-        finish_runs=finish_runs,
+        start_leash=start_leash,
     )
 
 
@@ -51,7 +54,7 @@ def card():
     pitchers = {
         "ace": make_pitcher_card("ace", PitcherRoleType.STARTER, slot=1,
                                  leash_bf=33, leash_fatigue=0.80, whip=1.10,
-                                 finish_runs=3.4),
+                                 start_leash=Leash(33, 0.80, finish_runs=3.4)),
         "two": make_pitcher_card("two", PitcherRoleType.STARTER, slot=2,
                                  leash_bf=25, leash_fatigue=0.60, whip=1.25),
         "closer": make_pitcher_card("closer", PitcherRoleType.CLOSER, whip=1.00),
@@ -151,10 +154,10 @@ class TestShouldPullPitcher:
 
     def test_nobody_goes_past_the_batter_limit(self, card):
         p = PitcherView("ace", fatigue=1.0, times_through_order=5,
-                        batters_faced=45, runs_allowed=0)
+                        batters_faced=60, runs_allowed=0)
         view = make_view(pitcher=p, inning=12)
         reason = should_pull_pitcher(view, p, card.pitchers["ace"])
-        assert reason is not None and "45 batters" in reason
+        assert reason is not None and "60 batters" in reason
 
     def test_third_time_through_in_close_game_hooks_modern_starter(self, card):
         # 'two' has a 0.60 leash and never finishes: he goes 0.05 early
@@ -187,23 +190,39 @@ class TestShouldPullPitcher:
 
     def test_knockout_early_hooks(self, card):
         p = PitcherView("two", fatigue=0.30, times_through_order=2,
-                        batters_faced=14, runs_allowed=6)
-        view = make_view(pitcher=p, inning=3, score_diff=-6)
+                        batters_faced=14, runs_allowed=5)
+        view = make_view(pitcher=p, inning=3, score_diff=-5)
         reason = should_pull_pitcher(view, p, card.pitchers["two"])
         assert reason is not None and "knocked out" in reason
 
     def test_workhorse_tolerates_more_damage(self, card):
-        # 6 runs pulls a modern starter but not a 0.80-leash workhorse;
-        # 7 runs pulls anyone
+        # 5 runs pulls a modern starter but not a workhorse; 6 pulls anyone
+        p5 = PitcherView("ace", fatigue=0.30, times_through_order=2,
+                         batters_faced=14, runs_allowed=5)
+        view = make_view(pitcher=p5, inning=3, score_diff=-5)
+        assert should_pull_pitcher(view, p5, card.pitchers["ace"]) is None
         p6 = PitcherView("ace", fatigue=0.30, times_through_order=2,
-                         batters_faced=14, runs_allowed=6)
+                         batters_faced=16, runs_allowed=6)
         view = make_view(pitcher=p6, inning=3, score_diff=-6)
-        assert should_pull_pitcher(view, p6, card.pitchers["ace"]) is None
-        p7 = PitcherView("ace", fatigue=0.30, times_through_order=2,
-                         batters_faced=16, runs_allowed=7)
-        view = make_view(pitcher=p7, inning=3, score_diff=-7)
-        reason = should_pull_pitcher(view, p7, card.pitchers["ace"])
+        reason = should_pull_pitcher(view, p6, card.pitchers["ace"])
         assert reason is not None and "knocked out" in reason
+
+    def test_spot_starter_has_different_limits_in_relief(self, card):
+        spot = make_pitcher_card(
+            "spot", PitcherRoleType.LONG_RELIEF, leash_bf=12, leash_fatigue=0.55,
+            start_leash=Leash(31, 0.75, finish_runs=3.0))
+        start = PitcherView("spot", fatigue=0.70, times_through_order=3,
+                            batters_faced=25, runs_allowed=2, started=True)
+        relief = replace(start, started=False)
+        view = make_view(pitcher=start, inning=7)
+        assert should_pull_pitcher(view, start, spot) is None
+        assert should_pull_pitcher(view, relief, spot) is not None
+
+    def test_a_reliever_is_not_knocked_out_of_a_start(self, card):
+        p = PitcherView("two", fatigue=0.20, times_through_order=1,
+                        batters_faced=9, runs_allowed=6, started=False)
+        view = make_view(pitcher=p, inning=3, score_diff=-6)
+        assert should_pull_pitcher(view, p, card.pitchers["two"]) is None
 
 
 class TestSelectReliever:
@@ -312,11 +331,14 @@ class TestManagerAI:
         ai = ManagerAI(card)
         assert ai.decide_defense(make_view()) is None
 
-    def test_decide_defense_unknown_pitcher_none(self, card):
+    def test_pitcher_without_a_role_card_still_comes_out(self, card):
         ai = ManagerAI(card)
+        fresh = PitcherView("mystery", fatigue=0.10, times_through_order=1,
+                            batters_faced=5, runs_allowed=0)
+        assert ai.decide_defense(make_view(pitcher=fresh)) is None
         p = PitcherView("mystery", fatigue=0.99, times_through_order=4,
                         batters_faced=40, runs_allowed=8)
-        assert ai.decide_defense(make_view(pitcher=p)) is None
+        assert ai.decide_defense(make_view(pitcher=p)).pitcher_out == "mystery"
 
     def test_decide_offense_returns_pinch_hit(self, card):
         ai = ManagerAI(card)

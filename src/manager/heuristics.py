@@ -22,12 +22,12 @@ from src.manager.view import ManagerGameView, PitcherView
 _TTO_LEASH_MARGIN = 0.05
 
 # However well he is pitching, nobody stays in past this many batters.
-_MAX_BATTERS_FACED = 45
+_MAX_BATTERS_FACED = 60
 
 # A start that has gone this badly this early is a knockout. Managers gave
 # pitchers they expected to finish more room.
-_KNOCKOUT_RUNS = 6
-_KNOCKOUT_RUNS_WORKHORSE = 7
+_KNOCKOUT_RUNS = 5
+_KNOCKOUT_RUNS_WORKHORSE = 6
 _WORKHORSE_FINISH_RUNS = 2.5
 _KNOCKOUT_INNING = 5
 
@@ -81,7 +81,8 @@ def should_pull_pitcher(
     trusted to finish and he is pitching well enough to do it.
     """
     lev = leverage(view.inning, view.score_diff, view.outs, view.runners_on)
-    finish_runs = role.finish_runs
+    leash = role.leash(pitcher.started)
+    finish_runs = leash.finish_runs
 
     knockout_runs = (
         _KNOCKOUT_RUNS_WORKHORSE
@@ -91,7 +92,7 @@ def should_pull_pitcher(
     if (
         pitcher.runs_allowed >= knockout_runs
         and view.inning <= _KNOCKOUT_INNING
-        and role.role.is_starter_role
+        and pitcher.started
     ):
         return f"knocked out: {pitcher.runs_allowed} runs allowed by inning {view.inning}"
 
@@ -102,15 +103,15 @@ def should_pull_pitcher(
     if finishing:
         return None
 
-    if pitcher.fatigue >= role.leash_fatigue:
+    if pitcher.fatigue >= leash.fatigue:
         return (
-            f"fatigue {pitcher.fatigue:.2f} past leash {role.leash_fatigue:.2f}"
+            f"fatigue {pitcher.fatigue:.2f} past leash {leash.fatigue:.2f}"
         )
 
-    if pitcher.batters_faced > role.leash_bf:
+    if pitcher.batters_faced > leash.bf:
         return (
             f"{pitcher.batters_faced} batters faced past historical leash "
-            f"of {role.leash_bf}"
+            f"of {leash.bf}"
         )
 
     # Pulling a pitcher just for a third trip through the order is a modern
@@ -119,7 +120,7 @@ def should_pull_pitcher(
         finish_runs is None
         and pitcher.times_through_order >= 3
         and lev != Leverage.LOW
-        and pitcher.fatigue >= role.leash_fatigue - _TTO_LEASH_MARGIN
+        and pitcher.fatigue >= leash.fatigue - _TTO_LEASH_MARGIN
     ):
         return (
             f"3rd time through the order, fatigue {pitcher.fatigue:.2f}, "

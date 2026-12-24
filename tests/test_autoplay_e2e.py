@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from src.game.autoplay import play_ai_game
-from src.game.manager_adapter import TeamManagerContext
+from src.game.manager_adapter import TeamManagerContext, ai_pregame
 from src.game.team import Team
 from src.manager.inference import build_role_card
 from src.manager.manager import ManagerAI
@@ -101,7 +101,7 @@ class TestEraAppropriateUsage:
                      for r in era_matchup_results) / n
         avg_ip = sum(r.home_pitcher_outs.get(r.home_starter, 0)
                      for r in era_matchup_results) / 3 / n
-        assert avg_bf <= 28, f"2016 starters averaged {avg_bf:.1f} BF"
+        assert avg_bf <= 27, f"2016 starters averaged {avg_bf:.1f} BF"
         assert 3.5 <= avg_ip <= 7.5, f"2016 starters averaged {avg_ip:.1f} IP"
 
     def test_era_leash_separation(self, era_matchup_results):
@@ -255,3 +255,22 @@ class TestSeriesRestAcrossGames:
         # (4-man rotation on 3 days rest, 5-man on 4 days rest)
         assert len(set(starters_a[:4])) == 4
         assert len(set(starters_b[:4])) == 4
+
+
+def test_spot_starters_are_not_pulled_like_relievers(repo, cubs_2016):
+    """A 1927 starter from outside the rotation still works deep."""
+    yankees, card = load_team_and_card(repo, "NYA", 1927)
+    cubs, cubs_card = cubs_2016
+    spot = max((p for p in card.relievers() if p.start_leash),
+               key=lambda p: p.metrics["gs"]).player_id
+    faced = 0
+    for seed in range(N_GAMES):
+        away = TeamManagerContext(manager=ManagerAI(card), ledger=RestLedger())
+        home = TeamManagerContext(manager=ManagerAI(cubs_card), ledger=RestLedger())
+        ai_pregame(yankees, away)
+        ai_pregame(cubs, home)
+        yankees.lineup.starting_pitcher_id = spot
+        game = play_ai_game(yankees, cubs, away, home, rng_seed=seed,
+                            use_set_lineups=True)
+        faced += game.away_workloads[spot]
+    assert faced / N_GAMES >= 25
