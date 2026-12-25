@@ -80,8 +80,10 @@ function look() {
     timers.push({ at: clock + again, id: nextId++, run: () => screen.all((c) => c.className === "main")[0].listeners.click() });
     again = undefined;
   }
+  // What the user is offered now: nothing when the offer is hidden or out of sight.
+  const [offer] = screen.all((c) => c.tag === "div" && c.className === "bench" && !c.hidden);
   const table = chart.all((c) => c.tag === "li").map((c) => ({ text: text(c), class: c.className }));
-  const state = { clock, table, heard: text(screen.all((c) => c.className === "unseen")[0]), problem, last, lines, roll, hit, board: text(board), situation: text(situation), cards, button: text(screen.all((c) => c.className === "main")[0]) };
+  const state = { clock, table, offer: offer ? text(offer) : "", heard: text(screen.all((c) => c.className === "unseen")[0]), problem, last, lines, roll, hit, board: text(board), situation: text(situation), cards, button: text(screen.all((c) => c.className === "main")[0]) };
   const same = (other) => JSON.stringify({ ...other, clock: 0 }) === JSON.stringify({ ...state, clock: 0 });
   if (!states.length || !same(states.at(-1))) states.push(state);
 }

@@ -226,6 +226,7 @@ def test_a_replay_cannot_be_changed(client):
     game = play_real(client, "replay")
     url = f"/api/games/{game['id']}"
     assert client.post(f"{url}/substitute", json={"player_in": "x"}).status_code == 409
+    assert client.post(f"{url}/steal", json={"runner": "x", "base": "second"}).status_code == 409
     assert ok(client.post(f"{url}/voice", json={"voice": None}))["voice"] is None
 
 
@@ -257,6 +258,20 @@ def test_bookkeeping_rows_are_not_read_out(client, db):  # noqa: F811
     plays.insert(1, make_play(0, VIS[1], "NP", 0, 0, br1_pre=VIS[0], br1_post=VIS[0]))
     game = replay_of(client, db, plays)
     assert len(texts(game, "play")) == 6
+
+
+def test_a_replay_credits_steals(client, db):  # noqa: F811
+    plays = default_plays()[:2]
+    first, second, third = VIS[0], VIS[1], VIS[2]
+    plays[1:] = [
+        make_play(0, second, "SB2", 0, 0, br1_pre=first, br2_post=first),
+        make_play(0, second, "W", 0, 0, ("pa", "walk"), br2_pre=first, br1_post=second, br2_post=first),
+        make_play(0, third, "SB3;SB2", 0, 0, br1_pre=second, br2_pre=first, br2_post=second, br3_post=first),
+        make_play(0, third, "K+POCS3(1E5).2-3", 0, 1, ("pa", "k"), br2_pre=second, br3_pre=first,
+                  br3_post=first),
+    ]
+    batters = replay_of(client, db, plays)["teams"]["away"]["batters"]
+    assert [(b["SB"], b["CS"]) for b in batters[:3]] == [(2, 0), (1, 1), (0, 0)]
 
 
 def test_a_pitcher_who_comes_back_is_listed_once(client, db):  # noqa: F811

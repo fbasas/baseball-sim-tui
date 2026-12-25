@@ -11,6 +11,7 @@ from src.game.narrative import (
     NarrativeContext,
     generate_pinch_hitter_text,
     generate_play_text,
+    generate_steal_text,
     generate_substitution_text,
 )
 from src.simulation.engine import AtBatResult
@@ -32,6 +33,7 @@ def _count(n: int, noun: str) -> str:
 class Announcer(Protocol):
     def opening(self, away: str, home: str, away_pitcher: str, home_pitcher: str) -> str: ...
     def play(self, result: AtBatResult, ctx: NarrativeContext) -> str: ...
+    def steal(self, runner: str, base: str, safe: bool, ends_half: bool) -> str: ...
     def pitching_change(self, old: str, new: str, team: str) -> str: ...
     def pinch_hitter(self, new: str, old: str, team: str) -> str: ...
     def half_over(self, facts: dict) -> str: ...
@@ -49,6 +51,9 @@ class TemplateAnnouncer:
 
     def play(self, result: AtBatResult, ctx: NarrativeContext) -> str:
         return generate_play_text(result, ctx)
+
+    def steal(self, runner: str, base: str, safe: bool, ends_half: bool) -> str:
+        return generate_steal_text(runner, base, safe, ends_half)
 
     def pitching_change(self, old: str, new: str, team: str) -> str:
         return generate_substitution_text(old, new, team)

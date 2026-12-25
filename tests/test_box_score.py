@@ -21,9 +21,9 @@ from src.simulation.outcomes import AtBatOutcome
 
 
 def _zero_bat(**over: int) -> dict:
-    """A zeroed batting line (all nine keys, incl. 2B/3B/HR), with overrides."""
+    """A zeroed batting line (every key), with overrides."""
     line = {"AB": 0, "R": 0, "H": 0, "RBI": 0, "BB": 0, "K": 0,
-            "2B": 0, "3B": 0, "HR": 0}
+            "2B": 0, "3B": 0, "HR": 0, "SB": 0, "CS": 0}
     line.update(over)
     return line
 

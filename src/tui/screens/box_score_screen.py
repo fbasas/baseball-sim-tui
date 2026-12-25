@@ -185,7 +185,7 @@ class BoxScoreScreen(Screen):
         return f"[#6b7d6b]{header}[/]\n{away_row}\n{home_row}"
 
     def _build_batting_table(self, batting: List[Tuple[str, Dict[str, int]]]) -> str:
-        """Build batting stats table."""
+        """Build batting stats table, with the steals listed under it."""
         header = f"{'Player':<18} {'AB':>3} {'R':>3} {'H':>3} {'RBI':>4} {'BB':>3} {'K':>3}"
         lines = [f"[#6b7d6b]{header}[/]"]
 
@@ -200,6 +200,10 @@ class BoxScoreScreen(Screen):
             f"[bold]{'TOTALS':<18} {totals['AB']:>3} {totals['R']:>3} {totals['H']:>3}"
             f" {totals['RBI']:>4} {totals['BB']:>3} {totals['K']:>3}[/]"
         )
+        for key, title in (("SB", "Stolen bases"), ("CS", "Caught stealing")):
+            men = [f"{name} {stats[key]}" for name, stats in batting if stats.get(key)]
+            if men:
+                lines.append(f"[#6b7d6b]{title}:[/] {', '.join(men)}")
         return "\n".join(lines)
 
     def _build_pitching_table(self) -> str:

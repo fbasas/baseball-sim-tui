@@ -46,7 +46,8 @@ ROWS = [
     ("Triples", "3B", 2), ("Home runs", "HR", 2), ("Walks", "BB", 2),
     ("Strikeouts", "SO", 2), ("Batting average", "AVG", 3),
     ("Double plays (GIDP)", "GIDP", 2), ("Sacrifice flies", "SF", 2),
-    ("Reached on error", "ROE", 2), ("Innings per start", "IP_START", 1),
+    ("Reached on error", "ROE", 2), ("Stolen bases", "SB", 2),
+    ("Caught stealing", "CS", 2), ("Innings per start", "IP_START", 1),
     ("Complete games / starts", "CG", 2),
 ]
 
@@ -93,19 +94,25 @@ class CountingEngine:
     """Context manager that tallies every play GameEngine applies."""
 
     def __enter__(self) -> Counter:
-        self._original = GameEngine._apply_result
+        self._original = original = GameEngine._apply_result
+        self._original_steal = original_steal = GameEngine.apply_steal
         self.counts = counts = Counter()
-        original = self._original
 
         def counting(engine, state, result):
             tally(counts, state, result)
             return original(engine, state, result)
 
+        def counting_steal(state, result):
+            counts["SB" if result.is_safe else "CS"] += 1
+            return original_steal(state, result)
+
         GameEngine._apply_result = counting
+        GameEngine.apply_steal = staticmethod(counting_steal)
         return counts
 
     def __exit__(self, *exc) -> None:
         GameEngine._apply_result = self._original
+        GameEngine.apply_steal = staticmethod(self._original_steal)
 
 
 def simulate_year(db: Path, year: int, rounds: int) -> Dict[str, float]:
@@ -152,7 +159,7 @@ def real_year(db: Path, year: int) -> Dict[str, float]:
     with sqlite3.connect(db) as conn:
         games = conn.execute(
             "SELECT SUM(G) FROM Teams WHERE yearID = ?", (year,)).fetchone()[0]
-        columns = ["R", "H", "2B", "3B", "HR", "BB", "SO", "AB", "GIDP", "SF"]
+        columns = ["R", "H", "2B", "3B", "HR", "BB", "SO", "AB", "GIDP", "SF", "SB", "CS"]
         sums = conn.execute(
             "SELECT %s FROM Batting WHERE yearID = ?"
             % ", ".join(f'SUM("{c}")' for c in columns), (year,)).fetchone()

@@ -198,8 +198,8 @@ async function newGame() {
       }),
     },
     h("fieldset", { class: "seats" }, h("legend", {}, "Who manages?"),
-      seat("home", "You manage the home team", "You choose the pitchers and pinch hitters. The computer runs the visitors."),
-      seat("away", "You manage the visitors", "You choose the pitchers and pinch hitters. The computer runs the home team."),
+      seat("home", "You manage the home team", "You choose the pitchers and pinch hitters, and send your runners. The computer runs the visitors."),
+      seat("away", "You manage the visitors", "You choose the pitchers and pinch hitters, and send your runners. The computer runs the home team."),
       seat("", "Computer vs computer", "The computer runs both teams and pulls pitchers as they tire. Sit back and listen.")),
     h("div", { class: "pickers" }, away.el, homeTeam.el),
     starterField,
@@ -289,8 +289,8 @@ async function realGame(gid) {
     real.can_replay && { mode: "replay", title: "As it happened", detail: "Every real play, in order. Nothing is simulated." },
     ...(real.resim_problem ? [] : [
       { mode: "resim", title: "Play it again: computer vs computer", detail: "A new game from the real lineups. The computer runs both teams." },
-      { mode: "resim", manage: "home", title: `Play it again: you manage the ${hosts.name}`, detail: "The real lineups. You choose the relievers and pinch hitters." },
-      { mode: "resim", manage: "away", title: `Play it again: you manage the ${visitors.name}`, detail: "The real lineups. You choose the relievers and pinch hitters." },
+      { mode: "resim", manage: "home", title: `Play it again: you manage the ${hosts.name}`, detail: "The real lineups. You choose the relievers and pinch hitters, and send your runners." },
+      { mode: "resim", manage: "away", title: `Play it again: you manage the ${visitors.name}`, detail: "The real lineups. You choose the relievers and pinch hitters, and send your runners." },
     ]),
   ].filter(Boolean);
   let chosen;
@@ -396,7 +396,7 @@ async function game(id, onLeave) {
   // its batter and pitcher stay up until the call is over.
   let shown = view;
   let matchup = view;
-  let lastPlay = null; // the last play told: {roll, landed}
+  let lastPlay = null; // the last play or steal told: {roll, landed}, and a steal's own chart
   let landed = false; // whether that roll was made on the outcome table now showing
   const log = view.log;
   const lines = []; // the element showing each log entry
@@ -421,6 +421,7 @@ async function game(id, onLeave) {
   const heard = h("p", { class: "unseen", role: "status" }); // for screen readers: whole lines, not words
   const call = h("div", { class: "call", tabIndex: 0, role: "region", "aria-label": "Earlier plays, latest first" });
   const bench = h("form", { class: "bench" });
+  const steal = h("div", { class: "bench" });
   const mustChange = h("p", { role: "status", hidden: true }, "Your pitcher left the game for a pinch hitter. Choose a new one to go on.");
   const after = h("div", {});
   const earlier = h("h2", { hidden: true }, "Earlier");
@@ -507,6 +508,7 @@ async function game(id, onLeave) {
     moveDown();
     drawControls();
     mustChange.hidden = true; // until this has been told
+    steal.className = "bench told"; // his odds are old news: out of sight, but keep his place
     try {
       for (const [i, entry] of entries.entries()) {
         if (left) return;
@@ -544,7 +546,7 @@ async function game(id, onLeave) {
       if (open || said < told || !board) return;
       open = true;
       // The man at bat stays up while the announcer is still talking about him.
-      showBoard(board, entry.type === "play");
+      showBoard(board, rolls(entry));
     };
 
     let speech = voice.checked && !turn.skip ? utter(`${entry.text} ${changeNote(entry)}`) : null;
@@ -579,9 +581,9 @@ async function game(id, onLeave) {
     sayTo(words.length);
     turn.entry = -1;
     redraw(index);
-    const roll = entry.type === "play" && !chartBox.hidden ? ` Roll ${three(entry.facts.roll)}, ${entry.facts.landed.toLowerCase()}.` : "";
+    const roll = rolls(entry) && !chartBox.hidden ? ` Roll ${three(entry.facts.roll)}, ${entry.facts.landed.toLowerCase()}.` : "";
     heard.textContent = `${entry.text} ${changeNote(entry)}${roll}`;
-    if (entry.type === "play") await showRoll(entry, turn);
+    if (rolls(entry)) await showRoll(entry, turn);
     if (left) return;
     // Bring up the next batter, unless the inning or the game is over.
     if (board && shown.outs < 3 && !view.finished) showBoard(shown, false);
@@ -616,6 +618,9 @@ async function game(id, onLeave) {
     return speech;
   }
 
+  /** A play or a steal: something the dice decided, unless it really happened. */
+  const rolls = (entry) => entry.type === "play" || entry.type === "steal";
+
   /** Clear the front for the next play. */
   function moveDown() {
     for (; nowFrom < lines.length; nowFrom++) call.prepend(lines[nowFrom]);
@@ -629,10 +634,10 @@ async function game(id, onLeave) {
   function showAtOnce(entries) {
     moveDown();
     lines.push(...entries.map(drawLine));
-    const last = Math.max(0, log.findLastIndex((e) => e.type === "play" || e.type === "opening"));
+    const last = Math.max(0, log.findLastIndex((e) => rolls(e) || e.type === "opening"));
     for (; nowFrom < last; nowFrom++) call.prepend(lines[nowFrom]);
     now.append(...lines.slice(nowFrom));
-    lastPlay = entries.findLast((e) => e.type === "play")?.facts ?? lastPlay;
+    lastPlay = entries.findLast(rolls)?.facts ?? lastPlay;
     showBoard(view, false);
     caughtUp();
   }
@@ -799,13 +804,17 @@ async function game(id, onLeave) {
 
   /** Every result this batter can have against this pitcher, by the numbers that
       give it, as on a tabletop card, each marked against an average at-bat of the
-      era. The roll shows once the call is over. */
+      era. The roll shows once the call is over, and a steal's odds with it. */
   function drawChart() {
-    const rows = matchup.at_bat?.chart; // a replay of a real game has none
+    const table = matchup.at_bat?.chart; // a replay of a real game has none
+    // A steal's two rows, and blanks to keep the page from moving.
+    const rows = table && landed && lastPlay.chart
+      ? [...lastPlay.chart, ...table.slice(lastPlay.chart.length).map(() => null)] : table;
     chartBox.hidden = shown.finished || !rows;
     if (chartBox.hidden) return;
     const range = ({ low, high }) => (high === low ? "\u2014" : high === low + 1 ? three(low) : `${three(low)}\u2013${three(high - 1)}`);
     fill(chart, rows.map((row) => {
+      if (!row) return h("li", { class: "blank" }, h("span", {}, "\u00a0"), " ", h("strong", {}, "\u00a0"));
       const hit = landed && lastPlay.roll >= row.low && lastPlay.roll < row.high;
       return h("li", { class: [hit && "hit", row.high === row.low && "never", row.extreme && `extreme ${row.size}`].filter(Boolean).join(" ") || null }, h("span", {}, row.name), " ", h("strong", {}, range(row),
         // Nothing to compare when it can't happen to anyone here.
@@ -819,12 +828,17 @@ async function game(id, onLeave) {
 
   function drawCard(side) {
     const team = shown.teams[side];
+    const ran = (key, title) => {
+      const men = team.batters.filter((b) => b[key]).map((b) => (b[key] > 1 ? `${b.name} ${b[key]}` : b.name));
+      return men.length > 0 && h("p", { class: "ran" }, h("span", { class: "dim" }, `${title}: `), men.join(", "));
+    };
     const upNow = (b) => !shown.finished && side === matchup.batting && b.active && b.slot === matchup.teams[side].up;
     fill(cards[side],
       h("h2", {}, `${team.year} ${team.name}`, !view.real?.replay && h("span", { class: "dim" }, view.user_side === side ? " (you)" : " (computer)")),
       h("div", { class: "card" },
         table([["Pos", "position"], ["Batter", "name"], ["AB", "AB", 1], ["R", "R", 1], ["H", "H", 1], ["BI", "RBI", 1]],
           team.batters, (b) => ({ class: [upNow(b) && "up", !b.active && "out", b.sub && "sub"].filter(Boolean).join(" ") || null })),
+        ran("SB", "Stolen bases"), ran("CS", "Caught stealing"),
         h("p", {}),
         table([["IP", "IP"], ["Pitcher", "name"], ["H", "H", 1], ["R", "R", 1], ["BB", "BB", 1], ["K", "K", 1]],
           team.pitchers, (p) => ({ class: p.active ? null : "out" }))));
@@ -854,6 +868,19 @@ async function game(id, onLeave) {
     bench.onsubmit = action(() => change("substitute", { player_in: choice.value, replaces: benchFor, kind }));
   }
 
+  /** The user's own runner, if one could go now, with his chances. */
+  function drawSteal() {
+    const option = view.steal;
+    steal.className = "bench";
+    steal.hidden = !option;
+    if (!option) return fill(steal);
+    const [safe] = option.chart;
+    fill(steal, h("button", { type: "button", onclick: action(() => change("steal", { runner: option.runner, base: option.base })) },
+      `Send ${option.name} to steal ${option.base}`),
+    h("span", { class: "dim" }, `Safe on ${three(0)}\u2013${three(safe.high - 1)}`, " ", mark(safe.size),
+      `, normal for ${view.at_bat.chart_era} ${three(0)}\u2013${three(safe.normal - 1)}`));
+  }
+
   /** Who made a pitching change and why, under the announcer's line. */
   function changeNote({ type, facts }) {
     if (type !== "change" || !facts.by_computer) return "";
@@ -871,6 +898,7 @@ async function game(id, onLeave) {
     if (view.finished) playing = false;
     drawBooth();
     drawBench();
+    drawSteal();
     drawControls();
     controls.hidden = view.finished;
     if (view.finished) {
@@ -903,7 +931,7 @@ async function game(id, onLeave) {
     board, situation, chartBox,
     h("div", { class: "booth" }, cards.away,
       h("section", { class: "radio" }, view.real?.caution && h("p", { class: "dim" }, view.real.caution),
-        controls, mustChange, bench, now, heard, after, earlier, call, booth, boothNote), cards.home),
+        controls, mustChange, bench, now, steal, heard, after, earlier, call, booth, boothNote), cards.home),
   ];
 }
 
@@ -917,7 +945,7 @@ async function season(id) {
     const team = await api(`seasons/${id}/teams/${encodeURIComponent(key)}`);
     fill(teamPage, h("h2", {}, team.name),
       team.batting.length === 0 ? h("p", { class: "dim" }, "No games played yet.") : [
-        table([["Batter", "name"], ...["AVG", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "K"].map((k) => [k, k, 1])], team.batting),
+        table([["Batter", "name"], ...["AVG", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "K", "SB", "CS"].map((k) => [k, k, 1])], team.batting),
         h("p", {}),
         table([["Pitcher", "name"], ...["ERA", "IP", "H", "R", "ER", "BB", "K"].map((k) => [k, k, 1])], team.pitching)]);
     teamPage.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -937,7 +965,7 @@ async function season(id) {
         s.next_game && h("button", { onclick: sim("my_game") }, "Sim up to your game"),
         h("button", { onclick: sim("end") }, "Sim the rest"),
       ];
-    const leaderTitles = { AVG: "Batting average", HR: "Home runs", RBI: "Runs batted in", ERA: "Earned run average", SO: "Strikeouts" };
+    const leaderTitles = { AVG: "Batting average", HR: "Home runs", RBI: "Runs batted in", SB: "Stolen bases", ERA: "Earned run average", SO: "Strikeouts" };
     fill(page,
       h("h1", {}, s.label),
       s.finished

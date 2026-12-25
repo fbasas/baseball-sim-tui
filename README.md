@@ -69,7 +69,8 @@ python scripts/league_rates.py 1968 2019
 
 At-bats depend on which hand the batter and pitcher use. The numbers behind that
 are committed; [ADR 003](docs/adr/003-left-right-matchups.md) says how they were
-found and how to rebuild them for a new season.
+found and how to rebuild them for a new season. Stolen bases work the same way: see
+[ADR 004](docs/adr/004-stolen-bases.md).
 
 ## Data setup
 
@@ -121,7 +122,7 @@ Lahman, and used under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa
 corrects two Retrosheet player ids.
 
 **Retrosheet** — historical schedules, lineups and play-by-play, and the
-left/right matchup tables in `src/simulation/data/` worked out from it.
+left/right matchup and stolen-base tables in `src/simulation/data/` worked out from it.
 The following notice is required by Retrosheet and also appears in-product:
 
 > The information used here was obtained free of charge from and is

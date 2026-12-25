@@ -16,13 +16,13 @@ from textual.timer import Timer
 from textual.widgets import Footer
 
 from src.data.lahman import LahmanRepository
-from src.game.engine import GameEngine, check_game_complete, resolve_pitcher_stats, transition_half_inning
+from src.game.engine import GameEngine, check_game_complete, resolve_pitcher_stats, steal_available, transition_half_inning
 from src.game.positions import DesignatedHitter, Position
 from src.game.state import GameState, InningHalf
 from src.game.substitutions import SubstitutionManager
 from src.game.lineup_builder import build_lineup
 from src.game.lineup_edit import LineupPlan, apply_plan
-from src.game.narrative import NarrativeContext, generate_inning_summary, generate_play_text, generate_substitution_text, generate_pinch_hitter_text
+from src.game.narrative import NarrativeContext, generate_inning_summary, generate_play_text, generate_steal_text, generate_substitution_text, generate_pinch_hitter_text
 from src.game.persistence import (
     BoxScore,
     GameSnapshot,
@@ -39,6 +39,7 @@ from src.game.team import Team
 from src.tui.game_config import GameConfig
 from src.simulation.engine import AtBatResult
 from src.simulation.outcomes import AtBatOutcome
+from src.simulation.steals import StealResult, resolve_steal
 
 from src.game.manager_adapter import TeamManagerContext, ai_pregame, build_view, resolve_ai_starter
 from ..widgets import BoxscoreWidget, LineupCard, PlayByPlayLog, SituationWidget, FatigueWidget
@@ -85,6 +86,7 @@ class GameScreen(Screen):
         Binding("enter", "advance", "Next Play", show=False),
         Binding("f", "fast_forward", "Fast-Forward"),
         Binding("s", "substitute", "Substitutions"),
+        Binding("t", "steal", "Steal"),
         Binding("ctrl+s", "save_game", "Save"),
         Binding("q", "quit", "Quit"),
     ]
@@ -100,6 +102,10 @@ class GameScreen(Screen):
     def action_substitute(self) -> None:
         """Open the substitution menu."""
         self.show_substitution_menu()
+
+    def action_steal(self) -> None:
+        """Send the user's lead runner to steal the next base."""
+        self.send_runner()
 
     def action_save_game(self) -> None:
         """Save the in-progress game to ``data/saves/`` (Ctrl+S).
@@ -984,6 +990,15 @@ class GameScreen(Screen):
             batting_team = self.home_team
             pitching_team = self.away_team
 
+        # A computer manager may send a runner. That is a step of its own, and
+        # the same man is still at bat after it. The user sends their own.
+        batting_ctx = self._away_ctx if state.half == InningHalf.TOP else self._home_ctx
+        if batting_ctx is not None:
+            steal = self.engine.computer_steal(state, batting_team, pitching_team)
+            if steal is not None:
+                self._apply_steal(steal, batting_team)
+                return
+
         batter_slot = batting_team.lineup.get_batter(state.current_batting_index)
         # Resolve current pitcher + fatigue-modified stats from GameState
         # (honors recorded pitching changes and applies fatigue per AB —
@@ -1003,9 +1018,10 @@ class GameScreen(Screen):
         # Log the play (also accumulates the box score, incl. team hits).
         self._log_play(result, batting_team, batter_slot.player_id)
 
-        # Apply result to state
-        new_state = self.engine._apply_result(state, result)
+        self._go_to(self.engine._apply_result(state, result))
 
+    def _go_to(self, new_state: GameState) -> None:
+        """Move on to the state after an at-bat or a steal."""
         # Check for 3 outs -> transition
         if new_state.outs >= 3:
             if not check_game_complete(new_state):
@@ -1017,6 +1033,44 @@ class GameScreen(Screen):
         # Check if game just ended (only show game over if not fast-forwarding)
         if check_game_complete(new_state) and not self._fast_forward_timer:
             self._show_game_over()
+
+    def send_runner(self) -> None:
+        """Try a steal for a team the user manages, if somebody can go."""
+        if not self.engine or not self.away_team or not self.home_team:
+            return
+        state = self.game_state
+        if check_game_complete(state) or self._fast_forward_timer:
+            return
+        top = state.half == InningHalf.TOP
+        batting_team = self.away_team if top else self.home_team
+        pitching_team = self.home_team if top else self.away_team
+        if (self._away_ctx if top else self._home_ctx) is not None:
+            self.notify("The computer runs the team at bat.")
+            return
+        chance = steal_available(state, batting_team, pitching_team)
+        if chance is None:
+            self.notify(
+                "A steal was already tried in this at-bat." if state.steal_tried
+                else "Nobody can steal: it takes a runner with the next base open, second or third."
+            )
+            return
+        self._apply_steal(resolve_steal(chance, self.engine.sim.rng), batting_team)
+
+    def _apply_steal(self, steal: StealResult, batting_team: Team) -> None:
+        """Log an attempted steal, credit it, and move on."""
+        state = self.game_state
+        pitcher_id, _ = resolve_pitcher_stats(
+            state, self.home_team if state.half == InningHalf.TOP else self.away_team
+        )
+        self._box.record_steal(steal, pitcher_id, state.half)
+        new_state = self.engine.apply_steal(state, steal)
+        player = batting_team.get_player(steal.runner_id)
+        text = generate_steal_text(
+            player.name_last if player else steal.runner_id,
+            steal.chance.base_name, steal.is_safe, new_state.outs >= 3,
+        )
+        self.query_one(PlayByPlayLog).add_play(f"[bold]{text}[/bold]")
+        self._go_to(new_state)
 
     # --- Manager AI integration -----------------------------------------
 

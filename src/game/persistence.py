@@ -48,6 +48,7 @@ if TYPE_CHECKING:  # avoid an import cycle; only needed for type hints
     # for typing here and imported lazily inside to_controller.
     from src.season.controller import SeasonController
     from src.simulation.engine import AtBatResult
+    from src.simulation.steals import StealResult
 
 # Bump only with a matching, documented format change. A save whose version does
 # not equal this is rejected outright (no migration engine — see the spec).
@@ -135,10 +136,11 @@ class TeamRef:
 # --- Box score accumulators (engine-level per-game stat accumulation) --------
 
 # Batting line keys. ``2B``/``3B``/``HR`` (FRE-90) extend the original
-# ``AB/R/H/RBI/BB/K`` so season leaderboards can show extra-base hits; a save
+# ``AB/R/H/RBI/BB/K`` so season leaderboards can show extra-base hits, and
+# ``SB``/``CS`` came with stolen bases; a save
 # whose lines predate them loads fine and reads the missing keys as 0 (see
 # ``_batting_line``). Order is display-order but irrelevant to dict equality.
-_BATTING_KEYS = ("AB", "R", "H", "RBI", "BB", "K", "2B", "3B", "HR")
+_BATTING_KEYS = ("AB", "R", "H", "RBI", "BB", "K", "2B", "3B", "HR", "SB", "CS")
 _PITCHING_KEYS = ("outs", "H", "R", "ER", "BB", "K")
 
 # Outcomes that are not charged an at-bat (walk/HBP and the two sacrifices).
@@ -288,6 +290,12 @@ class BoxScore:
                 line.setdefault(key, 0)
         return line
 
+    def _pitching_line_to_update(self, player_id: str, side: str) -> Dict[str, int]:
+        """As above, for a pitcher; a first-seen reliever is attributed to ``side``."""
+        key = self._key(self.pitcher_teams, player_id, side)
+        self.pitcher_teams[key] = side
+        return self.pitching_lines.setdefault(key, _zero_pitching_line())
+
     def init_stat_lines(self, away_team: "Team", home_team: "Team") -> None:
         """Seed zeroed batting lines for every lineup slot and each starter.
 
@@ -402,12 +410,7 @@ class BoxScore:
         # scorers, NOT the batter and NOT runs_scored (that is RBI).
         self.credit_runs_scored(result, batting_side)
 
-        # Pitching line (first-seen reliever is attributed to the fielding side).
-        key = self._key(self.pitcher_teams, pitcher_id, fielding_side)
-        pl = self.pitching_lines.get(key)
-        if pl is None:
-            pl = self.pitching_lines[key] = _zero_pitching_line()
-            self.pitcher_teams[key] = fielding_side
+        pl = self._pitching_line_to_update(pitcher_id, fielding_side)
         if outcome == AtBatOutcome.GIDP:
             pl["outs"] += 2
         elif outcome.is_out:
@@ -434,6 +437,18 @@ class BoxScore:
                 self.current_inning_away_runs += runs
             else:
                 self.current_inning_home_runs += runs
+
+    def record_steal(
+        self, result: "StealResult", pitcher_id: str, half: InningHalf
+    ) -> None:
+        """Credit the runner, and the pitcher with the out if he was caught."""
+        batting_side, fielding_side = (
+            ("away", "home") if half == InningHalf.TOP else ("home", "away")
+        )
+        line = self._batting_line_to_update(result.runner_id, batting_side)
+        line["SB" if result.is_safe else "CS"] += 1
+        if not result.is_safe:
+            self._pitching_line_to_update(pitcher_id, fielding_side)["outs"] += 1
 
     def copy(self) -> "BoxScore":
         """Return a deep-enough copy: nested line dicts and lists are cloned.

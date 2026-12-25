@@ -97,6 +97,11 @@ class Substitution(BaseModel):
     kind: Optional[Literal["pitcher", "hitter"]] = None
 
 
+class Steal(BaseModel):
+    runner: Text = Field(max_length=20)
+    base: Literal["second", "third"]
+
+
 class NewSeason(BaseModel):
     name: Text = Field(default="", max_length=60)
     teams: List[TeamPick] = Field(min_length=2, max_length=max(VALID_LEAGUE_SIZES))
@@ -268,6 +273,10 @@ def create_app(
     @app.post("/api/games/{game_id}/substitute")
     def substitute(game_id: str, body: Substitution):
         return service.substitute(game_id, body.player_in, body.replaces, body.kind)
+
+    @app.post("/api/games/{game_id}/steal")
+    def steal(game_id: str, body: Steal):
+        return service.steal(game_id, body.runner, body.base)
 
     @app.post("/api/games/{game_id}/voice")
     def set_voice(game_id: str, body: VoiceChoice):

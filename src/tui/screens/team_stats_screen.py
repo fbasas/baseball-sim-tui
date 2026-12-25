@@ -47,26 +47,35 @@ _NAME_COL_WIDTH = 18
 # Every numeric column is this wide, right-aligned, so headers and values line
 # up under one another (mirrors ``_build_standings_table``'s alignment).
 _NUM_COL_WIDTH = 5
+# Except these: a team's season total seldom passes three digits, and the whole table
+# has to fit a terminal 80 columns wide.
+_NARROW_COLS = {"2B", "3B", "HR", "RBI", "BB", "SB", "CS"}
+_NARROW_COL_WIDTH = 4
 
 # Column headers, left-to-right, for each table (the name column is separate).
-_BATTING_COLS = ("AVG", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "K")
+_BATTING_COLS = ("AVG", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "K", "SB", "CS")
 _PITCHING_COLS = ("ERA", "IP", "H", "R", "ER", "BB", "K")
 
 # The dim style the hub uses for placeholders ("No games played yet", etc.).
 _DIM = "#6b7d6b"
 
 
+def _cells(values, cols: tuple) -> str:
+    """``values`` for ``cols``, right-aligned under one another."""
+    return "".join(
+        f"{value:>{_NARROW_COL_WIDTH if col in _NARROW_COLS else _NUM_COL_WIDTH}}"
+        for col, value in zip(cols, values, strict=True)
+    )
+
+
 def _header_line(label: str, cols: tuple) -> str:
     """A dim column-header row: ``label`` in the name cell, ``cols`` right-aligned."""
-    cells = "".join(f"{col:>{_NUM_COL_WIDTH}}" for col in cols)
-    return f"[{_DIM}]{label.ljust(_NAME_COL_WIDTH)}{cells}[/]"
+    return f"[{_DIM}]{label.ljust(_NAME_COL_WIDTH)}{_cells(cols, cols)}[/]"
 
 
-def _stat_line(name: str, cells: List[str], *, bold: bool = False) -> str:
+def _stat_line(name: str, cells: List[str], cols: tuple, *, bold: bool = False) -> str:
     """One data row: fixed-width name cell + right-aligned numeric cells."""
-    body = _fit(name, _NAME_COL_WIDTH) + "".join(
-        f"{cell:>{_NUM_COL_WIDTH}}" for cell in cells
-    )
+    body = _fit(name, _NAME_COL_WIDTH) + _cells(cells, cols)
     return f"[bold]{body}[/]" if bold else body
 
 
@@ -201,31 +210,23 @@ class TeamStatsScreen(Screen):
         entries.sort(key=lambda e: (-e[3], -e[4], e[1], e[0]))
 
         rows = [_header_line("Player", _BATTING_COLS)]
-        totals = {k: 0 for k in ("AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "K")}
+        totals = {k: 0 for k in _BATTING_COLS[1:]}
         for _pid, name, line, ab, avg in entries:
-            rows.append(_stat_line(name, self._batting_cells(line, ab, avg)))
+            rows.append(_stat_line(name, self._batting_cells(line, ab, avg), _BATTING_COLS))
             for k in totals:
                 totals[k] += line.get(k, 0)
         team_avg = totals["H"] / totals["AB"] if totals["AB"] else 0.0
         rows.append(
-            _stat_line("TEAM", self._batting_cells(totals, totals["AB"], team_avg), bold=True)
+            _stat_line("TEAM", self._batting_cells(totals, totals["AB"], team_avg), _BATTING_COLS, bold=True)
         )
         return "\n".join(rows)
 
     @staticmethod
     def _batting_cells(line: dict, ab: int, avg: float) -> List[str]:
-        """The ten batting cells (AVG + counting stats) for one line."""
+        """The batting cells (AVG + counting stats) for one line."""
         return [
             _format_avg(avg) if ab else "—",
-            _format_int(line.get("AB", 0)),
-            _format_int(line.get("R", 0)),
-            _format_int(line.get("H", 0)),
-            _format_int(line.get("2B", 0)),
-            _format_int(line.get("3B", 0)),
-            _format_int(line.get("HR", 0)),
-            _format_int(line.get("RBI", 0)),
-            _format_int(line.get("BB", 0)),
-            _format_int(line.get("K", 0)),
+            *(_format_int(line.get(k, 0)) for k in _BATTING_COLS[1:]),
         ]
 
     def _build_pitching_table(self) -> str:
@@ -249,11 +250,11 @@ class TeamStatsScreen(Screen):
         rows = [_header_line("Pitcher", _PITCHING_COLS)]
         totals = {k: 0 for k in ("outs", "H", "R", "ER", "BB", "K")}
         for _pid, name, line, outs, _era in entries:
-            rows.append(_stat_line(name, self._pitching_cells(line, outs)))
+            rows.append(_stat_line(name, self._pitching_cells(line, outs), _PITCHING_COLS))
             for k in totals:
                 totals[k] += line.get(k, 0)
         rows.append(
-            _stat_line("TEAM", self._pitching_cells(totals, totals["outs"]), bold=True)
+            _stat_line("TEAM", self._pitching_cells(totals, totals["outs"]), _PITCHING_COLS, bold=True)
         )
         return "\n".join(rows)
 

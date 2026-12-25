@@ -26,7 +26,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from itertools import repeat
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Tuple
+from typing import Dict, List, NamedTuple, Set, Tuple
 
 import numpy as np
 
@@ -56,14 +56,20 @@ class SeasonCounts(NamedTuple):
     pairings: Dict[str, np.ndarray]
 
 
-def count_season(year: int, downloads: Path, lahman: Path) -> SeasonCounts:
-    """Tally one regular season's plate appearances by hand."""
+def season_archive(year: int, downloads: Path) -> Path:
+    """The season's Retrosheet archive, downloaded if it isn't there yet."""
     archive = downloads / f"{year}csvs.zip"
     if not archive.exists():
         # Renamed once complete, so an interrupted run never leaves half a file.
         partial = archive.with_suffix(".part")
         partial.write_bytes(download_season(year))
         partial.replace(archive)
+    return archive
+
+
+def lahman_players(year: int, lahman: Path) -> Tuple[Dict[str, tuple], Set[str], Set[str]]:
+    """Everyone by Retrosheet id, as (player id, bats, throws), and the ids of those
+    who batted and who pitched that season."""
     with sqlite3.connect(lahman) as conn:
         rows = conn.execute(
             "SELECT retroID, playerID, bats, throws FROM People "
@@ -82,6 +88,13 @@ def count_season(year: int, downloads: Path, lahman: Path) -> SeasonCounts:
         )
     if not batted:
         raise SystemExit(f"{lahman} has no {year} season")
+    return people, batted, pitched
+
+
+def count_season(year: int, downloads: Path, lahman: Path) -> SeasonCounts:
+    """Tally one regular season's plate appearances by hand."""
+    archive = season_archive(year, downloads)
+    people, batted, pitched = lahman_players(year, lahman)
 
     tallies: Dict[Tuple[str, str], List[int]] = defaultdict(
         lambda: [0] * (1 + len(EVENTS)))

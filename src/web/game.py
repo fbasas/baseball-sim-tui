@@ -22,6 +22,7 @@ from src.game.engine import (
     GameEngine,
     check_game_complete,
     resolve_pitcher_stats,
+    steal_available,
     transition_half_inning,
 )
 from src.game.manager_adapter import (
@@ -43,6 +44,8 @@ from src.game.state import GameState, InningHalf
 from src.game.substitutions import SubstitutionManager, SubstitutionType
 from src.game.team import Lineup, Team
 from src.simulation.outcomes import AtBatOutcome
+from src.simulation.at_bat import DICE_SIDES
+from src.simulation.steals import StealChance, StealResult, resolve_steal
 from src.web.announcer import Announcer, TemplateAnnouncer
 from src.web.era_norms import EraNorms
 from src.web.errors import Conflict, WebError
@@ -146,6 +149,17 @@ def compare_size(size: int, normal: int) -> str:
         if size * _UNUSUAL <= normal:
             return "smaller"
     return "same"
+
+
+def steal_chart(chance: StealChance) -> List[dict]:
+    """The odds of a steal, in the shape of an outcome table."""
+    rows = [("Safe", 0, chance.safe, chance.normal),
+            ("Caught", chance.safe, DICE_SIDES, DICE_SIDES - chance.normal)]
+    return [
+        {"name": name, "low": low, "high": high, "normal": normal,
+         "size": compare_size(high - low, normal), "extreme": False}
+        for name, low, high, normal in rows
+    ]
 
 
 UNKNOWN_REASON = "due to come out"
@@ -355,7 +369,7 @@ class WebGame:
     # --- Playing -------------------------------------------------------------
 
     def advance(self, until: str = "play") -> None:
-        """Play one plate appearance, to the end of the half, or to the end."""
+        """Play one plate appearance or steal, to the end of the half, or to the end."""
         if self.finished:
             raise Conflict("This game is over.")
         start = (self.state.inning, self.state.half)
@@ -379,6 +393,12 @@ class WebGame:
         state = self.state
         side = self.batting_side
         batting, pitching = self.teams[side], self.teams[self.fielding_side]
+        # The user sends his own runners: see steal().
+        if side != self.user_side:
+            steal = self.engine.computer_steal(state, batting, pitching)
+            if steal is not None:
+                self._run(steal)
+                return
         slot = batting.lineup.get_batter(state.current_batting_index)
         pitcher_id = self._pitcher(self.fielding_side)
 
@@ -441,6 +461,66 @@ class WebGame:
             self._finish()
         elif after.outs >= 3:
             self._end_half()
+
+    def _run(self, steal: StealResult) -> None:
+        """Play an attempted steal. The same man is still at bat after it."""
+        state, side = self.state, self.batting_side
+        batting = self.teams[side]
+        batter_id = batting.lineup.get_batter(state.current_batting_index).player_id
+        pitcher_id = self._pitcher(self.fielding_side)
+        after = self.engine.apply_steal(state, steal)
+        base, runner_id = steal.chance.base_name, steal.runner_id
+
+        self.box.record_steal(steal, pitcher_id, state.half)
+        moment = self.reporter and self.reporter.steal(
+            state, steal, after, batter_id, pitcher_id)
+        self.state = after
+        self._say(
+            "steal",
+            self.announcer.steal(
+                last_name(batting, runner_id), base, steal.is_safe, after.outs >= 3),
+            moment=moment,
+            runner_id=runner_id,
+            runner=full_name(batting, runner_id),
+            base=base,
+            safe=steal.is_safe,
+            roll=steal.roll,
+            landed="Safe" if steal.is_safe else "Caught",
+            chart=steal_chart(steal.chance),
+        )
+        if check_game_complete(after):
+            self._finish()
+        elif after.outs >= 3:
+            self._end_half()
+
+    def _user_steal(self) -> Optional[StealChance]:
+        """The steal the user could call for now."""
+        if self.finished or self.user_side is None or self.user_side != self.batting_side:
+            return None
+        return steal_available(
+            self.state, self.teams[self.batting_side], self.teams[self.fielding_side])
+
+    def steal_option(self) -> Optional[dict]:
+        chance = self._user_steal()
+        return chance and {
+            "runner": chance.runner_id,
+            "name": full_name(self.teams[self.user_side], chance.runner_id),
+            "base": chance.base_name,
+            "chart": steal_chart(chance),
+        }
+
+    def steal(self, runner: str, base: str) -> None:
+        """Send the user's runner. ``runner`` and ``base`` are what the user saw: the
+        play may have moved on since."""
+        if self.finished:
+            raise Conflict("This game is over.")
+        if self.user_side is None:
+            raise Conflict("You're listening to this game, not managing it.")
+        chance = self._user_steal()
+        if chance is None or (chance.runner_id, chance.base_name) != (runner, base):
+            raise Conflict("That runner can't steal now. Nobody was sent.")
+        self._following = True
+        self._run(resolve_steal(chance, self.engine.sim.rng))
 
     def _matchup(self) -> Tuple[tuple, Dict[str, Any]]:
         """The engine's arguments for the next plate appearance."""
@@ -742,6 +822,7 @@ class WebGame:
             "voice": self.voice,
             "can_announce": self.reporter is not None and not self.finished,
             "options": self.options(),
+            "steal": self.steal_option(),
             "log": self.log[since:],
             "log_size": len(self.log),
         }
@@ -810,7 +891,7 @@ class WebGame:
                     "sub": turn > 0,
                     "avg": season_batting(_recorded(team, pid))["avg"],
                     **{key: line.get(key, 0)
-                       for key in ("AB", "R", "H", "RBI", "BB", "K", "HR")},
+                       for key in ("AB", "R", "H", "RBI", "BB", "K", "HR", "SB", "CS")},
                 })
         return rows
 

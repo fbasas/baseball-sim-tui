@@ -225,6 +225,9 @@ class Service:
         return self._change_game(
             game_id, lambda game: game.substitute(player_in, replaces, kind))
 
+    def steal(self, game_id: str, runner: str, base: str) -> dict:
+        return self._change_game(game_id, lambda game: game.steal(runner, base))
+
     def delete_game(self, game_id: str) -> None:
         with self._lock, self.store.session() as db:
             db.delete_game(game_id)
@@ -618,7 +621,8 @@ class Service:
             "key": key,
             "name": team_label(team),
             "batting": [
-                {"name": full_name(team, pid), **line,
+                # A league begun before there were steals has lines without them.
+                {"name": full_name(team, pid), "SB": 0, "CS": 0, **line,
                  "AVG": format_average(line["H"], line["AB"])}
                 for pid, line in batting
             ],
@@ -748,6 +752,7 @@ class Service:
                 "AVG": leaders(stats.batting_average_leaders(_LEADERS), average),
                 "HR": leaders(stats.home_run_leaders(_LEADERS), str),
                 "RBI": leaders(stats.rbi_leaders(_LEADERS), str),
+                "SB": leaders(stats.stolen_base_leaders(_LEADERS), str),
                 "ERA": leaders(stats.era_leaders(_LEADERS), "{:.2f}".format),
                 "SO": leaders(stats.strikeout_leaders(_LEADERS), str),
             },

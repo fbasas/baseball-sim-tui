@@ -25,11 +25,7 @@ from types import SimpleNamespace
 
 from src.season.state import LeagueTeam, SeasonGameRecord, SeasonState
 from src.season.stats import SeasonStats
-from src.tui.screens.team_stats_screen import (
-    _NAME_COL_WIDTH,
-    _NUM_COL_WIDTH,
-    TeamStatsScreen,
-)
+from src.tui.screens.team_stats_screen import TeamStatsScreen
 
 
 # ---------------------------------------------------------------------------
@@ -260,12 +256,12 @@ def test_batting_columns_present_and_aligned():
     lines = _strip_markup(TeamStatsScreen._build_batting_table(mock)).splitlines()
 
     header = lines[0]
-    for col in ("Player", "AVG", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "K"):
+    for col in ("Player", "AVG", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "K", "SB", "CS"):
         assert col in header
     # Fixed-width name cell + fixed-width numeric cells -> every line is the
     # same visible length, so columns line up under their headers.
-    width = _NAME_COL_WIDTH + len(("AVG", "AB", "R", "H", "2B", "3B", "HR", "RBI", "BB", "K")) * _NUM_COL_WIDTH
-    assert all(len(l) == width for l in lines)
+    assert len({len(l) for l in lines}) == 1
+    assert len(header) <= 71  # what an 80-column terminal leaves inside the frame
 
 
 def test_batting_has_team_totals_row():
@@ -316,8 +312,7 @@ def test_pitching_columns_aligned():
     header = lines[0]
     for col in ("Pitcher", "ERA", "IP", "H", "R", "ER", "BB", "K"):
         assert col in header
-    width = _NAME_COL_WIDTH + 7 * _NUM_COL_WIDTH
-    assert all(len(l) == width for l in lines)
+    assert len({len(l) for l in lines}) == 1
 
 
 # ---------------------------------------------------------------------------

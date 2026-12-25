@@ -371,6 +371,32 @@ def generate_play_text(result: AtBatResult, ctx: NarrativeContext) -> str:
     return text
 
 
+# {base} is "second" or "third". None of these guesses at a tag, a slide or a
+# fielder, because the engine doesn't say.
+STEAL_TEMPLATES: Dict[bool, List[str]] = {
+    True: [
+        "There goes {runner}... and he steals {base}!",
+        "{runner} takes off for {base}, and he's safe! A stolen base.",
+        "{runner} is running... he's in there safely with a stolen base!",
+        "Off goes {runner}. He steals {base}!",
+        "{runner} breaks for {base}, and he makes it. Stolen base.",
+    ],
+    False: [
+        "There goes {runner}... and he's caught stealing at {base}!",
+        "{runner} takes off for {base}, and he's thrown out!",
+        "{runner} is running... they throw him out at {base}!",
+        "Off goes {runner}, and he is caught stealing {base}.",
+        "{runner} breaks for {base}, but he's out!",
+    ],
+}
+
+
+def generate_steal_text(runner: str, base: str, safe: bool, ends_half: bool) -> str:
+    """What the announcer says of an attempted steal of ``base``."""
+    text = random.choice(STEAL_TEMPLATES[safe]).format(runner=runner, base=base)
+    return text + " That ends the inning." if ends_half else text
+
+
 def generate_inning_summary(team_name: str, runs: int, inning: int, half: InningHalf) -> str:
     """Generate inning transition narrative.
 
