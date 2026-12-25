@@ -46,8 +46,8 @@ class AtBatResult:
             gap"); None when no ball was put in play
         fielder: Position abbreviation ("SS") of whoever fielded the ball or
             made the error; None when nobody did
-        roll: The dice, 0 to 999, that decided the outcome on the chart from
-            SimulationEngine.outcome_chart
+        chart: The chart the at-bat was rolled on
+        roll: The dice, 0 to 999, that decided the outcome on it
 
     Example:
         >>> result = engine.simulate_at_bat(batter, pitcher)
@@ -61,6 +61,7 @@ class AtBatResult:
     audit_trail: List[tuple]
     hit_location: Optional[str] = None
     fielder: Optional[str] = None
+    chart: Optional[List[ChartRow]] = None
     roll: Optional[int] = None
 
     @property
@@ -189,6 +190,7 @@ class SimulationEngine:
             audit_trail=audit_trail,
             hit_location=batted_ball.hit_location,
             fielder=batted_ball.fielder,
+            chart=chart,
             roll=roll,
         )
 

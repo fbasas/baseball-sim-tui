@@ -1,6 +1,7 @@
 // Runs the browser screen without a browser, on a pretend page and clock.
-// Reads {game, options, replies} from stdin, opens the game, presses "Next play"
-// once for each reply and prints every state of the screen on the way.
+// Reads {game, options, replies, press} from stdin, opens the game, presses the
+// button named `press` (or the main one, "Next play") once for each reply and
+// prints {opened, plays}: the screen once open, then every state on the way.
 
 const fs = require("fs");
 const path = require("path");
@@ -33,9 +34,10 @@ let clock = 0;
 let timers = [];
 let nextId = 1;
 const screen = new Node_("main");
+const notice = new Node_("p");
 const document = {
   title: "", body: new Node_("body"), activeElement: null,
-  getElementById: (id) => (id === "screen" ? screen : new Node_("p")),
+  getElementById: (id) => (id === "screen" ? screen : notice),
   createElement: (tag) => new Node_(tag), createElementNS: (_, tag) => new Node_(tag),
   addEventListener() {}, removeEventListener() {},
 };
@@ -51,6 +53,9 @@ const context = vm.createContext({
     url.endsWith("/options") ? input.options : method === "POST" ? input.replies.shift() : input.game),
 });
 context.window = { addEventListener() {}, scrollTo() {} };
+const kept = {};
+context.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } };
+context.matchMedia = () => ({ matches: false });
 
 const states = [];
 const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
@@ -67,7 +72,9 @@ function look() {
   const [chart] = screen.all((c) => c.className === "chart");
   const roll = chart.hidden ? null : text(chart.all((c) => c.className === "dice")[0]);
   const hit = chart.hidden ? null : chart.all((c) => c.className.split(" ").includes("hit")).map(text);
-  const state = { lines, roll, hit, board: text(board), situation: text(situation), cards, button: text(screen.all((c) => c.className === "main")[0]) };
+  const problem = notice.hidden ? "" : notice.textContent;
+  const last = chart.hidden ? "" : text(chart.all((c) => c.tag === "summary")[0]);
+  const state = { problem, last, lines, roll, hit, board: text(board), situation: text(situation), cards, button: text(screen.all((c) => c.className === "main")[0]) };
   if (JSON.stringify(state) !== JSON.stringify(states.at(-1))) states.push(state);
 }
 
@@ -87,13 +94,16 @@ async function settle() {
 (async () => {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../../src/web/static/app.js"), "utf8"), context);
   await settle();
+  const opened = states.at(-1) ?? { problem: notice.textContent };
   const plays = [];
   while (input.replies.length) {
     states.length = 0;
     look();
-    screen.all((c) => c.className === "main")[0].listeners.click();
+    const button = input.press ? screen.all((c) => c.tag === "button" && text(c) === input.press)[0]
+      : screen.all((c) => c.className === "main")[0];
+    button.listeners.click();
     await settle();
     plays.push([...states]);
   }
-  process.stdout.write(JSON.stringify(plays));
+  process.stdout.write(JSON.stringify({ opened, plays }));
 })();

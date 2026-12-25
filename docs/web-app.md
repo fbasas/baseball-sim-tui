@@ -119,12 +119,13 @@ engine's own table and roll (`build_chart` and `resolve_at_bat` in
   a sample of that season's at-bats (`src/web/extremes.py`). In five test games
   that was 1.5% of ranges.
 - A dash means the result can't happen now, such as a double play with nobody on
-  first, or is less likely than about one in two thousand.
+  first, or is less likely than about one in a thousand.
 - A few details are drawn separately and aren't in the table: whether a strikeout
   was swinging, whether a single stayed in the infield, where the ball went, and
   how far the runners got.
 - Replays of real games have no table, because nothing is rolled.
-- Click "Outcome table" to fold it away.
+- Click "Outcome table" to fold it away or open it; the browser remembers. On a
+  phone it starts folded, with the dice still showing.
 
 ## The AI announcer
 

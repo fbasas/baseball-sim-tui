@@ -383,7 +383,6 @@ class WebGame:
         pitcher_id = self._pitcher(self.fielding_side)
 
         players, situation = self._matchup()
-        chart = self.engine.sim.outcome_chart(*players, **situation)
         result = self.engine.sim.simulate_at_bat(*players, **situation)
         after = self.engine._apply_result(state, result)
         over = check_game_complete(after)
@@ -427,7 +426,7 @@ class WebGame:
             "play", text, tone, moment,
             outcome=result.outcome.name,
             roll=result.roll,
-            landed=next(_CHART_NAMES[row.outcome] for row in chart
+            landed=next(_CHART_NAMES[row.outcome] for row in result.chart
                         if row.low <= result.roll < row.high),
             batter_id=slot.player_id,
             batter=full_name(batting, slot.player_id),

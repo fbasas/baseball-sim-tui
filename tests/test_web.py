@@ -141,7 +141,15 @@ def test_each_line_of_a_play_comes_with_the_board_as_it_stood(client):
     assert turned
 
 
-def test_each_play_is_the_one_its_roll_gives_on_the_outcome_table_shown_before_it(client):
+def test_each_play_is_the_one_its_roll_gives_on_the_outcome_table_shown_before_it(client, monkeypatch):
+    real, rolled_on = SimulationEngine.simulate_at_bat, []
+
+    def spy(*args, **kwargs):
+        result = real(*args, **kwargs)
+        rolled_on.append([(row.low, row.high) for row in result.chart])
+        return result
+
+    monkeypatch.setattr(SimulationEngine, "simulate_at_bat", spy)
     game, landed = new_game(client), set()
     while not game["finished"]:
         chart, game = game["at_bat"]["chart"], advance(client, game)
@@ -150,6 +158,7 @@ def test_each_play_is_the_one_its_roll_gives_on_the_outcome_table_shown_before_i
                 chart = line["board"]["at_bat"]["chart"]
             elif line["type"] == "play":
                 facts = line["facts"]
+                assert [(r["low"], r["high"]) for r in chart] == rolled_on[-1]
                 row = next(r for r in chart if r["low"] <= facts["roll"] < r["high"])
                 assert row["name"] == facts["landed"]
                 landed.add((row["name"], facts["outcome"]))

@@ -86,6 +86,7 @@ tbody tr { border-top: 1px solid var(--rule); }
 .chart li strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chart .never strong { font-weight: 400; color: var(--dim); }
 .key { display: flex; flex-wrap: wrap; gap: 0 14px; margin-left: auto; color: var(--dim); font-size: 12px; }
+.chart:not([open]) .key { display: none; }
 .mark { color: var(--dim); }
 .mark.bigger { color: #86cdf5; }
 .mark.smaller { color: #f0a184; }

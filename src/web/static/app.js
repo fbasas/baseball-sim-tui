@@ -67,6 +67,16 @@ function action(run) {
   };
 }
 
+/** Small choices kept in this browser, where it allows that. */
+function remember(name, value) {
+  try { localStorage.setItem(name, value); } catch { /* blocked: forget it */ }
+}
+function remembered(name) {
+  try { return localStorage.getItem(name); } catch { return null; }
+}
+/** Folded at first on a phone, where the open table would push the call off the screen. */
+const chartOpen = () => (remembered("chart") ?? (matchMedia("(max-width: 600px)").matches ? "folded" : "open")) === "open";
+
 const go = (hash) => { location.hash = hash; };
 const field = (label, control) => h("label", { class: "field" }, h("span", {}, label), control);
 const option = (value, text, selected = false) => h("option", { value, selected }, text);
@@ -385,7 +395,7 @@ async function game(id, onLeave) {
   // its batter and pitcher stay up until the call is over.
   let shown = view;
   let matchup = view;
-  let last = null; // the last roll told: {roll, landed}
+  let lastPlay = null; // the last play told: {roll, landed}
   let landed = false; // whether that roll was made on the outcome table now showing
   const log = view.log;
   const lines = []; // the element showing each log entry
@@ -399,7 +409,8 @@ async function game(id, onLeave) {
   const dice = h("span", { class: "dice" });
   const rolled = h("span", { class: "dim" });
   const key = h("span", { class: "key" });
-  const chartBox = h("details", { class: "chart", open: true }, h("summary", {}, h("span", {}, "Outcome table"), dice, rolled, key), chart);
+  const chartBox = h("details", { class: "chart", open: chartOpen() },
+    h("summary", { onclick: () => remember("chart", chartBox.open ? "folded" : "open") }, h("span", {}, "Outcome table"), dice, rolled, key), chart);
   const SIZES = { bigger: ["\u25b2", "bigger than normal"], smaller: ["\u25bc", "smaller than normal"], same: ["=", "about normal"] };
   const mark = (size, extreme) => h("span", { class: `mark ${size}`, role: "img", "aria-label": (extreme ? "extremely " : "") + SIZES[size][1] },
     SIZES[size][0].repeat(extreme ? 2 : 1));
@@ -571,7 +582,7 @@ async function game(id, onLeave) {
   /** The dice come out only when the whole description is over, even if it was
       skipped. They stay for a moment, unless the listener has already moved on. */
   async function showRoll(entry, turn) {
-    last = entry.facts;
+    lastPlay = entry.facts;
     landed = true;
     drawChart();
     if (chartBox.hidden) return;
@@ -612,7 +623,7 @@ async function game(id, onLeave) {
     const last = Math.max(0, log.findLastIndex((e) => e.type === "play" || e.type === "opening"));
     for (; nowFrom < last; nowFrom++) call.prepend(lines[nowFrom]);
     now.append(...lines.slice(nowFrom));
-    last = entries.findLast((e) => e.type === "play")?.facts ?? last;
+    lastPlay = entries.findLast((e) => e.type === "play")?.facts ?? lastPlay;
     showBoard(view, false);
     caughtUp();
   }
@@ -787,15 +798,15 @@ async function game(id, onLeave) {
     const three = (n) => String(n).padStart(3, "0");
     const range = ({ low, high }) => (high === low ? "\u2014" : high === low + 1 ? three(low) : `${three(low)}\u2013${three(high - 1)}`);
     fill(chart, rows.map((row) => {
-      const hit = landed && last.roll >= row.low && last.roll < row.high;
+      const hit = landed && lastPlay.roll >= row.low && lastPlay.roll < row.high;
       return h("li", { class: [hit && "hit", row.high === row.low && "never", row.extreme && `extreme ${row.size}`].filter(Boolean).join(" ") || null }, h("span", {}, row.name), " ", h("strong", {}, range(row),
         // Nothing to compare when it can't happen to anyone here.
         (row.high > row.low || row.normal > 0) && [" ", mark(row.size, row.extreme)]));
     }));
     fill(key, ["bigger", "smaller", "same"].map((size) => h("span", {}, mark(size), ` ${SIZES[size][1]}`)), h("span", {}, `for ${matchup.at_bat.chart_era}`), h("span", {}, "\u25b2\u25b2 \u25bc\u25bc extreme"));
-    fill(dice, [...(landed ? three(last.roll) : "   ")].map((digit) => h("span", {}, digit)));
+    fill(dice, [...(landed ? three(lastPlay.roll) : "   ")].map((digit) => h("span", {}, digit)));
     // A game saved before there were outcome tables has plays without a roll.
-    rolled.textContent = last?.roll === undefined ? "" : landed ? last.landed : `Last roll ${three(last.roll)}, ${last.landed.toLowerCase()}`;
+    rolled.textContent = lastPlay?.roll === undefined ? "" : landed ? lastPlay.landed : `Last roll ${three(lastPlay.roll)}, ${lastPlay.landed.toLowerCase()}`;
   }
 
   function drawCard(side) {
