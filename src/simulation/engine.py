@@ -168,7 +168,7 @@ class SimulationEngine:
             batter_stats, pitcher_stats, year, park_factor)
 
         # Steps 3-4: One roll on the chart
-        chart = self._chart(matchup_probs, year, pitcher_stats.year, base_state, outs)
+        chart = self.chart_from(matchup_probs, year, pitcher_stats.year, base_state, outs)
         outcome, roll = resolve_at_bat(chart, self.rng)
 
         # Step 5: Advance runners
@@ -206,7 +206,7 @@ class SimulationEngine:
             year = batter_stats.year
         matchup_probs = self.get_expected_probabilities(
             batter_stats, pitcher_stats, year, park_factor)
-        return self._chart(matchup_probs, year, pitcher_stats.year, base_state, outs)
+        return self.chart_from(matchup_probs, year, pitcher_stats.year, base_state, outs)
 
     def normal_chart(
         self,
@@ -220,17 +220,18 @@ class SimulationEngine:
         In a neutral park, with the same runners and outs. Between two seasons the
         average is their midpoint, which is also what the odds are measured against.
         """
-        return self._chart(get_matchup_baseline(batter_year, pitcher_year),
-                           batter_year, pitcher_year, base_state, outs)
+        return self.chart_from(get_matchup_baseline(batter_year, pitcher_year),
+                               batter_year, pitcher_year, base_state, outs)
 
     @staticmethod
-    def _chart(
+    def chart_from(
         matchup_probs: Dict[str, float],
         batter_year: int,
         pitcher_year: int,
         base_state: BaseState,
         outs: int,
     ) -> List[ChartRow]:
+        """The chart for probabilities from get_expected_probabilities."""
         return build_chart(matchup_probs, {
             'outs': outs,
             'error_rate': get_matchup_error_rate(batter_year, pitcher_year),

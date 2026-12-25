@@ -45,6 +45,7 @@ from src.game.team import Lineup, Team
 from src.simulation.outcomes import AtBatOutcome
 from src.web.announcer import Announcer, TemplateAnnouncer
 from src.web.errors import Conflict, WebError
+from src.web.extremes import Extremes
 
 DOC_VERSION = 1
 SIDES = ("away", "home")
@@ -205,6 +206,7 @@ class WebGame:
         # play by play: the screen must not get ahead of the announcer.
         self.boards: Dict[int, dict] = {}
         self._following = False
+        self.extremes: Optional[Extremes] = None  # set to mark extreme ranges
         # Running counts for the announcer; reset as the comments below say.
         self.retired_in_a_row = 0  # by the current pitchers' side
         self.half_hits = 0  # this half-inning
@@ -381,7 +383,7 @@ class WebGame:
         pitcher_id = self._pitcher(self.fielding_side)
 
         players, situation = self._matchup()
-        chart = self._chart()
+        chart = self.engine.sim.outcome_chart(*players, **situation)
         result = self.engine.sim.simulate_at_bat(*players, **situation)
         after = self.engine._apply_result(state, result)
         over = check_game_complete(after)
@@ -425,8 +427,8 @@ class WebGame:
             "play", text, tone, moment,
             outcome=result.outcome.name,
             roll=result.roll,
-            landed=next(row["name"] for row in chart
-                        if row["low"] <= result.roll < row["high"]),
+            landed=next(_CHART_NAMES[row.outcome] for row in chart
+                        if row.low <= result.roll < row.high),
             batter_id=slot.player_id,
             batter=full_name(batting, slot.player_id),
             pitcher_id=pitcher_id,
@@ -456,21 +458,28 @@ class WebGame:
         """The chart the next plate appearance will be rolled on.
 
         ``normal`` is how many rolls the result gets in an average at-bat of the
-        era, and ``size`` how this one compares.
+        era, ``size`` how this one compares, and ``extreme`` whether hardly any
+        at-bat of the era has it so wide or so narrow.
         """
         players, situation = self._matchup()
         _, pitcher_stats, base_state = players
         sim = self.engine.sim
         normal = sim.normal_chart(
             situation["year"], pitcher_stats.year, base_state, situation["outs"])
-        return [
-            {
+        limits = self.extremes.limits(
+            situation["year"], pitcher_stats.year, base_state, situation["outs"]
+        ) if self.extremes else {}
+        rows = []
+        for row, usual in zip(sim.outcome_chart(*players, **situation), normal):
+            width = row.high - row.low
+            least, most = limits.get(row.outcome, (width, width))
+            size = compare_size(width, usual.high - usual.low)
+            rows.append({
                 "name": _CHART_NAMES[row.outcome], "low": row.low, "high": row.high,
-                "normal": usual.high - usual.low,
-                "size": compare_size(row.high - row.low, usual.high - usual.low),
-            }
-            for row, usual in zip(sim.outcome_chart(*players, **situation), normal)
-        ]
+                "normal": usual.high - usual.low, "size": size,
+                "extreme": size != "same" and not least <= width <= most,
+            })
+        return rows
 
     def _end_half(self) -> None:
         state = self.state

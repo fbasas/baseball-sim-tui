@@ -367,6 +367,7 @@ async function newSeason() {
 
 const CALL_WAIT_MS = 9000; // then the canned line will have to do
 const LINE_GAP_MS = 900; // between two lines about the same play
+const ROLL_MS = 2500; // the roll stays up, once a play has been told
 const PLAY_GAP_MS = 1700; // between plays when listening
 const VOICE_START_MS = 4000; // for the browser's voice to say something
 
@@ -400,7 +401,8 @@ async function game(id, onLeave) {
   const key = h("span", { class: "key" });
   const chartBox = h("details", { class: "chart", open: true }, h("summary", {}, h("span", {}, "Outcome table"), dice, rolled, key), chart);
   const SIZES = { bigger: ["\u25b2", "bigger than normal"], smaller: ["\u25bc", "smaller than normal"], same: ["=", "about normal"] };
-  const mark = (size) => h("span", { class: `mark ${size}`, role: "img", "aria-label": SIZES[size][1] }, SIZES[size][0]);
+  const mark = (size, extreme) => h("span", { class: `mark ${size}`, role: "img", "aria-label": (extreme ? "extremely " : "") + SIZES[size][1] },
+    SIZES[size][0].repeat(extreme ? 2 : 1));
   const cards = { away: h("section", {}), home: h("section", {}) };
   const now = h("div", { class: "onair" });
   const heard = h("p", { class: "unseen", role: "status" }); // for screen readers: whole lines, not words
@@ -412,7 +414,7 @@ async function game(id, onLeave) {
 
   const voice = h("input", { type: "checkbox", onchange: () => { if (!voice.checked) speechSynthesis.cancel(); } });
   const listen = h("button", { type: "button", "aria-pressed": "false", onclick: () => setPlaying(!playing) }, "Listen");
-  const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => (speaking ? skip() : advance("play"))) }, "Next play");
+  const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => (calling() ? skip() : advance("play"))) }, "Next play");
   const half = h("button", { type: "button", onclick: action(() => advance("half")) }, "Finish half");
   const end = h("button", { type: "button", onclick: action(() => { setPlaying(false); return advance("end"); }) }, "Finish game");
   const announcer = voiceMenu(voices, view.voice, { "aria-label": "Announcer", onchange: () => chooseVoice() });
@@ -473,7 +475,10 @@ async function game(id, onLeave) {
   // --- Telling a play: the words come at the pace of speech, and the board
   // changes only when the announcer has given the result away.
 
-  let speaking = null; // {skip, entry} while a play is being told
+  // While a play is being told: {skip, entry, over, hurry}. `over` is when its
+  // description has ended and only the roll is being shown; `hurry` ends that too.
+  let speaking = null;
+  const calling = () => speaking && !speaking.over;
   let telling = Promise.resolve();
   const skip = () => { if (speaking) speaking.skip = true; };
 
@@ -520,10 +525,6 @@ async function game(id, onLeave) {
       while (said < count) spans[said++].className = "";
       if (open || said < told || !board) return;
       open = true;
-      if (entry.type === "play") {
-        last = entry.facts;
-        landed = true;
-      }
       // The man at bat stays up while the announcer is still talking about him.
       showBoard(board, entry.type === "play");
     };
@@ -561,8 +562,24 @@ async function game(id, onLeave) {
     turn.entry = -1;
     redraw(index);
     heard.textContent = `${entry.text} ${changeNote(entry)}`;
+    if (entry.type === "play") await showRoll(entry, turn);
+    if (left) return;
     // Bring up the next batter, unless the inning or the game is over.
     if (board && shown.outs < 3 && !view.finished) showBoard(shown, false);
+  }
+
+  /** The dice come out only when the whole description is over, even if it was
+      skipped. They stay for a moment, unless the listener has already moved on. */
+  async function showRoll(entry, turn) {
+    last = entry.facts;
+    landed = true;
+    drawChart();
+    if (chartBox.hidden) return;
+    turn.over = true;
+    drawControls();
+    for (const until = Date.now() + ROLL_MS; !turn.hurry && !left && Date.now() < until;) await sleep(50);
+    turn.over = false;
+    drawControls();
   }
 
   function utter(text) {
@@ -625,7 +642,7 @@ async function game(id, onLeave) {
       unless `polite`. */
   function change(path, body, { polite = false, spoken = true } = {}) {
     const run = pending.then(async () => {
-      if (!polite) skip();
+      if (!polite && speaking) speaking.skip = speaking.hurry = true;
       await telling;
       if (view.finished) return [];
       let fresh;
@@ -685,7 +702,7 @@ async function game(id, onLeave) {
   }
 
   function drawControls() {
-    next.textContent = speaking ? "Skip ahead" : "Next play";
+    next.textContent = calling() ? "Skip ahead" : "Next play";
     listen.textContent = playing ? "Pause" : "Listen";
     listen.setAttribute("aria-pressed", String(playing));
   }
@@ -762,7 +779,7 @@ async function game(id, onLeave) {
 
   /** Every result this batter can have against this pitcher, by the numbers that
       give it, as on a tabletop card, each marked against an average at-bat of the
-      era. The roll shows once the call has told it. */
+      era. The roll shows once the call is over. */
   function drawChart() {
     const rows = matchup.at_bat?.chart; // a replay of a real game has none
     chartBox.hidden = shown.finished || !rows;
@@ -771,11 +788,11 @@ async function game(id, onLeave) {
     const range = ({ low, high }) => (high === low ? "\u2014" : high === low + 1 ? three(low) : `${three(low)}\u2013${three(high - 1)}`);
     fill(chart, rows.map((row) => {
       const hit = landed && last.roll >= row.low && last.roll < row.high;
-      return h("li", { class: hit ? "hit" : row.high === row.low ? "never" : null }, h("span", {}, row.name), " ", h("strong", {}, range(row),
+      return h("li", { class: [hit && "hit", row.high === row.low && "never", row.extreme && `extreme ${row.size}`].filter(Boolean).join(" ") || null }, h("span", {}, row.name), " ", h("strong", {}, range(row),
         // Nothing to compare when it can't happen to anyone here.
-        (row.high > row.low || row.normal > 0) && [" ", mark(row.size)]));
+        (row.high > row.low || row.normal > 0) && [" ", mark(row.size, row.extreme)]));
     }));
-    fill(key, ["bigger", "smaller", "same"].map((size) => h("span", {}, mark(size), ` ${SIZES[size][1]}`)), h("span", {}, `for ${matchup.at_bat.chart_era}`));
+    fill(key, ["bigger", "smaller", "same"].map((size) => h("span", {}, mark(size), ` ${SIZES[size][1]}`)), h("span", {}, `for ${matchup.at_bat.chart_era}`), h("span", {}, "\u25b2\u25b2 \u25bc\u25bc extreme"));
     fill(dice, [...(landed ? three(last.roll) : "   ")].map((digit) => h("span", {}, digit)));
     // A game saved before there were outcome tables has plays without a roll.
     rolled.textContent = last?.roll === undefined ? "" : landed ? last.landed : `Last roll ${three(last.roll)}, ${last.landed.toLowerCase()}`;
