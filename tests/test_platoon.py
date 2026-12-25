@@ -1,6 +1,8 @@
 """Left/right matchups: season rates split by hand, without changing the season."""
 
+import sqlite3
 import sys
+import zipfile
 from dataclasses import replace
 from math import exp, log
 from pathlib import Path
@@ -10,7 +12,7 @@ import pytest
 
 from src.simulation import platoon
 from src.simulation.engine import SimulationEngine
-from src.simulation.league_averages import get_league_averages
+from src.simulation.league_averages import get_league_averages, get_matchup_baseline
 from src.simulation.odds_ratio import (
     calculate_matchup_probabilities, probability_to_odds,
 )
@@ -110,6 +112,31 @@ def test_an_average_pitcher_leaves_the_batters_own_split():
     assert calculate_matchup_probabilities(own, baseline, baseline) == pytest.approx(own)
 
 
+@pytest.mark.parametrize("batter_year, pitcher_year", [(1985, 1985), (1927, 2019)])
+@pytest.mark.parametrize("side", "LR")
+@pytest.mark.parametrize("throws", "LR")
+def test_the_engine_measures_against_the_same_pairing(
+        side, throws, batter_year, pitcher_year):
+    """Average against average, so any second helping of the effect would show."""
+    none = dict(at_bats=0, hits=0, doubles=0, triples=0, home_runs=0, walks=0,
+                strikeouts=0, hit_by_pitch=0, sacrifice_flies=0, sacrifice_hits=0)
+    # Without a record, both men get their season's league rates.
+    found = ENGINE.get_expected_probabilities(
+        replace(batter(side, year=batter_year), **none),
+        replace(pitcher(throws, year=pitcher_year), batters_faced=0))
+
+    bats = rates_against(BATTING, "nobody", side, batter_year,
+                         get_league_averages(batter_year), throws)
+    arm = rates_against(PITCHING, "nobody", throws, pitcher_year,
+                        get_league_averages(pitcher_year), side)
+    pairing = pairing_baseline(get_matchup_baseline(batter_year, pitcher_year),
+                               side, throws, batter_year, pitcher_year)
+    for event in EVENTS:
+        odds = (probability_to_odds(bats[event]) * probability_to_odds(arm[event])
+                / probability_to_odds(pairing[event]))
+        assert probability_to_odds(found[event]) == pytest.approx(odds)
+
+
 def test_a_players_own_record_counts():
     # Randy Johnson's homers came from right-handers, far more than is usual even
     # for a left-hander.
@@ -177,12 +204,98 @@ def test_tables_are_complete_and_sane():
         assert set(season.splits) == set(GROUPS)
         assert all(0.1 < share < 0.6 for share in season.shares.values())
     assert len(platoon._player_lines()) > 20_000
+    # Bob Johnson's Retrosheet id was once given to someone else as well.
+    assert (BATTING, "johnsbo03") in platoon._player_lines()
     deviations, shares = platoon._player(BATTING, "ruthba01")
     assert len(deviations) == len(EVENTS)
     assert min(shares) == 1914 and all(0 <= s <= 1 for s in shares.values())
 
 
 # --- Working the tables out -------------------------------------------------
+
+
+def season_files(folder, people, plays):
+    """A tiny Lahman file and season archive for 2001; everyone but "gone01"
+    has statistics that year."""
+    lahman = folder / "lahman.sqlite"
+    with sqlite3.connect(lahman) as conn:
+        conn.executescript("""
+            CREATE TABLE People (retroID, playerID, bats, throws);
+            CREATE TABLE Batting (playerID, yearID);
+            CREATE TABLE Pitching (playerID, yearID);
+        """)
+        conn.executemany("INSERT INTO People VALUES (?, ?, ?, ?)", people)
+        for _, pid, *_ in people:
+            for table in ("Batting", "Pitching"):
+                conn.execute(f"INSERT INTO {table} VALUES (?, ?)",
+                             (pid, 1950 if pid == "gone01" else 2001))
+    header = ["pa", "gametype", "batter", "pitcher", *build.COLUMNS]
+    lines = [",".join(header)]
+    for batter_id, pitcher_id, event, pa, kind in plays:
+        lines.append(",".join([
+            pa, kind, batter_id, pitcher_id, *("01"[c == event] for c in build.COLUMNS)]))
+    with zipfile.ZipFile(folder / "2001csvs.zip", "w") as zf:
+        zf.writestr("2001plays.csv", "\n".join(lines))
+    return lahman
+
+
+PEOPLE = [
+    ("r-switch", "switch01", "B", "R"), ("r-right", "right01", "R", "R"),
+    ("r-lefty", "lefty01", "L", "L"), ("r-gone", "gone01", "R", "R"),
+    ("r-odd", "odd01", None, "R"), ("", "early01", "R", "R"), ("", "early02", "R", "R"),
+]
+
+
+def test_counting_a_season(tmp_path):
+    lahman = season_files(tmp_path, PEOPLE, [
+        ("r-switch", "r-lefty", "k", "1", "regular"),  # bats right
+        ("r-switch", "r-right", "hr", "1", "regular"),  # bats left
+        ("r-switch", "r-right", "walk", "1", "regular"),
+        ("r-right", "r-right", "", "1", "regular"),
+        ("r-right", "r-right", "", "0", "regular"),  # a stolen base, say
+        ("r-right", "r-right", "k", "1", "worldseries"),
+        ("r-gone", "r-right", "k", "1", "regular"),  # not in Lahman that year
+        ("r-odd", "r-right", "k", "1", "regular"),  # hand unknown
+        ("r-nobody", "r-right", "k", "1", "regular"),
+    ])
+    counts = build.count_season(2001, tmp_path, lahman)
+    # Plate appearances, then strikeouts, walks, hit by pitch, 1B, 2B, 3B, HR.
+    assert {k: v.tolist() for k, v in counts.players.items()} == {
+        (BATTING, "switch01", "B", "L"): [1, 1, 0, 0, 0, 0, 0, 0],
+        (BATTING, "switch01", "B", "R"): [2, 0, 1, 0, 0, 0, 0, 1],
+        (BATTING, "right01", "R", "R"): [1, 0, 0, 0, 0, 0, 0, 0],
+        (PITCHING, "lefty01", "L", "R"): [1, 1, 0, 0, 0, 0, 0, 0],
+        (PITCHING, "right01", "R", "L"): [2, 0, 1, 0, 0, 0, 0, 1],
+        (PITCHING, "right01", "R", "R"): [1, 0, 0, 0, 0, 0, 0, 0],
+    }
+    assert {p: v[0] for p, v in counts.pairings.items()} == {
+        "LL": 0, "LR": 2, "RL": 1, "RR": 1}
+
+
+def test_an_id_shared_by_two_players_stops_the_build(tmp_path):
+    lahman = season_files(tmp_path, PEOPLE + [("r-right", "right02", "L", "L")], [])
+    with pytest.raises(SystemExit, match="r-right"):
+        build.count_season(2001, tmp_path, lahman)
+
+
+def test_an_interrupted_download_is_fetched_again(tmp_path, monkeypatch):
+    lahman = season_files(tmp_path, PEOPLE, [("r-right", "r-right", "", "1", "regular")])
+    archive = tmp_path / "2001csvs.zip"
+    data = archive.read_bytes()
+    archive.unlink()
+
+    write = Path.write_bytes
+
+    def cut_off(path, content):
+        write(path, content[:20])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(build, "download_season", lambda year: data)
+    monkeypatch.setattr(Path, "write_bytes", cut_off)
+    with pytest.raises(KeyboardInterrupt):
+        build.count_season(2001, tmp_path, lahman)
+    monkeypatch.setattr(Path, "write_bytes", write)
+    assert build.count_season(2001, tmp_path, lahman).pairings["RR"][0] == 1
 
 
 def test_the_build_recovers_known_splits():

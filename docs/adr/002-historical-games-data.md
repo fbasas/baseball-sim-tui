@@ -60,8 +60,8 @@ From Retrosheet's `gameinfo` file, downloaded 2026-12-24:
 ## Limits
 
 - Re-simulation needs both teams in Lahman, so All-Star, Negro League and most
-  exhibition games can only be replayed. The pre-built Lahman fallback ends at
-  2022; later seasons need the newer Lahman CSV build.
+  exhibition games can only be replayed. The player database has every season through
+  2025.
 - The engine holds the ninth bat as a DH. When pitchers bat, `play_ai_game` is
   told which slot is the pitcher's and keeps it in step with pitching changes.
 - After the first pitch, substitutions in a re-simulation are the manager AI's.

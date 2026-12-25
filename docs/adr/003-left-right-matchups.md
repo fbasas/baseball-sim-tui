@@ -58,18 +58,20 @@ appearances against pitchers with 100 or more batters faced:
 | Right, right | 13.5% | 14.4% | 14.4% |
 
 Predictions of 1.16 million real plate appearances (1927, 1955, 1975, 1985, 1999,
-2008, 2019 and 2024), with each season's players judged only on their other
-seasons, were better than before in all eight. Players' own records improved on
-the typical split in all eight too. (Log-likelihood rose by 1,552 with typical
-splits and by 3,753 with players' own.)
+2008, 2019 and 2024) were better than before in all eight seasons. Log-likelihood
+rose by 1,553 with typical splits alone and by 2,496 with players' own records,
+taken only from their other seasons. Players' own records beat the typical split in
+all eight as well. Fitting the typical splits without the tested season too gives
+nearly the same gains.
 
 League totals from `scripts/league_rates.py` for 1927, 1968, 1985 and 2019 moved by
 no more than about 2% in runs, so earlier tuning still holds.
 
 ## Limits
 
-- Retrosheet lists switch hitters as "both", not the side used, so a switch hitter
-  who stayed on one side is not noticed.
+- Hands are one per career, from Lahman. Retrosheet's `bathand` changes by season
+  when a hitter took up or gave up switch-hitting, but that is not used, and it does
+  not say which side a switch hitter chose in a given plate appearance.
 - Only the chances of each result change. The computer manager already picks
   lineups by hand but does not yet consider it for pinch hitters or relievers.
 - A season newer than the tables uses the last one. Re-run the script when adding a

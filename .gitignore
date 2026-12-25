@@ -41,6 +41,7 @@ Thumbs.db
 
 # Project specific
 data/*.sqlite
+data/*.building
 data/*.db
 
 # Personal Claude workflow notes (machine-specific vault paths)

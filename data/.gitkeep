@@ -7,7 +7,7 @@
 #   python scripts/build_lahman_db.py
 #
 # This downloads the Lahman Database CSV files and creates lahman.sqlite.
-# Data spans 1871-present (depending on source availability).
+# Data spans 1871-2025.
 #
 # Source: SABR (Society for American Baseball Research)
 #   https://sabr.org/lahman-database
@@ -15,5 +15,5 @@
 # Original creator: Sean Lahman
 #   https://www.seanlahman.com/baseball-archive/statistics/
 #
-# Note: lahman.sqlite is gitignored because it's ~66MB and can be
+# Note: lahman.sqlite is gitignored because it's ~30MB and can be
 # rebuilt from source. The build script handles downloading automatically.

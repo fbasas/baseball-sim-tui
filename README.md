@@ -86,6 +86,8 @@ python scripts/build_schedule_db.py --years 1927,1969,2016,2020
 
 `build_schedule_db.py` adds a `Schedules` table to the same `lahman.sqlite`
 file; re-running for a year is idempotent (it clears and reinserts that year).
+Running `build_lahman_db.py` again starts a new file, so load the schedules again
+afterwards.
 
 > **Note:** the Lahman `Teams` import now includes the `teamIDretro` column —
 > the key that joins Retrosheet schedule team ids to Lahman rosters/stats. A
@@ -113,8 +115,10 @@ Regular-season play-by-play starts in 1907. See
 ## Data sources & attribution
 
 **Lahman Baseball Database** — player, team, and season statistics.
-Maintained by SABR (Society for American Baseball Research):
-<https://sabr.org/lahman-database>.
+Copyright SABR (Society for American Baseball Research), by donation from Sean
+Lahman, and used under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/):
+<https://sabr.org/lahman-database>. The build keeps the major leagues only and
+corrects two Retrosheet player ids.
 
 **Retrosheet** — historical schedules, lineups and play-by-play, and the
 left/right matchup tables in `src/simulation/data/` worked out from it.

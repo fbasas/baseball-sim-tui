@@ -5,9 +5,8 @@
 FROM python:3.13-slim AS players
 WORKDIR /build
 COPY scripts/build_lahman_db.py .
-# Pinned, so every build gets the same players (seasons 1871-2022).
-RUN python build_lahman_db.py --output-path lahman.sqlite \
-    --sqlite-url https://github.com/jknecht/baseball-archive-sqlite/releases/download/2022/lahman_1871-2022.sqlite
+# The script pins its source, so every build gets the same players (1871-2025).
+RUN python build_lahman_db.py --output-path lahman.sqlite
 
 FROM python:3.13-slim
 WORKDIR /app

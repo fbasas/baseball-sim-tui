@@ -22,7 +22,7 @@ import io
 import sqlite3
 import sys
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from itertools import repeat
 from pathlib import Path
@@ -60,13 +60,21 @@ def count_season(year: int, downloads: Path, lahman: Path) -> SeasonCounts:
     """Tally one regular season's plate appearances by hand."""
     archive = downloads / f"{year}csvs.zip"
     if not archive.exists():
-        archive.write_bytes(download_season(year))
+        # Renamed once complete, so an interrupted run never leaves half a file.
+        partial = archive.with_suffix(".part")
+        partial.write_bytes(download_season(year))
+        partial.replace(archive)
     with sqlite3.connect(lahman) as conn:
-        people = {
-            retro: (pid, bats, throws) for retro, pid, bats, throws in conn.execute(
-                "SELECT retroID, playerID, bats, throws FROM People "
-                "WHERE retroID IS NOT NULL")
-        }
+        rows = conn.execute(
+            "SELECT retroID, playerID, bats, throws FROM People "
+            "WHERE retroID IS NOT NULL AND retroID <> ''").fetchall()
+        people = {retro: (pid, bats, throws) for retro, pid, bats, throws in rows}
+        if len(people) < len(rows):
+            ids = Counter(row[0] for row in rows)
+            shared = sorted(retro for retro, count in ids.items() if count > 1)
+            raise SystemExit(
+                f"{lahman}: Retrosheet ids shared by several players "
+                f"({', '.join(shared[:5])}); rebuild it with build_lahman_db.py")
         batted, pitched = (
             {row[0] for row in conn.execute(
                 f"SELECT DISTINCT playerID FROM {table} WHERE yearID = ?", (year,))}
