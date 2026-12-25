@@ -44,6 +44,12 @@ TWO_SCORE = {"outs_after": 1, "scored": ["Combs", "Ruth"], "bases_before": [None
     (at_bat("HOME_RUN", 2), "Gehrig has 47 home runs this year, and a home run would tie it. High drive to right, and it's gone!| 3 to 2."),
     (at_bat("HOME_RUN", 2), "Gehrig homered in the 1st. Here's another drive, into the seats, but foul! Again, deep, and it's gone!| 3 to 2, Yankees."),
     (at_bat("SINGLE", **ON_SECOND), "Ruth is on first with a single. Gehrig swings, a drive to center, and it's a base hit! Ruth stops at second.| Two on."),
+    # A setup that recalls another result, or has numbers like a score.
+    (at_bat("HOME_RUN", 2), "Last time up, Gehrig homered. He hits one high and deep to right, and it's gone!| 3 to 2, Yankees."),
+    (at_bat("STRIKEOUT_SWINGING"), "Hoyt got a strikeout for the first out, and here's Gehrig. He swings and misses, strike three.| Two away."),
+    (at_bat("SINGLE", **ON_SECOND), "Ruth's single brings up Gehrig. He lines one to right, a base hit. Ruth stops at second.| Two on."),
+    (at_bat("HOME_RUN", 1, score_after=[1, 1]), "One on and one out for Gehrig. He drives one to right, and that ball is gone!| All even."),
+    (at_bat("HOME_RUN", 1, score_after=[1, 4]), "Gehrig is one for four today. He drives one to right, and that ball is gone!| 4 to 1."),
     # The runs, and what the runners do, are part of the news.
     (at_bat("SINGLE", 1, scored=["Ruth"], outs_after=1), "A single for Gehrig, and here comes Ruth, he'll try for the plate, and he scores!| 3 to 2 now."),
     (at_bat("DOUBLE", 2, **TWO_SCORE), "Gehrig doubles to left! Combs scores, and here comes Ruth, the throw to the plate, and he scores too!| Yankees by one."),

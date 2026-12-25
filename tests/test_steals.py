@@ -25,6 +25,7 @@ from src.manager.manager import ManagerAI
 from src.season.stats import SeasonStats
 from src.simulation import steals
 from src.simulation.game_state import BaseState
+from src.simulation.outcomes import AtBatOutcome
 from src.simulation.rng import SimulationRNG
 from src.simulation.steals import StealChance, StealResult, candidate, steal_chance
 from src.tui.screens.box_score_screen import BoxScoreScreen
@@ -267,6 +268,42 @@ def moment(safe=True, base="second", ends_half=False, **changes):
     return {**reporter.steal(before, steal, GameEngine.apply_steal(before, steal), "b1", "q1"), **changes}
 
 
+@pytest.mark.parametrize("setup", ["That brings up {}.", "Here comes {}.", "{} is up next.", "Two away, and {} comes to the plate."])
+def test_a_steal_may_first_bring_the_batter_up(setup):
+    ends = moment(False, "third", ends_half=True)
+    steal = " Brock goes for third, and he's caught stealing. That's the inning."
+    assert problems(setup.format("Flood") + steal, ends) == []
+    assert problems(setup.format("Brock") + steal, ends)
+
+
+def test_a_canned_steal_brings_up_a_new_batter():
+    for safe, ends in ((True, False), (False, False), (False, True)):
+        m = moment(safe, ends_half=ends)
+        for seed in range(12):
+            line = fallback.call({**m, "new_batter": True}, str(seed))
+            assert "Flood" in line.split(" Brock")[0] and problems(line, m) == [], line
+
+
+def test_a_batter_is_brought_up_once():
+    """Not again after a steal in his turn, even if the game was saved between."""
+    away, home = make_team("b"), make_team("h", ("q1",))
+    for team in (away, home):
+        team.roster = [SimpleNamespace(player_id=pid, name_first="A", name_last=pid.upper(), bats="R", throws="R")
+                       for pid in ("b0", "b1", "b2", "q1")]
+    reporter = GameReporter(away, home)
+    before = GameState(inning=4, outs=1, base_state=BaseState("b0", None, None))
+    stole = reporter.steal(before, result(True), GameEngine.apply_steal(before, result(True)), "b1", "q1")
+    again = GameReporter(away, home)
+    again.restore(json.loads(json.dumps(reporter.to_doc())))
+    out = SimpleNamespace(outcome=AtBatOutcome.GROUNDOUT, runs_scored=0, advancement=SimpleNamespace(runners_scored=[]))
+    first = again.play(before, out, dataclasses.replace(before, outs=2), "b1", "q1")
+    second = again.play(before, out, dataclasses.replace(before, outs=2), "b2", "q1")
+    assert [m["new_batter"] for m in (stole, first, second)] == [True, False, True]
+    before = dataclasses.replace(before, inning=5)
+    again.substitution(before, "pinch_hit", "b1", "b0")
+    assert not again.play(before, out, dataclasses.replace(before, outs=2), "b0", "q1")["new_batter"]
+
+
 def problems(text, m):
     return checker.check(text, m, checker.Known(m))
 
@@ -313,6 +350,7 @@ def test_calls_in_the_announcers_own_words_pass(safe, text):
     (True, "Drysdale throws over, and {r} is safe. Now he goes, and he steals second!| Look at that."),
     (True, "{r} is back in there. He breaks for second, the throw, and he's safe!| Quite a jump."),
     (True, "{r}, a stolen base threat, is running, and he's in there!| Still one out."),
+    (True, "{r} is safe at first on an error. Flood steps in. {r} steals second!| Look at that."),
     (False, "{r} is caught leaning, but he goes anyway, and he's thrown out!| Two down."),
     (False, "{r} leads. He goes, the throw comes down, and he's out!| Two away."),
 ])

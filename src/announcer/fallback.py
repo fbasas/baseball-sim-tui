@@ -51,6 +51,23 @@ def _plain(m: Moment) -> str:
     return text
 
 
+def _setup(m: Moment, rng: random.Random) -> str:
+    """Brings up a new batter, with a space after, or nothing if he is up already."""
+    if m.get("first_of_half"):
+        team = m["batting_team"]
+        return rng.choice([
+            f"{m['half'].capitalize()} of the {ordinal(m['inning'])}, {team} batting. {m['batter']} leads off. ",
+            f"{m['pitcher']} on the mound in the {m['half']} of the {ordinal(m['inning'])}. {m['batter']} leads off for {team}. ",
+        ])
+    if not m.get("new_batter", True):
+        return ""
+    outs = ("Nobody out", "One out", "Two outs")[m["outs_before"]]
+    return rng.choice([
+        f"{m['batter']} is up next. ", f"Here's {m['batter']}. ", f"Now {m['batter']} steps in. ",
+        f"{outs}, and {m['batter']} is up. ",
+    ])
+
+
 def call(m: Moment, seed: str) -> str:
     """A line for ``m`` that passes the checker.
 
@@ -70,7 +87,7 @@ def call(m: Moment, seed: str) -> str:
     if m["kind"] == "signoff":
         return f"The final: {_score(m['teams'], m['score'])}. Good night, everyone."
     if m["kind"] == "steal":
-        text = rng.choice(narrative.STEAL_TEMPLATES[m["safe"]]).format(runner=m["runner"], base=m["base"])
+        text = _setup(m, rng) + rng.choice(narrative.STEAL_TEMPLATES[m["safe"]]).format(runner=m["runner"], base=m["base"])
         if m["game_over"]:
             return f"{text} And that's the ball game. {_score(m['teams'], m['score'])}."
         return text + (" That ends the inning." if m["half_over"] else "")
@@ -79,6 +96,7 @@ def call(m: Moment, seed: str) -> str:
             return f"Pitching change for {m['team']}: {m['in']} comes in for {m['out']}."
         return f"{m['in']} will bat for {m['out']}."
 
+    setup = _setup(m, rng)
     who = ""
     if m["fielder"] in _SPOTS and m["outcome"] in _FIELDED:
         spot = _SPOTS[m["fielder"]]
@@ -90,11 +108,13 @@ def call(m: Moment, seed: str) -> str:
     known = checker.Known(m)
     rng.shuffle(options)
     for option in options:
-        text = option.format(batter=m["batter"], pitcher=m["pitcher"], who=who)
+        # "Here's Ruth. He singles!": the setup has just named him.
+        named = "He" + option[len("{batter}"):] if setup and option.startswith("{batter} ") else option
+        text = setup + named.format(batter=m["batter"], pitcher=m["pitcher"], who=who)
         if m["runs"]:
             text += f" {_score(m['teams'], m['score_after'])}."
         if m["game_over"]:
             text += " And that's the ball game." + ("" if m["runs"] else f" {_score(m['teams'], m['score_after'])}.")
         if not checker.check(text, m, known):
             return text
-    return _plain(m)
+    return setup + _plain(m)

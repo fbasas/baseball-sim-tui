@@ -714,3 +714,113 @@ def test_a_ball_hit_down_the_line_is_not_a_count():
     double = dict(outcome="DOUBLE", what="Gehrig doubled.", outs_before=0, outs_after=0,
                   bases_after=[None, "Gehrig", "Ruth"], hit_location="right-field line")
     assert problems("Gehrig hits one down the line, and it's a double.", **double) == []
+
+
+@pytest.mark.parametrize("setup", [
+    "That brings up Gehrig.", "Here comes Gehrig.", "Gehrig is next, one out and Ruth on first.",
+    "Up next is Gehrig, with Ruth on first.", "One out, and Gehrig steps in.",
+])
+def test_a_call_may_first_bring_its_batter_up(setup):
+    assert problems(f"{setup} He grounds out. Two down.", due="Meusel") == []
+    assert problems(f"{setup} Gehrig hits it to Reese, over to first, two down.", due="Meusel", **TO_REESE) == []
+
+
+def test_a_setup_must_be_true_and_come_first():
+    assert problems("Here comes Meusel. Gehrig grounds out. Two down.", due="Meusel")
+    assert problems("Gehrig is up, with Meusel on deck. He grounds out. Two down.", due="Meusel") == []
+    assert problems("Here comes Ruth. Gehrig grounds out. Two down.", due="Meusel")
+    assert problems("Nobody out, and Gehrig is up. He grounds out. Two down.")
+    assert problems("Gehrig grounds out. Two down, and that brings up Gehrig.", due="Meusel")
+    assert problems("That brings up Gehrig. He's out.", outcome="STRIKEOUT_LOOKING", what="Gehrig struck out looking.")
+
+
+def test_a_new_half_inning_may_be_set_up_by_team():
+    first = dict(first_of_half=True, bases_before=[None] * 3, bases_after=[None] * 3, outs_before=0, outs_after=1, due="Meusel")
+    said = "The {} are coming to bat in the bottom of the 4th. Gehrig leads off, and he grounds out."
+    assert problems(said.format("Yankees"), **first) == []
+    assert problems(said.format("Dodgers"), **first)
+
+
+@pytest.mark.parametrize("setup, fine", [
+    ("Here comes Gehrig, with {} on deck.", True),
+    ("Here's Gehrig. {} is next.", True),
+    ("Gehrig is coming to bat, {} due up after him.", True),
+    ("Here's Gehrig, with {} to follow.", True),
+    ("Here comes {}.", False),
+])
+def test_only_the_man_who_is_due_is_on_deck(setup, fine):
+    def wrong(name, **changes):
+        names = {n: n for n in ("Gehrig", "Ruth", "Meusel", "Lazzeri")}
+        return problems(f"{setup.format(name)} He grounds out. Two down.", last_names=names, **{"due": "Meusel", **changes})
+
+    assert (wrong("Meusel") == []) == fine
+    assert wrong("Lazzeri")
+    assert wrong("Meusel", due=None)
+
+
+def test_a_new_half_inning_is_opened_by_the_right_man_and_team():
+    first = dict(first_of_half=True, bases_before=[None] * 3, bases_after=[None] * 3, outs_before=0, outs_after=1,
+                 due="Meusel", last_names={n: n for n in ("Gehrig", "Meusel", "Ruth")})
+    for setup, fine in [
+        ("The Yankees are coming to bat, and Gehrig leads off.", True),
+        ("Here come the Yankees, Gehrig leading off against Newcombe.", True),
+        ("The Yankees are coming to bat, with Ruth up first.", False),
+        ("The Dodgers are coming to bat, and Gehrig leads off.", False),
+        ("The Dodgers come to bat. Gehrig is up.", False),
+    ]:
+        assert (problems(f"{setup} Gehrig grounds out. One down.", **first) == []) == fine, setup
+
+
+@pytest.mark.parametrize("setup", [
+    "Ruth singled, and that brings up Gehrig.", "Ruth's single brings up Gehrig.", "Gehrig comes up looking for his first hit."])
+def test_a_setup_may_name_a_result_like_this_one(setup):
+    single = {**SINGLE, "batter_today": "1 for 3", "batter_before": [0, 2], "due": "Meusel",
+              "last_names": {n: n for n in ("Gehrig", "Meusel", "Ruth")}}
+    assert problems(f"{setup} He lines a single to the outfield.", **single) == []
+
+
+def test_an_announcer_who_joins_brings_up_the_batter_himself():
+    from src.announcer.facts import GameReporter
+    from tests.test_steals import make_team
+    from src.game.state import GameState
+
+    reporter = GameReporter(make_team("b"), make_team("h", ("q1",)))
+    reporter._up = ("away", "b1")
+    reporter.start(GameState())
+    assert reporter._up is None
+
+
+def test_the_facts_say_when_a_batter_needs_bringing_up():
+    assert "SET UP FIRST: a new batter, Gehrig." in render(play(new_batter=True))
+    assert "SET UP FIRST" not in render(play(new_batter=False))
+    first = render(play(new_batter=True, first_of_half=True))
+    assert "New York Yankees come to bat in the bottom of the 4th, against Newcombe. Gehrig leads off." in first
+
+
+def test_a_canned_line_brings_up_a_new_batter_only():
+    for seed in "abcdefgh":
+        for first in (False, True):
+            new = play(new_batter=True, first_of_half=first)
+            line = fallback.call(new, seed)
+            assert "Gehrig" in line.split(".")[0] + line.split(".")[1]
+            assert checker.check(line, new, checker.Known(INTRO, new)) == []
+            assert ("bottom of the 4th" in line.lower()) == first
+        again = fallback.call(play(new_batter=False), seed)
+        assert not re.search(r"steps in|up next|Here's|is up", again)
+
+
+def test_a_batter_may_be_introduced_by_his_own_position():
+    cast_line = ("Reese", "2. Pee Wee Reese, SS; bats right")
+    intro = {**INTRO, "cast": {**INTRO["cast"], "away": cast(cast_line)}}
+    single = play(**{**SINGLE, "batter": "Reese", "batter_last": "Reese", "what": "Reese singled to the outfield.",
+                     "bases_after": ["Reese", "Ruth", None], "fielder": "LF", "last_names": {"Reese": "Reese", "Ruth": "Ruth"}})
+    said = "Reese, the veteran {}, takes his turn. A base hit!"
+    assert checker.check(said.format("shortstop"), single, checker.Known(intro, single)) == []
+    assert checker.check(said.format("second baseman"), single, checker.Known(intro, single))
+    assert checker.check("Reese singles, and the shortstop has it.", single, checker.Known(intro, single))
+
+
+def test_what_a_hit_could_do_is_not_a_hit():
+    assert problems("Two on for Gehrig, and a base hit could tie it. He grounds out. Two down.",
+                    bases_before=["Ruth", "Combs", None], bases_after=["Ruth", "Combs", None]) == []
+    assert problems("Gehrig grounds out. A base hit, and Ruth could score. Two down.")
