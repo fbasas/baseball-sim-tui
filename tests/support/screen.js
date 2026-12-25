@@ -2,7 +2,8 @@
 // Reads {game, options, replies, press} from stdin, opens the game, presses the
 // button named `press` (or the main one, "Next play") once for each reply and
 // prints {opened, plays, crowd}: the screen once open, then every state on the way,
-// and what the crowd was told. `crowd` turns its noise on.
+// and what the crowd was told. `crowd` turns its noise on, `aloud` the browser's
+// voice, and `then` ends with "untick" or "leave"; `after` is what the crowd heard of it.
 // With `again`, it presses once more that many milliseconds after a roll comes out.
 
 const fs = require("fs");
@@ -51,18 +52,34 @@ const context = vm.createContext({
   Date: { now: () => clock }, performance: { now: () => clock },
   setTimeout: (run, ms) => { timers.push({ at: clock + ms, id: nextId, run }); return nextId++; },
   clearTimeout: (id) => { timers = timers.filter((t) => t.id !== id); },
-  fetch: async (url, { method }) => answer(
-    url.endsWith("/options") ? input.options : method === "POST" ? input.replies.shift() : input.game),
+  fetch: async (url, { method } = {}) => {
+    if (!url.startsWith("/api/")) return files.push(url), { ok: true, arrayBuffer: async () => null };
+    return answer(url.endsWith("/options") ? input.options : method === "POST" ? input.replies.shift() : input.game);
+  },
 });
-context.window = { addEventListener() {}, scrollTo() {} };
+const files = []; // what was fetched besides the API
+context.window = { addEventListener: (name, run) => { if (name === "hashchange") context.leavePage_ = run; }, scrollTo() {} };
+if (input.aloud) { // a browser voice that talks for three seconds
+  context.SpeechSynthesisUtterance = class {};
+  context.speechSynthesis = context.window.speechSynthesis = {
+    speaking: false, cancel() { this.speaking = false; },
+    speak(words) {
+      this.speaking = true;
+      words.onstart();
+      timers.push({ at: clock + 3000, id: nextId++, run: () => { this.speaking = false; words.onend(); } });
+    },
+  };
+}
 // A pretend crowd, which writes down what it is shown and when.
 const crowd = [];
+let presses = 0;
 context.AudioContext = context.window.AudioContext = class { state = "running"; };
-context.makeCrowd = () => {
+context.makeCrowd = (audio, load) => {
+  load("murmur");
   const note = (what) => (...given) => {
     const [onair] = screen.all((c) => c.className === "onair");
     const said = onair.children.map((line) => line.children.filter((c) => c.tag === "span" && c.className === "").length);
-    crowd.push({ what, given: structuredClone(given), said: said.at(-1) ?? 0 });
+    crowd.push({ what, press: presses, given: structuredClone(given), said: said.at(-1) ?? 0 });
   };
   note("made")();
   return { ready: Promise.resolve(), ...Object.fromEntries(["see", "react", "under", "leave"].map((what) => [what, note(what)])) };
@@ -118,11 +135,11 @@ async function settle() {
   const source = fs.readFileSync(path.join(__dirname, "../../src/web/static/app.js"), "utf8");
   vm.runInContext(source.replace(/^import .*$/m, ""), context); // makeCrowd is the pretend one above
   await settle();
-  if (input.crowd) {
-    const box = screen.all((c) => c.tag === "input" && c.type === "checkbox")[0];
-    box.checked = true;
-    box.listeners.change();
-  }
+  const [box] = screen.all((c) => c.tag === "input" && c.type === "checkbox");
+  const tick = (on) => { box.checked = on; box.listeners.change(); };
+  const ticked = box?.checked;
+  if (input.crowd) tick(true);
+  if (input.aloud) screen.all((c) => c.tag === "select").find((c) => text(c).includes("Browser voice")).value = "browser";
   const opened = states.at(-1) ?? { problem: notice.textContent };
   const plays = [];
   while (input.replies.length && plays.length < (input.presses ?? Infinity)) {
@@ -130,9 +147,14 @@ async function settle() {
     look();
     const button = input.press ? screen.all((c) => c.tag === "button" && text(c) === input.press)[0]
       : screen.all((c) => c.className === "main")[0];
+    presses++;
     button.listeners.click();
     await settle();
     plays.push([...states]);
   }
-  process.stdout.write(JSON.stringify({ opened, plays, crowd }));
+  const offered = screen.all((c) => c === box).length > 0 && !screen.all((c) => c.hidden && c.all((d) => d === box).length).length;
+  const before = crowd.length;
+  if (input.then === "untick") tick(false);
+  if (input.then === "leave") { context.location.hash = "#/new-season"; context.leavePage_(); }
+  process.stdout.write(JSON.stringify({ opened, plays, crowd: crowd.slice(0, before), after: crowd.slice(before), ticked, offered, files }));
 })();

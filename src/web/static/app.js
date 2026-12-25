@@ -595,7 +595,7 @@ async function game(id, onLeave) {
       return file.arrayBuffer();
     });
     mine.see(shown);
-    mine.under(Boolean(talking && !talking.ended));
+    mine.under(Boolean(talking && !talking.ended && !talking.failed));
     mine.ready.catch(() => {
       if (crowd !== mine) return;
       crowd = null;
@@ -603,6 +603,7 @@ async function game(id, onLeave) {
       warn(new Error("The crowd noise couldn't be loaded. Try it again."));
     });
   } });
+  const crowdLabel = h("label", {}, crowdBox, "Crowd noise");
   const listen = h("button", { type: "button", "aria-pressed": "false", onclick: () => setPlaying(!playing) }, "Listen");
   const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => {
     if (calling()) return skip();
@@ -617,7 +618,7 @@ async function game(id, onLeave) {
   const boothNote = h("p", { class: "dim", role: "status" });
   const controls = h("div", { class: "controls" }, next, listen, half, end,
     (canSpeak || "speechSynthesis" in window) && h("label", {}, "Read aloud", reader),
-    "AudioContext" in window && h("label", {}, crowdBox, "Crowd noise"));
+    "AudioContext" in window && crowdLabel);
 
   // One request at a time, whichever button, key or timer asked for it.
   let pending = Promise.resolve();
@@ -722,7 +723,10 @@ async function game(id, onLeave) {
       while (said < count) spans[said++].className = "";
       if (open || said < told || !board) return;
       open = true;
-      if (rolls(entry)) crowd?.react(shown, board, entry.facts.outcome);
+      // While the sound is interrupted, reactions would wait and then come all at once.
+      if (rolls(entry) && sound?.state === "running") {
+        crowd?.react(shown, board, entry.facts.outcome, view.finished && index === log.findLastIndex(rolls));
+      }
       // The man at bat stays up while the announcer is still talking about him.
       showBoard(board, rolls(entry));
     };
@@ -1081,10 +1085,10 @@ async function game(id, onLeave) {
     controls.hidden = view.finished;
     if (view.finished) {
       crowd?.leave(5, 12); // time to enjoy it, and then home
-      crowd = null;
       const [href, text] = view.season_id ? [`#/season/${view.season_id}`, "Back to the league"]
         : view.real ? ["#/real", "Find another real game"] : ["#/new-game", "Play another game"];
-      fill(after, view.real?.result && h("p", {}, view.real.result), h("p", {}, h("a", { href }, text)));
+      // The other controls go, so the way to turn the crowd off comes along here.
+      fill(after, crowd && h("div", { class: "controls" }, crowdLabel), view.real?.result && h("p", {}, view.real.result), h("p", {}, h("a", { href }, text)));
     }
   }
 

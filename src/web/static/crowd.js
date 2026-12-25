@@ -21,25 +21,20 @@ function weight(board) {
   return board.inning >= 7 && gap <= 2 ? 1.7 : 1;
 }
 
-/** Whether the play that led from `before` to `after` ended the game. */
-function gameOver(before, after) {
-  if (before.inning < 9) return false;
-  if (before.batting === "home") return lead(after) > 0 || (after.outs > 2 && lead(after) < 0);
-  return after.outs > 2 && lead(after) > 0;
-}
-
 /** What the crowd does about a play: {sound, level, hush}, or null if it hardly looks
-    up. `hush` is what is left of the murmur after bad news, from 1 (all) to 0. */
-export function reaction(before, after, outcome = "") {
+    up. `hush` is what is left of the murmur after bad news, from 1 (all) to 0. `over`
+    is whether that play ended the game. */
+export function reaction(before, after, outcome = "", over = false) {
   if (before.outs > 2) return null; // a half-inning that was over already
   const side = before.batting;
   const runs = after.teams[side].runs - before.teams[side].runs;
   const sameHalf = after.batting === side && after.inning === before.inning;
   const gain = runs + (sameHalf ? toCome(after) : 0) - toCome(before);
-  const forBatters = (gain + 0.4 * runs) * weight(before); // a run is a run, even on an out
+  // A run is a run, even if an out was a high price for it.
+  const forBatters = Math.max((gain + 0.4 * runs) * weight(before), runs > 0 ? 0.35 : -Infinity);
   const strikeout = outcome.startsWith("STRIKEOUT") ? 0.08 : 0;
   const good = side === "home" ? forBatters : strikeout - forBatters;
-  if (gameOver(before, after)) {
+  if (over && lead(after) !== 0) {
     return lead(after) > 0 ? { sound: "roar", level: side === "home" ? 1.3 : 1.1, hush: 1 } : { sound: "groan", level: 1, hush: 0.3 };
   }
   if (outcome === "HOME_RUN" && side === "home") return { sound: "roar", level: Math.min(1.2, 0.85 + good / 10), hush: 1 };
@@ -70,6 +65,7 @@ export function makeCrowd(audio, load, out = audio.destination) {
   all.gain.value = 0;
   all.connect(out);
   const levels = {}; // the gain of each loop
+  const loops = [];
   let buffers = null;
   let board = null;
   let hush = 1;
@@ -103,6 +99,7 @@ export function makeCrowd(audio, load, out = audio.destination) {
       levels[name].gain.value = 0;
       source.connect(levels[name]).connect(all);
       source.start(0, 0.2);
+      loops.push(source);
     }
     settle();
     ease(all.gain, voice ? UNDER_VOICE : 1, 0.8);
@@ -116,8 +113,8 @@ export function makeCrowd(audio, load, out = audio.destination) {
       settle(at);
     },
     /** The announcer has just told a play. Call it before `see`. */
-    react(before, after, outcome, at = audio.currentTime) {
-      const heard = reaction(before, after, outcome);
+    react(before, after, outcome, over, at = audio.currentTime) {
+      const heard = reaction(before, after, outcome, over);
       hush = heard?.hush ?? 1;
       if (!heard || !buffers || gone) return;
       if (last) ease(last.gain.gain, 0, 0.5, at); // one thing at a time
@@ -136,11 +133,13 @@ export function makeCrowd(audio, load, out = audio.destination) {
       voice = speaking;
       if (buffers && !gone) ease(all.gain, voice ? UNDER_VOICE : 1, voice ? 0.15 : 0.7, at);
     },
-    /** Go home: at once, or bit by bit after `wait` seconds more. */
+    /** Go home: at once, or bit by bit after `wait` seconds more. Asked again, a
+        crowd that was taking its time leaves at the new pace. */
     leave(seconds = 0.15, wait = 0) {
-      if (gone) return;
       gone = true;
       ease(all.gain, 0, seconds, audio.currentTime + wait);
+      // A loop that isn't stopped keeps its sound in memory for good.
+      for (const source of loops) source.stop(audio.currentTime + wait + seconds * 6);
       setTimeout(() => all.disconnect(), (wait + seconds * 6) * 1000);
     },
   };

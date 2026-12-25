@@ -231,6 +231,8 @@ in all, are fetched only when it is ticked.
   away. The murmur, too, follows only the board on the screen.
 - It drops to half while a voice is speaking.
 - "Finish half" and "Finish game" get no reactions.
+- When the game ends the crowd fades away over about half a minute. Unticking the box
+  or leaving the page stops it at once.
 - `src/web/static/crowd.js` holds the rules and the mixing. The six sounds in
   `src/web/static/crowd/` are mixed from public-domain recordings by
   `scripts/build_crowd_sounds.py`; `SOURCES.md` there lists them.
