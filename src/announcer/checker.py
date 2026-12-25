@@ -134,21 +134,41 @@ _LOOKING = r"called (?:third )?strike|strike three,? called|caught looking|(?:st
 _SWINGING = r"swing and a miss|swings and misses|(?:strikes?|struck|goes|went) (?:him )?(?:out|down) swinging|g[eo]ts? [\w-]+ swinging|strikeout swinging"
 _A = r"\b(?:a|an|another)(?: [\w-]+){0,2} "
 
-# An attempted steal. "Steals" and "stole" name a steal that was made, "steal" and
-# "stealing" only a try. Each side must show its own evidence and none of the other's.
-_STEALS = r"\b(?:steals|stole|swipes|swiped|pilfers|pilfered)\b(?! (?:a (?:look|glance|peek)|the show))"
-_STOLEN = (_STEALS + r"|\bstolen base\b(?! (?:attempt|try))|\b(?:has|with|gets|got) (?:his|a|another) (?:\w+ )?steal\b")
-_MADE_IT = (_STOLEN + r"|\bsafe(?:ly)?\b|\bin there\b|\b(?:he's|he is) in\b(?! (?:trouble|no man's|a rundown|between))|\bmakes it\b|\bstanding up\b|\bnot in time\b"
-            r"|\b(?:too|is) late\b|\bno throw\b|\bbeats? the (?:throw|tag)\b|\bunder the tag\b"
-            r"|\b(?:can't|won't|couldn't|don't|didn't|doesn't|cannot|did not|never) (?:\w+ )?(?:get|catch|throw|nab|nail|cut) (?:him|he)\b")
-_CUT_DOWN = (r"\bcaught (?:stealing|trying|by|at|in|out)\b|\b(?:is|he's|gets|got|was) caught\b|\bthrown out\b|\b(?:throws?|threw|cuts?|guns?|gunned|shoots?|tags?) (?:him|he) (?:out|down)\b"
-             r"|\b(?:cut|gunned|shot) down\b|\b(?:nabs?|nabbed|nails?|nailed|erases?|erased|wiped out|dead)\b|\btagged\b|\brubbed out\b"
-             r"|(?<!can't )(?<!won't )(?<!couldn't )(?<!don't )(?<!didn't )(?<!did not )(?<!cannot )(?<!to )(?<!never )\b(?:gets?|got) (?:him|he)\b"
-             r"|(?<!not )\bin time\b|\bcaught stealing\b"
-             r"|(?<!one )(?<!two )(?<!three )(?<!no )(?<!nobody )(?<!none )(?<!no one )(?<!1 )(?<!2 )\bout\b(?! (?:to|toward|of|there|on|in|front|here|loud|from|runs|he goes)\b)")
+# An attempted steal. Each result needs its own evidence and none of the other's. In
+# these patterns the runner is "he", and "@" stands for the base he went for.
+_TOOK = r"(?:steals|stole|swipes|swiped|pilfers|pilfered)"
+_MADE_IT = (
+    rf"\b{_TOOK}\b(?! (?:a (?:look|glance|peek)|the show))|\bstolen base\b(?! (?:attempt|try|threat))"
+    r"|\b(?:has|he's|just|got it) (?:\w+ )?(?:stolen|pilfered|swiped)\b|\b(?:stolen|swiped) by he\b|\bon the steal\b|\b(?:clean|easy) steal\b"
+    r"|\bthat's (?:a|another) steal\b|\b(?:has|with|gets|got) (?:his|a|another) (?:\w+ )?steal\b"
+    r"|(?<!not )\bsafe(?:ly)?\b(?! (?:lead|distance))|(?<!throw is )(?<!ball is )(?<!right )\bin there\b|\b(?:he's|he is) in\b(?! (?:trouble|no man's|a rundown|between))"
+    r"|\bmakes it\b|\bstanding (?:up|(?:on|at) @)\b|\bnot in time\b|\b(?:too|is) late\b|\b(?:no|nobody) throws?\b|\bdoesn't (?:even )?throw\b"
+    r"|\b(?:beats?|ahead of) (?:it|(?:the|\w+'s) (?:throw|tag))\b|\b(?:under|around) the tag\b|\bhad no play\b"
+    r"|\bhelps himself\b|\b(?:he|and) takes @\b|\bhe has (?:taken )?@\b|@(?: base)? is his\b|\bhe(?:'s| is)(?: now)? (?:on|at) @\b|\bup to @\b"
+    r"|\b(?:runner|man) (?:now )?(?:on|at) @\b|\bnot out\b"
+    r"|\b(?:can't|won't|couldn't|don't|didn't|doesn't|cannot|did not|never) (?:\w+ )?(?:get|catch|throw|nab|nail|cut) he\b")
+_CUT_DOWN = (
+    r"\bcaught (?:stealing|trying|by|at|in|out)\b|\b(?:is|he's|gets|got|was) caught\b|\bthrown out\b|\b(?:throws?|threw|cuts?|guns?|gunned|shoots?|tags?) he (?:out|down)\b"
+    r"|\b(?:cuts?|guns?|gunned|shot|shoots?) down\b|\b(?:nabs?|nabbed|nails?|nailed|erases?|erased|wiped out|dead|goner|cooked)\b|\btag(?:ged|s) he\b|\btagged\b|\brubbed out\b"
+    r"|(?<!can't )(?<!won't )(?<!couldn't )(?<!don't )(?<!didn't )(?<!did not )(?<!cannot )(?<!to )(?<!never )\b(?:gets?|got) he\b"
+    r"|(?<!not )\bin (?:plenty of )?time\b|\bnot safe\b|\b(?:didn't|doesn't|did not|never) (?:quite )?ma[dk]e it\b|\bwon't (?:get|make) it\b|\bhung (?:out to dry|up)\b"
+    r"|\b(?:throw|ball) (?:beats he|gets there first|is waiting)\b|\bpa(?:ys|id) for it\b|\bcosts he\b|\bend of he\b|\bumpire says no\b"
+    r"|\bback (?:to|in) the (?:bench|dugout)\b|\bcaught he\b|\bhas he(?=[,.!;]|$| by\b)|\bout\b(?! (?:to|toward|of|there|on|in|front|here|loud|from|runs|he goes)\b)")
+# "Out" and "caught" that are no news of the runner, blanked before looking for any.
+_NOT_THE_RUNNER = (
+    r"\b(?:no|nobody|no one|none|one|two|1|2)(?: (?:man|men|is|are))?[ -](?:outs?|down|away|gone)\b|\b(?:lights?|steps?|looks?|leads?|stretch(?:es)?) out\b"
+    r"|\b(?:has|have|had) (?:thrown out|caught|nailed|cut down)\b(?! he)|\bcaught (?!he)(?:them|\w+) napping\b")
 # "Will he be safe? Out!" "They try to throw him out": not news.
-_NOT_YET = r"(?:\b(?:to|if|whether|would|could|might|will|may|can|almost|nearly|trying|hoping|looking)(?: [\w'-]+){0,2} $)"
-_PITCHED = r"\b(?:ball|strike) (?:one|two|three|four)\b|\bpitch ?-?out\b|\bthe pitch is\b|\b(?:swings?|swinging) (?:and|through)\b"
+_NOT_YET = r"(?:\b(?:to(?! (?:first|second|third))|if|whether|would|could|might|will|may|can|almost|nearly|trying|hoping|looking|wants?|wanted)(?: [\w'-]+){0,2} $)"
+# What a steal's facts leave out, so a call that says it has made it up.
+_PITCHED = (r"\b(?:ball|strike) (?:one|two|three|four)\b|\b(?:one|two|three|\d) (?:balls?|strikes?)\b|\bpitch ?-?out\b|\bthe pitch is\b|\bstrikes? (?:on|him|he) "
+            r"|\b(?:fastball|curve|curveball|slider|change-?up|breaking ball|sinker|knuckler|knuckleball|high and tight|full count)\b|\b(?:swings?|swung|swinging) (?:and|through|right)\b")
+_AT_BAT = (r"(?:has |had |is |was |just )?(?:strikes?|struck|fans|fanned|whiffs|walks|walked|grounds|grounded|lines|lined|pops|popped|flies|flied|hits?|singles|singled|doubles|doubled"
+           r"|triples|tripled|homers|homered|bunts|bunted|fouls|fouled|swings|swung|swinging|takes (?:a|one|ball|strike)|took (?:a|one|ball|strike)|drives|smashes|rips)\b")
+_NOT_A_STEAL = (r"\b(?:picked|picks|pick|doubled) (?:\w+ )?off\b|\bpick-?off\b|\brun-?down\b|\bbalks?\b|\bwild pitch\b|\bpassed ball\b|\berrors?\b|\bdrop(?:s|ped)\b"
+                r"|\b(?:gets?|got|gets|goes) (?:away(?! with)|by|past)\b|\boversl(?:ides|id) the bag\b|\boverthrow|\bhits? (?:him|he) in\b|\b(?:limping|injured|shaken up|new pitcher|leaves the game|bullpen|reliever)\b|\b(?:bobbles|bobbled|juggles|juggled|muffs)\b"
+                r"|\b(?:throws?|throw goes|throw sails|threw|throws it|ball goes) (?:\w+ )?into (?:left|right|center)\b")
+_A_RUN = (r"\b(?:a|the|another|one|two) (?:\w+ )?runs? (?:scores?|crosses)\b|\bruns? scores?\b|\bties? (?:it|the game|the score|things)\b|\btakes? the lead\b|\bgo(?:es)? ahead\b|\ba run is in\b")
 
 # Phrases that announce a result as happening now, and the outcomes they fit.
 _ONLY = [
@@ -277,6 +297,8 @@ class Known:
         self.numbers: Set[str] = set()       # may be said about anyone
         self.owned: Dict[str, Set[str]] = {}  # number -> surnames it belongs to
         self.people: Set[str] = set()
+        self.stole: Set[str] = set()   # surnames of men who have stolen a base today
+        self.nabbed: Set[str] = set()  # and of men caught at it
         for m in moments:
             self.add(m)
 
@@ -290,6 +312,8 @@ class Known:
                     owned_lines.append((who, line))
         elif m["kind"] == "substitution":
             owned_lines.append((m["in_last"], m["about"]))
+        elif m["kind"] == "steal":
+            (self.stole if m["safe"] else self.nabbed).add(normalize(m["runner_last"]))
         for who, line in owned_lines:
             self.people.add(normalize(who))
             for n in numbers_in(line):
@@ -744,49 +768,221 @@ def _check_today(t: str, m: Moment) -> List[str]:
     return []
 
 
-def _steal_evidence(pattern: str, t: str) -> List["re.Match"]:
+def _blank(pattern: str, t: str) -> str:
+    """``t`` with each match turned to spaces, so that places stay put."""
+    return re.sub(pattern, lambda x: " " * len(x.group()), t)
+
+
+def _evidence_of(pattern: str, t: str) -> List["re.Match"]:
     """Matches that say it happened: not a question, a hope or a memory."""
     return [m for m in re.finditer(pattern, t)
             if not re.search(_NOT_YET, t[:m.start()]) and not re.match(r"[^.!,;]*\?", t[m.end():])]
 
 
-def _check_steal(t: str, m: Moment, known: Known) -> List[str]:
-    """An attempted steal: who, which base, and whether he made it."""
+def _supposed(t: str, start: int, end: int) -> bool:
+    """Whether the words from ``start`` to ``end`` are only a "would" or a "might"."""
+    return bool(re.search(r"\b(?:would|could|might|may|if|next)\b[^.!?,;]*$", t[:start])
+                or re.match(r"[^.!?;]*\b(?:would|could|might|can|will)\b", t[end:]))
+
+
+def _wished(t: str, start: int, end: int) -> bool:
+    """The same, with what somebody wants or did not do."""
+    return bool(re.search(_IF, t[:start])) or _supposed(t, start, end)
+
+
+def _last_named(t: str, names: Set[str]) -> Optional[str]:
+    """The last man named in ``t`` who could be the one it goes on about, first
+    looking no further back than the sentence."""
+    alone = r"(?<![\w-])(?<!with )(?<!for )(?<!to )(?<!on )(?<!off )(?<!by )(?<!from )(?<!behind )"
+    for part in (re.split(r"[.!?]", t)[-1], t):
+        found = [(hit.start(), name) for name in names
+                 for hit in re.finditer(rf"{alone}{re.escape(name)}(?![\w-])(?!'s)", part)]
+        if found:
+            return max(found)[1]
+    return None
+
+
+def _check_steal_bases(t: str, m: Moment, runner: str, told_at: int) -> List[str]:
+    """He went from one base to the next. Nobody else moved and nobody came home."""
     problems = []
-    runner = normalize(m["runner_last"])
+    start, goal = ("first", "second") if m["base"] == "second" else ("second", "third")
+    others = {base: normalize(m["last_names"].get(who, who)) for base, who in
+              zip(("first", "second", "third"), m["bases_before"]) if who and base != start}
+    wrong = f'he went from {start} to {goal}.'
+    for hit in re.finditer(r"\b(first|second|third)\b(?! (?:out|inning|time|steal|stolen|baseman|base (?:of|today)|of|in the))", t):
+        base = hit.group(1)
+        if base == goal or _supposed(t, hit.start(), hit.end()):
+            continue
+        clause = re.split(r"[.!?;,]|\b(?:and|but|while|as|because)\b", t[:hit.start()])[-1]
+        if base == start:
+            if re.search(r"\b(?:out|caught|safe|tagged|nailed|nabbed|cut down|steals?|stole|stealing|swipes|swiped)\b(?: \w+){0,3} $", clause) \
+                    or re.search(r"\b(?:goes|moves|slides|advances|back|scoots) (?:in)?to $", clause):
+                problems.append(f'"{clause.strip()} {base}" is wrong: {wrong}')
+        elif base not in others:
+            problems.append(f'"{base}" is wrong: {wrong}')
+        elif others[base] not in clause and re.search(rf"(?<![\w-])(?:he|{re.escape(runner)})(?![\w-])", clause) or re.search(
+                r"\b(?:steals?|stole|goes|moves|on) (?:on )?(?:to )?$", clause) and others[base] not in clause and "runner" not in clause and "man" not in clause:
+            problems.append(f'"{clause.strip()} {base}" is wrong: {wrong}')
+    on_base = {runner, *others.values()}
+    for hit in re.finditer(r"\b(?:home|the plate)\b(?! (?:run|team|crowd|town|field|fans|side|half))", t):
+        if _supposed(t, hit.start(), hit.end()):
+            continue
+        clause = re.split(r"[.!?;,]", t[:hit.start()])[-1]
+        moving = re.search(r"\b(?:steals?|stole|comes?|goes|trots|walks|races|slides|scoots|scampers|dashes|breaks|across|out at|caught|safe|safely) (?:\w+ ){0,3}$", clause)
+        batter = r"\b(?:batter|tying run|go-ahead run|" + re.escape(normalize(m["batter_last"])) + r")\b"
+        if moving and not re.search(batter, clause) and _last_named(
+                t[:hit.start()], on_base | {normalize(m["pitcher_last"])}) in on_base:
+            problems.append("Nobody came home on the play.")
+    # Once it has been told, only the men who are left are on base.
+    left = [m["bases_after"]] if not m["half_over"] else [m["bases_before"], m["bases_after"]]
+    problems += _check_bases(t[:told_at], [m["bases_before"], m["bases_after"]]) + _check_bases(t[told_at:], left)
+    for hit in re.finditer(r"\bfirst and (second|third)\b|\bsecond and third\b", t[told_at:]):
+        want = {"first", hit.group(1)} if hit.group(1) else {"second", "third"}
+        if not any({b for b, who in zip(("first", "second", "third"), bases) if who} == want for bases in left):
+            problems.append(f'"{hit.group()}" is wrong: those are not the bases taken now.')
+    if re.search(r"\bload(?:s|ed|ing)? (?:up )?the bases\b|\bbases (?:\w+ ){1,2}(?:loaded|full|jammed)\b", t):
+        problems.append("The bases are not loaded.")
+    if re.search(r"\bnobody else (?:is )?on\b|\b(?:first|second|third) (?:base )?(?:only|alone)\b|\bthe only (?:man|runner)\b", t) and others:
+        problems.append("There is another man on base.")
+    return problems
+
+
+def _check_steal_counts(t: str, m: Moment, told_at: int) -> List[str]:
+    """Outs, the end of the inning, and how many he has stolen."""
+    problems = []
+    before, after = m["outs_before"], m["outs_after"]
+    outs = f"There were {before} outs before the play and {after} after."
+    for hit in re.finditer(r"\b(no|nobody|no one|none|one|two|three|1|2|3)(?: (?:man|men|is|are))?[ -](?:outs?|away|down|gone)\b(?! (?:on|from|becomes|the line))", t):
+        said = 0 if hit.group(1) in ("no", "nobody", "no one", "none") else _value(hit.group(1))
+        if said != after and not (said == before and hit.start() < told_at):
+            problems.append(outs)
+    for hit in _claims(r"\b(first|second|third|last|final) out\b", t):
+        last = m["game_over"] if re.match(r" of the (?:ball ?)?game", t[hit.end():]) else m["half_over"]
+        right = last if hit.group(1) in ("last", "final") else _ordinal(hit.group(1)) == after
+        if m["safe"] or not right:
+            problems.append(outs)
+    ends = list(re.finditer(rf"\b(?:ends?|ending|closes?|finishes|over in|done in|go(?:es)? to|on to|out of) the ({_ORD}|inning|side|half|threat|rally|game)\b", t))
+    if m["half_over"] and re.search(r"\b(?:inning|rally|side) (?:goes|rolls|is still) (?:on|alive)\b|\bstill (?:alive|batting|at bat|at the plate)\b", t):
+        problems.append("The inning is over.")
+    if not any(m["bases_after"]) and re.search(r"\bstill (?:have|has|with) (?:a |one )?(?:man|runner|somebody)\b", t[told_at:]):
+        problems.append("Nobody is on base now.")
+    if not m["half_over"] and re.search(r"\bbrings? the [\w ]+ to bat\b", t):
+        problems.append("The inning is not over.")
+    if not m["half_over"] and (re.search(_ENDED, t) or any(
+            not re.search(_IF, t[:hit.start()]) or re.search(r"\bto $", t[:hit.start()]) for hit in ends)):
+        problems.append("The inning is not over.")
+    for hit in ends:
+        if m["half_over"] and hit.group(1)[0:4] not in ("inni", "side", "half", "thre", "rall", "game") \
+                and _ordinal(hit.group(1)) not in (m["inning"], m["inning"] + 1 if hit.group().startswith(("go", "on")) else m["inning"]):
+            problems.append(f"This is inning {m['inning']}.")
+    if not m["game_over"] and _claims(_OVER, t):
+        problems.append("The game is not over.")
+    if re.search(r"\bextra innings\b|\bto extras\b", t) and (m["game_over"] or m["inning"] < 9):
+        problems.append("This game is not going to extra innings.")
+    if re.search(r"\b(?:first|only|last) (?:time|man|runner|player|one)\b|\ball (?:year|season)\b", t):
+        problems.append("Do not say how often it happens; it was not given.")
+
+    # Which run is which: with a side two behind, the second man home ties it.
+    side = m["teams"].index(m["batting_team"])
+    behind = m["score"][1 - side] - m["score"][side]
+    on = sum(map(bool, m["bases_after"] if m["safe"] else m["bases_before"]))
+    for hit in re.finditer(r"\b(tying|go-ahead|lead|winning) run\b", t):
+        needed = behind + (hit.group(1) != "tying")
+        near = re.split(r"[.!?;]", t[hit.end():])[0]
+        up = bool(re.search(r"\b(?:plate|bat|up)\b", near))
+        if not (needed == on + 1 if up else 1 <= needed <= on):
+            problems.append(f'"{hit.group()}" is wrong: the score is {m["score"][0]} to {m["score"][1]}.')
+
+    who = m["runner_last"]
+    of_day = r"(?:today|tonight|this (?:afternoon|evening)|of the (?:day|game|afternoon|night|evening))"
+    for hit in re.finditer(rf"\b({_ORD}|{_NUM})(?: [\w'-]+){{0,4}}? {of_day}\b(?!'s)|\b({_NUM}) (?:stolen bases?|steals?)\b|\bhis ({_ORD}) (?:steal|stolen base)\b", t):
+        word = next(filter(None, hit.groups()))
+        said = _ordinal(word) if re.fullmatch(_ORD, word) else _value(word)
+        sentence = re.split(r"[.!?]", t[:hit.start()])[-1] + hit.group()
+        if not re.search(r"\bst(?:eals?|ole|olen)\b", sentence) or not m["safe"] or said != m["steals_today"] or re.search(r"\b(?:have|team|club|both)\b", sentence):
+            problems.append(f"{who} has {m['steals_today']} stolen bases today, and no other count was given.")
+    if re.search(rf"\b{_NUM} for {_NUM}\b|\brecord\b", t):
+        problems.append("Do not give a record or a success rate; none was given.")
+    return problems
+
+
+def _check_steal(text: str, t: str, m: Moment, known: Known) -> List[str]:
+    """An attempted steal: who, which base, and whether he made it. The facts are
+    few, so anything said beyond them is refused rather than let through."""
+    problems = []
+    runner, batter = normalize(m["runner_last"]), normalize(m["batter_last"])
+    battery = {normalize(m["pitcher_last"]), normalize(m["catcher_last"])}
+    given = {normalize(n) for n in m["last_names"].values()} | battery | {runner, batter}
     if not _said(runner, t):
         problems.append(f"Name the runner, {m['runner_last']}.")
     now = _present(t, m["inning"])
-    he = re.sub(rf"(?<![\w-]){re.escape(runner)}(?: is|'s)?(?![\w-])", lambda x: "he is" if x.group() != runner else "he", now)
+    now = _blank(r"\b(?:comes|came|coming|is) up (?:and )?(?:firing|throwing|gunning)\b", now)
 
-    made, caught = _steal_evidence(_MADE_IT, he), _steal_evidence(_CUT_DOWN, he)
+    def as_he(words: str) -> str:
+        words = re.sub(rf"(?<![\w-]){re.escape(runner)}(?: is|'s)(?= (?:\w+ly |now |just )?(?:\w+ed|\w+en|\w+ing|out|safe|in|on|at|off|caught|cut|shot|dead|a|not|there|back|up|gone)\b)", "he is", words)
+        return re.sub(rf"(?<![\w-])(?:{re.escape(runner)}|him)(?![\w-])", "he", words)
+
+    def evidence(pattern: str) -> List["re.Match"]:
+        return _evidence_of(pattern.replace("@", m["base"]), _blank(_NOT_THE_RUNNER, as_he(now)))
+
+    made, caught = evidence(_MADE_IT), evidence(_CUT_DOWN)
+    if m["base"] == "second":  # a man who starts on second is there already
+        made += [hit for hit in evidence(r"\b(?:has|have|with|now) (?:\w+ )?(?:a )?(?:man|runner|company) in scoring position\b")]
     told, wrong = (made, caught) if m["safe"] else (caught, made)
     if wrong:
         problems.append(f'"{wrong[0].group()}" is wrong. {m["what"]}')
     if not told:
         problems.append(f"Make the result clear: {m['what']}")
-    result_at = told[0].start() if told else 0
-    other = {"second": "third|home", "third": "second|home"}[m["base"]]
-    hit = re.search(rf"\b(?:steal(?:s|ing)?|stole|swipe[sd]?|stolen) (?:of )?(?:{other})\b", he)
-    if hit:
-        problems.append(f'"{hit.group()}" is wrong: he went for {m["base"]}.')
-    for hit in re.finditer(rf"\bhis ({_ORD}) (?:steal|stolen base)\b", now):
-        if _ordinal(hit.group(1)) < 10 and _ordinal(hit.group(1)) != m["steals_today"]:
-            problems.append(f"{m['runner_last']} has {m['steals_today']} today.")
+    if told and re.search(r"\b(?:no|wait|not so fast)(?:,|!|\.\.\.)|\bcalled back\b|\bumpire says\b", as_he(now)[told[0].end():]):
+        problems.append("Do not take the result back.")
+    # The same place in ``now``, where the runner still has his name.
+    he_at = told[0].end() if told else 0
+    told_at = next((i for i in range(len(now) + 1) if len(as_he(now[:i])) >= he_at), len(now)) if told else 0
+
+    # Somebody else's steal, told with the runner's name in it.
+    strangers = given - battery - {runner}
+    for pattern in (_MADE_IT, _CUT_DOWN):
+        for hit in _evidence_of(pattern.replace("@", m["base"]), _blank(_NOT_THE_RUNNER, re.sub(r"\bhim\b", "he ", now))):
+            if re.match(r"(?:runner|man)\b|on the steal|not |(?:no|nobody|doesn't)\b", hit.group()):
+                continue
+            who = _last_named(now[:hit.start()], given)
+            if who in strangers:
+                problems.append(f"The runner was {m['runner_last']}, not {who.title()}.")
+    for person in given - {runner}:
+        if re.search(rf"(?<![\w-]){re.escape(person)}(?: is|'s)? (?:{_TOOK}|takes off|breaks for|running|off for|goes for)\b", now):
+            problems.append(f"The runner was {m['runner_last']}, not {person.title()}.")
+    for person in known.people - given:
+        if _said(person, now) and re.search(rf"(?<![\w-]){re.escape(person)}(?![\w-])", _plain(text), re.I) \
+                and re.search(rf"(?<![\w-]){re.escape(person.title())}(?![\w-])", _plain(text)):
+            problems.append(f"Leave out {person.title()}; he is not in the facts of this play.")
+
+    # The plate appearance is not over, and nothing is known of the pitch.
+    still = f"{m['batter_last']} is still at bat."
+    for hit in re.finditer(rf"(?<![\w-]){re.escape(batter)}(?:,)? {_AT_BAT}", now):
+        if not _wished(now, hit.start(), hit.end()):
+            problems.append(f'"{hit.group()}" is wrong: {still}')
     swing = re.sub(r"\bgone\b", "going", now)  # a runner can be gone, too
     for pattern, _ in _ONLY:
         hit = next(iter(_claims(pattern, swing)), None)
-        if hit and not re.match(r"[^.!?;]*\b(?:would|could|might|can|will)\b", swing[hit.end():]):
-            problems.append(f'"{hit.group()}" is wrong: {m["batter_last"]} is still at bat.')
+        if hit and not _wished(swing, hit.start(), hit.end()):
+            problems.append(f'"{hit.group()}" is wrong: {still}')
+    if re.search(rf"\b(?:walk|single|double|triple|homer|hit) (?:to|for|by|from) {re.escape(batter)}\b(?! (?:would|could|might))|(?<![\w-]){re.escape(batter)}\b[^.!?,;]* (?:called out|on strikes)\b", now) and not re.search(r"\b(?:would|could|might|with a|a base) ", now):
+        problems.append(still)
+    if re.search(rf"\b(?:walks|walked|strikes out|struck out|fans|fanned|hits|plunks|retires|gets|got) {re.escape(batter)}\b", now):
+        problems.append(still)
     if re.search(_PITCHED, now):
         problems.append("Do not say what the pitch was; it was not given.")
-    if _claims(_SCORING, re.sub(_NOBODY, "", now)):
+    if not m["half_over"]:
+        for person in (known.people | given) - {batter} - battery:
+            if re.search(rf"(?<![\w-]){re.escape(person)} (?:comes to bat|comes up|steps (?:in|up)|is (?:up|at bat|batting)|digs in|at bat)\b|\bup (?:steps|comes) {re.escape(person)}\b", now):
+                problems.append(still)
+    if _claims(_NOT_A_STEAL, now):
+        problems.append(f"It was a plain steal, and nothing else happened. {m['what']}")
+    scoring = _blank(_NOBODY, now)
+    if any(not _wished(scoring, hit.start(), hit.end()) for hit in _claims(f"{_SCORING}|{_A_RUN}", scoring)):
         problems.append("No run scored.")
-    problems += _check_outs(now, m["outs_before"], m["outs_after"], result_at)
-    if not m["half_over"] and re.search(_ENDED, now):
-        problems.append("The inning is not over.")
-    if not m["game_over"] and _claims(_OVER, now):
-        problems.append("The game is not over.")
+    problems += _check_steal_bases(now, m, runner, told_at)
+    problems += _check_steal_counts(now, m, told_at)
 
     # He was headed for that base even if he never got there.
     headed = list(m["bases_before"])
@@ -794,18 +990,43 @@ def _check_steal(t: str, m: Moment, known: Known) -> List[str]:
     seen = {**m, "outcome": "GIDP", "scored": [], "hit_location": None,
             "fielder": "C", "fielder_last": m["catcher_last"],
             "due": None if m["half_over"] else m["batter"], "bases_after": headed}
-    for person in {normalize(n) for n in m["last_names"].values()} - {runner}:
+    for person in given - {runner}:
         if re.search(rf"(?<![\w-]){re.escape(person)}(?:'s| is| was| gets)? (?:out|caught|thrown out|nabbed|cut down)\b(?! (?:the|it))", now):
             problems.append(f"{person.title()} was not put out.")
-        if re.search(rf"(?<![\w-]){re.escape(person)} (?:{_STEALS})", now):
-            problems.append(f"The runner was {m['runner_last']}, not {person.title()}.")
+    fielding = _Teams(m["teams"]).pattern(m["teams"].index(m["fielding_team"]))
+    if re.search(rf"\b(?:steals?|stolen base|second|third)(?: base)? for (?:the )?(?:{fielding})", now):
+        problems.append(f"{m['runner_last']} plays for the {m['batting_team']}.")
     problems += _check_next(now, seen, known)
     problems += _check_inning(t, m["inning"], m["half"], m["half_over"])
-    problems += _check_bases(now, [m["bases_before"], m["bases_after"]])
-    problems += _check_people(now, seen, known, result_at)
-    problems += _check_score(now, m["teams"], None, m["score"], 0, m["game_over"])
+    problems += _check_people(now, seen, known, told_at)
+    could_be = re.sub(r"[^.!?;,]*\b(?:would|could|might) (?:make|tie|put|bring|score)\b[^.!?;]*", "", now)
+    problems += _check_score(could_be, m["teams"], None, m["score"], 0, m["game_over"])
     problems += _check_where(now, seen, known)
     problems += _check_history(t, m, known)
+    return problems
+
+
+def _plain(text: str) -> str:
+    """``text`` without accents, in its own capitals."""
+    return "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
+
+
+def _check_no_steal(t: str, now: str, known: Known) -> List[str]:
+    """An ordinary play has no steal in it. One tried earlier may be recalled, but
+    only in the past tense and with the name of a man who tried it."""
+    problems = []
+    base = r"(?:second|third|home|another base|the base)"
+    for hit in re.finditer(
+            rf"\b(?P<now>(?:steals|swipes|pilfers) {base}\b|there goes the runner\b|(?:is|gets) (?:caught|thrown out|nailed) (?:stealing|trying to steal)\b)"
+            rf"|\b(?P<made>(?:stole|swiped|pilfered) {base}\b|stolen base\b(?! (?:threat|leader|king|champion))|double steal\b)"
+            r"|\b(?P<out>(?:caught|thrown out|nailed|cut down|nabbed) (?:stealing|trying to steal)\b)", now):
+        lead = now[:hit.start()]
+        if re.search(r"\b(?:who|never|nobody|no one|to|could|would|might|can|if|when he)(?: \w+)? $", lead) or re.match(r"[^.!?]* (?:as well as|better than|for a living)", now[hit.end():]):
+            continue
+        men = known.stole if hit.group("made") else known.nabbed if hit.group("out") else set()
+        sentence = re.split(r"[.!?]", lead)[-1] + hit.group() + re.split(r"[.!?]", now[hit.end():])[0]
+        if hit.group("made") and re.search(r"\bon the pitch\b|\bdouble steal\b", sentence) or not any(_said(who, sentence) for who in men):
+            problems.append("Nobody tried to steal on this play.")
     return problems
 
 
@@ -854,7 +1075,7 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
         return problems
 
     if m["kind"] == "steal":
-        return list(dict.fromkeys(problems + _check_steal(t, m, known)))
+        return list(dict.fromkeys(problems + _check_steal(text, t, m, known)))
 
     now = _present(t, m["inning"])
     if m["kind"] == "substitution":
@@ -878,8 +1099,7 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
         hit = next(iter(_claims(pattern, now)), None)
         if hit and outcome not in allowed:
             problems.append(f'"{hit.group()}" is wrong. {m["what"]}')
-    if re.search(r"\bsteals (?:second|third|home|another base)\b|\bis caught stealing\b", now):
-        problems.append("Nobody tried to steal on this play.")
+    problems += _check_no_steal(t, now, known)
 
     if m["runs"]:
         if not re.search(_SCORING + "|" + _SCORED + "|" + _HR + rf"|\brun|\blead|\btie|\bahead|\bhome\b|all the way around|{_NUM} to {_NUM}|[a-z] {_NUM}, (?:[a-z]+ )+{_NUM}\b", now):

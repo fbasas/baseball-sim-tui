@@ -185,4 +185,8 @@ def test_the_user_sends_a_runner_from_the_screen(client):  # noqa: F811
                            json={"runner": option["runner"], "base": option["base"]}))
     [states] = show(client, game, [reply], press=f"Send {option['name']} to steal {option['base']}")["plays"]
     assert {s["problem"] for s in states} == {""}
+    # Once the call begins there is nothing left to press, until he may go again.
+    assert states[0]["offer"].startswith("Send ")
+    begun = next(i for i, s in enumerate(states) if s["button"] == "Skip ahead")
+    assert {s["offer"] for s in states[begun:]} == {""}
     assert f"{reply['log'][0]['facts']['roll']:03d}" in {s["roll"] for s in states}

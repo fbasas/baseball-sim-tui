@@ -117,6 +117,7 @@ tbody tr { border-top: 1px solid var(--rule); }
 .announcer + p { margin: 6px 0 0; font-size: 12px; }
 .bench { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .bench > .dim { align-self: center; }
+.bench.told { visibility: hidden; }
 .bench select { flex: 1 1 220px; min-width: 0; }
 /* The play being called: large, and alone at the top. Its words are laid out from
    the start and hidden until they are said, so that nothing moves. */

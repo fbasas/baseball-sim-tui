@@ -508,7 +508,7 @@ async function game(id, onLeave) {
     moveDown();
     drawControls();
     mustChange.hidden = true; // until this has been told
-    for (const button of steal.children) button.disabled = true; // his odds are old news
+    steal.className = "bench told"; // his odds are old news: out of sight, but keep his place
     try {
       for (const [i, entry] of entries.entries()) {
         if (left) return;
@@ -871,6 +871,7 @@ async function game(id, onLeave) {
   /** The user's own runner, if one could go now, with his chances. */
   function drawSteal() {
     const option = view.steal;
+    steal.className = "bench";
     steal.hidden = !option;
     if (!option) return fill(steal);
     const [safe] = option.chart;

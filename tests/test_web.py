@@ -786,3 +786,17 @@ def test_a_steal_is_a_step_of_its_own_and_the_batter_stays_up(client, monkeypatc
         batting = before["batting"]
         assert game["teams"][batting]["up"] == before["teams"][batting]["up"] or kinds[0] == "change"
     assert seen > 3
+
+
+def test_caught_for_the_last_out_ends_the_game(client, monkeypatch):
+    game = until_a_steal_is_possible(client, "home")
+    monkeypatch.setattr("src.web.game.resolve_steal", lambda chance, rng: StealResult(chance, 999))
+    run = WebGame._run
+
+    def late(self, steal):
+        self.state = dataclasses.replace(self.state, inning=9, outs=2, away_score=5, home_score=1)
+        return run(self, steal)
+
+    monkeypatch.setattr(WebGame, "_run", late)
+    after = ok(send(client, game))
+    assert after["finished"] and after["log"][-1]["type"] == "final"

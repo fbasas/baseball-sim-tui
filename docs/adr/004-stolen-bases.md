@@ -42,34 +42,53 @@ being safe starts halfway between the two, as in at-bats.
 
 Before 1907 nobody counted times caught, so the success rate of 1907 to 1911 is used
 with each season's own steals. From 1876 to 1885 steals were not recorded at all; a
-line is drawn across the gap.
+line is drawn across the gap, and every man of those seasons is taken as an average
+runner.
 
 ## Check against real results
 
-Per team and game, from `scripts/league_rates.py`:
+Steals per team and game, from `scripts/league_rates.py`:
 
-| Season | Steals, simulated | real | Runs before | now | real |
-| ------ | ---- | ---- | ---- | ---- | ---- |
-| 1890 | 2.48 | 2.14 | 5.13 | 4.82 | 6.02 |
-| 1905 | 1.43 | 1.19 | 3.90 | 3.68 | 3.89 |
-| 1915 | 1.28 | 1.10 | 3.98 | 3.70 | 3.81 |
-| 1927 | 0.65 | 0.58 | 4.90 | 5.02 | 4.75 |
-| 1955 | 0.27 | 0.28 | 4.92 | 4.81 | 4.48 |
-| 1968 | 0.48 | 0.47 | 3.69 | 3.59 | 3.42 |
-| 1985 | 0.75 | 0.74 | 4.68 | 4.47 | 4.33 |
-| 2019 | 0.48 | 0.47 | 4.64 | 4.84 | 4.83 |
-| 2024 | 0.77 | 0.74 | 3.86 | 3.99 | 4.39 |
+| Season | Simulated | Real |
+| ------ | ---- | ---- |
+| 1890 | 2.48 | 2.14 |
+| 1905 | 1.43 | 1.19 |
+| 1915 | 1.28 | 1.10 |
+| 1927 | 0.65 | 0.58 |
+| 1955 | 0.27 | 0.28 |
+| 1968 | 0.48 | 0.47 |
+| 1985 | 0.75 | 0.74 |
+| 2019 | 0.48 | 0.47 |
+| 2024 | 0.77 | 0.74 |
 
-Each run total moves by a few percent from one set of games to the next, so small
-differences between "before" and "now" are partly luck.
+What steals do to scoring is too small to see in one run of that script. The
+independent review of this change played about 12,000 games with steals and 12,000
+without, each figure good to about 0.06 runs per team and game:
+
+| Season | Change in runs |
+| ------ | ---- |
+| 1905 | -0.27 |
+| 1927 | -0.15 |
+| 1955 | -0.08 |
+| 1985 | -0.08 |
+| 2019 | -0.02 |
+| 2024 | 0.00 |
+
+So steals cost runs where men were caught often, and are about even today.
 
 The script's own count of steals agrees with Lahman's to within a few in the seasons
 compared, such as 2,529 against 2,524 in 1975.
 
 ## Limits
 
-- Early seasons run 10 to 20% high. A likely reason, not checked, is that simulated
-  games always use a designated hitter, so no pitcher, who rarely stole, takes a turn.
+- Early seasons run 10 to 20% high. The designated hitter that simulated games always
+  use (pitchers rarely stole) explains only about 10% of the excess in 1905 and 30% in
+  1915. The rest has not been traced.
+- The greatest base stealers fall 25 to 40% short: in the review Henderson stole 84 in
+  1982 (really 130), Brock 78 in 1974 (118) and Coleman 64 in 1985 (110). One rate
+  covers both bases, nobody goes more than three times in four, and a season is
+  blended with average running.
+- Men are caught somewhat too often in 2019 and 2024.
 - Before 1898 a "stolen base" could also be an extra base taken on a hit.
 - There are no steals of home, double steals, pickoffs, throwing errors or pinch
   runners. The steals that are left are made a little more frequent, so that a

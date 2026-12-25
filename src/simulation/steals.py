@@ -44,6 +44,8 @@ CAUGHT_TABLE = _DATA / "caught_stealing.csv.gz"
 
 # The first and last seasons whose times caught come from CAUGHT_TABLE.
 CAUGHT_YEARS = (1907, 1950)
+# Lahman's stolen bases are blank for these seasons: nobody recorded them.
+UNRECORDED = (1876, 1885)
 CATCHING, PITCHING = "c", "p"
 # Leads of this many runs or more, either way, are treated alike.
 MAX_MARGIN = 5
@@ -169,6 +171,8 @@ def rate_runner(steals: int, caught: Optional[int], times_on_first: float, leagu
 
 @lru_cache(maxsize=4096)
 def _runner(player_id: str, year: int, steals: int, caught: int, times_on_first: int) -> Runner:
+    if UNRECORDED[0] <= year <= UNRECORDED[1]:  # not a man who never ran
+        return Runner(season(year).habit, 0.0)
     counted: Optional[int] = caught
     if year < CAUGHT_YEARS[0]:
         counted = None

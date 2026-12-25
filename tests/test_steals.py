@@ -15,10 +15,11 @@ from src.announcer import checker, fallback
 from src.announcer.facts import GameReporter
 from src.announcer.reveal import told_after
 from src.game.autoplay import play_ai_game
-from src.game.engine import GameEngine, steal_available, transition_half_inning
+from src.game.engine import GameEngine, check_game_complete, steal_available, transition_half_inning
 from src.game.manager_adapter import TeamManagerContext
 from src.game.narrative import STEAL_TEMPLATES, generate_steal_text
 from src.game.persistence import BoxScore
+from src.game.positions import Position
 from src.game.state import GameState, InningHalf
 from src.manager.manager import ManagerAI
 from src.season.stats import SeasonStats
@@ -109,6 +110,13 @@ def test_seasons_without_a_record_of_who_was_caught_still_work():
     assert steals._caught()["cobbty01", 1915] == 38
 
 
+def test_nobody_recorded_steals_from_1876_to_1885():
+    plain = odds(man(0, 0, 1880), year=1880)  # Lahman's blank reads as 0
+    assert plain.go > 0.08
+    assert abs(plain.safe - plain.normal) <= 1
+    assert plain.go > 3 * odds(man(0, 0, 1890), year=1890).go  # there, a man who never ran
+
+
 def test_teams_of_two_seasons_meet_halfway():
     runner = man(20, 8)
     [low, middle, high] = sorted(odds(runner, year=y).normal for y in (1915, 1985, 2024))
@@ -142,6 +150,20 @@ def test_what_a_steal_does_to_the_bases_and_outs():
     assert GameEngine.apply_steal(third, result(True, 3)).base_state == BaseState("b1", None, "b0")
     assert GameEngine.apply_steal(third, result(False, 3)).base_state == BaseState("b1", None, None)
     assert (safe.away_score, safe.away_batting_index) == (0, 0)
+
+
+def test_the_lead_and_the_catcher_are_the_right_teams(monkeypatch):
+    seen = []
+    monkeypatch.setattr("src.game.engine.steal_chance", lambda *args: seen.append(args))
+    away, home = make_team("b"), make_team("h", ("q1",))
+    state = GameState(away_score=1, home_score=4, home_pitcher_id="q1", away_pitcher_id="p1")
+    steal_available(dataclasses.replace(state, base_state=ON_FIRST), away, home)
+    steal_available(dataclasses.replace(state, base_state=BaseState("h0", None, None),
+                                        half=InningHalf.BOTTOM), home, away)
+    catchers = [next(s.player_id for s in t.lineup.slots if s.position is Position.CATCHER) for t in (home, away)]
+    assert [args[2] for args in seen] == [-3, 3]
+    assert [args[4] for args in seen] == ["q1", "p1"]
+    assert [args[6] for args in seen] == catchers
 
 
 def test_one_try_in_each_plate_appearance():
@@ -181,6 +203,21 @@ def test_the_runner_and_the_pitcher_get_the_credit():
     line = box.batting_line("b0", "away")
     assert (line["SB"], line["CS"], line["AB"]) == (1, 1, 0)
     assert box.pitching_line("p1", "home")["outs"] == 1
+
+
+def test_caught_for_the_last_out_ends_the_game_and_goes_to_the_man_pitching():
+    """Down one in the ninth, two out, and the only man to reach is thrown out."""
+    away, home = make_team("b"), make_team("h", ("q1", "q2", "q3"))
+    engine = GameEngine()
+    state = GameState(inning=9, half=InningHalf.BOTTOM, outs=2, away_score=1, base_state=BaseState("h0", None, None),
+                      away_pitcher_id="p3", home_pitcher_id="q1")  # p1 started
+    assert steal_available(state, home, away) is not None
+    over = engine.apply_steal(state, result(False, runner="h0"))
+    assert check_game_complete(over)
+    box = BoxScore()
+    box.init_stat_lines(away, home)
+    box.record_steal(result(False, runner="h0"), "p3", InningHalf.BOTTOM)
+    assert (box.pitching_line("p3", "away")["outs"], box.pitching_line("p1", "away")["outs"]) == (1, 0)
 
 
 def test_season_totals_and_leaders_take_old_lines_too():
@@ -271,18 +308,65 @@ def test_calls_in_the_announcers_own_words_pass(safe, text):
     assert problems(text, m) == []
 
 
+@pytest.mark.parametrize("safe, marked", [
+    (True, "{r} takes off, and he steals second!| One out."),
+    (True, "Drysdale throws over, and {r} is safe. Now he goes, and he steals second!| Look at that."),
+    (True, "{r} is back in there. He breaks for second, the throw, and he's safe!| Quite a jump."),
+    (True, "{r}, a stolen base threat, is running, and he's in there!| Still one out."),
+    (False, "{r} is caught leaning, but he goes anyway, and he's thrown out!| Two down."),
+    (False, "{r} leads. He goes, the throw comes down, and he's out!| Two away."),
+])
+def test_the_board_waits_until_he_has_gone_and_the_result_is_told(safe, marked):
+    before, after = marked.format(r="Brock").split("|")
+    assert told_after(before + after, moment(safe)) == len(before.split())
+
+
 @pytest.mark.parametrize("safe, text", [
     (True, "{r} takes off for second, and he's thrown out!"),  # wrong result
     (False, "{r} steals second!"),
+    (True, "{r} is safe at second, no, he overslides the bag, and they tag him."),
+    (False, "{r} is not out! He's at second with one down."),
     (True, "{r} takes off for second, and here comes the throw."),  # no result
     (True, "He steals second!"),  # nobody named
+    (True, "{b} steals second while {r} watches."),  # the wrong man
+    (True, "{b} goes, and he's safe at second! {r} was never thrown at."),
+    (False, "{b} is cut down at second. {r} stays put, two away."),
     (True, "{r} steals third!"),  # the wrong base
+    (True, "{r} steals second and goes on to third."),
+    (True, "{r} takes off for third, and he's safe."),
+    (False, "{r} is thrown out at third. Two down."),
+    (False, "{r} is thrown out at the plate. Two gone."),
+    (True, "{r} steals second as {b} walks."),  # the batter is still up
+    (True, "{r} steals second, and {b} hits one over the fence!"),
+    (True, "{r} steals second. Two balls and a strike on {b}."),
     (True, "{r} steals second, and it's 3 to 2 now."),  # no run has scored
-    (False, "{r} is caught stealing, and that's three away."),
+    (True, "{r} steals second, and a run scores."),
+    (True, "{r} steals second, and that's the tying run at third."),
+    (False, "{r} is picked off first, and he's out. Two down."),  # not a steal
+    (True, "{r} steals second on a throwing error."),
+    (False, "{r} is caught stealing, and that's three away."),  # wrong counts
+    (False, "{r} is caught stealing for the first out of the inning."),
+    (False, "{r} is caught stealing. We go to the fifth."),
+    (True, "{r} steals second, his third steal of the day."),
+    (False, "{r} is caught stealing for the third time today."),
 ])
 def test_calls_that_are_wrong_or_unclear_are_refused(safe, text):
     m = moment(safe)
     assert problems(text.format(r=m["runner_last"], b=m["batter_last"]), m)
+
+
+def test_an_ordinary_play_has_no_steal_but_may_recall_one():
+    from tests.test_announcer import TO_REESE, play
+
+    m = play(**TO_REESE)
+    stolen = dict(moment(), runner="Ruth", runner_last="Ruth")
+    out = "Gehrig grounds out to Reese. Two down. "
+    for claim in ("Ruth steals second.", "Ruth swipes second base.", "Ruth stole second on the pitch.",
+                  "Ruth is caught stealing."):
+        assert checker.check(out + claim, m, checker.Known(stolen, m)), claim
+    memory = out + "Ruth has a stolen base."
+    assert checker.check(memory, m, checker.Known(m))
+    assert checker.check(memory, m, checker.Known(stolen, m)) == []
 
 
 # --- The terminal screen -------------------------------------------------------
@@ -308,6 +392,17 @@ def test_the_user_sends_a_runner_on_the_terminal_screen():
     assert fake.game_state.half is InningHalf.BOTTOM
     assert fake._box.batting_line("b0", "away")["CS"] == 1
     assert "ends the inning" in log[0]
+
+
+def test_only_a_computer_team_runs_when_the_terminal_game_advances():
+    for ctx, tried in ((None, False), (make_ctx("b"), True)):
+        state = GameState(base_state=ON_FIRST, home_pitcher_id="q1", away_pitcher_id="p1")
+        fake, _ = screen(state, ctx)
+        fake.engine.computer_steal = lambda *_: result(True)
+        fake._run_ai_managers = lambda: None
+        fake._log_play = lambda *_: None
+        GameScreen._advance_one(fake)
+        assert bool(fake._box.batting_line("b0", "away").get("SB")) is tried
 
 
 def test_nobody_is_sent_when_he_cannot_go_or_is_not_the_users():

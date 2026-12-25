@@ -67,10 +67,14 @@ _SETTLED = {
     "FIELD_CHOICE": rf"\bfielder's choice{_NOUN}|\bforced (?:at|out)\b|\bforce out\b|\b(?:gets?|got|forces?) xx(?=[,.!;]|$| (?:at|by)\b)|\bxx is (?:out|forced)\b",
 }
 # An attempted steal, where "he" is the runner.
-_STOLE = (r"\bhe(?:'s| is)? (?:(?:easily|just|also|then|and) )?(?:steals|stole|swipes)\b(?: (?:second|third|the base|it))?|\bstolen base(?=[,.!;]|$| for\b)|\bsafe(?:ly)?\b(?! (?:lead|distance))|\bin there(?=[,.!;]|$| (?:safely|standing|easily))"
+_STOLE = (r"\bhe(?:'s| is)? (?:(?:easily|just|also|then|and) )?(?:steals|stole|swipes)\b(?: (?:second|third|the base|it))?|\bstolen base(?=[,.!;]|$| for\b)|\bsafe(?:ly)?\b(?! (?:lead|distance))|(?<!throw is )(?<!ball is )\bin there(?=[,.!;]|$| (?:safely|standing|easily))"
           r"|\bhe makes it(?=[,.!;]|$)|\bnot in time\b|\btoo late\b|\bbeats the (?:throw|tag)\b|\b(?:and|[.!] |^)steals (?:second|third)\b")
 _NAILED = (r"\bcaught stealing\b|\bthrown out\b|\b(?:throws?|cuts?|guns?|tags?) (?:him|he) (?:out|down)\b|\b(?:gets?|got|nabs?|nails?|erases?) (?:him|he)(?=[,.!;]|$| (?:at|by|easily)\b)"
            r"|\bhe(?:'s| is) (?:caught|nabbed|nailed|cut down|gunned down|erased|tagged out)\b|" + _IS_OUT)
+# When he sets off. Until then he may be "safe" at first on a throw over, or "caught
+# leaning", so nothing said before the last of these is news.
+_GOES = (r"\b(?:goes|going|running|runs|breaks|bolts|sprints|takes off|lights out|on the move|on his way|(?:off|away) (?:he|with)|tries (?:it|for|to steal))\b"
+         r"|\bhe(?:'s| is) (?:off|away)\b")
 # What makes a phrase a wish, a rule or a memory, by the few words before it.
 _NOT_NOW = re.compile(
     r"(?:\b(?:could|would|might|may|can|should|will|if|not|never|rarely|seldom|no|needs?|wants?|like|when|until|unless|without|after|before|since|maybe|allowed|(?:gave|given|giving) up"
@@ -202,7 +206,8 @@ def told_after(text: str, m: Optional[Dict[str, Any]]) -> int:
     elif m["kind"] == "steal":
         t, ends, _ = _read(words, {**m, "batter_last": m["runner_last"]})
         t = _without_past(t, m["inning"])
-        news = _first(_STOLE if m["safe"] else _NAILED, t)
+        off = [hit.end() for hit in re.finditer(_GOES, t)]
+        news = _first(_STOLE if m["safe"] else _NAILED, t, off[-1] if off else 0)
     else:
         t, ends, names = _read(words, m)
         t = _without_past(t, m["inning"])
