@@ -1,6 +1,7 @@
 """The announcer's voice, with a stand-in for the speech service. Nothing here is paid for."""
 
 import base64
+import http.client
 import io
 import json
 import urllib.error
@@ -30,8 +31,8 @@ CALL = "[easy] Newcombe deals, [rising] and Ruth hits it high! \n\n[shout] It is
 class Service:
     """Speaks a letter every tenth of a second, in chunks of ``size`` letters."""
 
-    def __init__(self, size=7, from_chunk=False):
-        self.size, self.from_chunk = size, from_chunk
+    def __init__(self, size=7, ):
+        self.size = size
         self.said = []
         self.error = None
         self.fail_after = None
@@ -44,11 +45,10 @@ class Service:
             if n == self.fail_after:
                 raise ConnectionResetError("gone")
             letters = text[at:at + self.size]
-            first = 0 if self.from_chunk else at
             yield {
                 "audio_base64": base64.b64encode(bytes(len(letters) * RATE // 10 * 2)).decode(),
                 "alignment": {"characters": list(letters), "character_start_times_seconds":
-                              [round((first + i) / 10, 3) for i in range(len(letters))]},
+                              [round((at + i) / 10, 3) for i in range(len(letters))]},
             }
 
 
@@ -60,6 +60,7 @@ def test_marks_come_out_of_the_words():
     assert text == "Newcombe deals, and Ruth hits it high!\n\nIt is GONE. Yankees 1, Dodgers 0."
     assert marks == {0: "easy", 2: "rising", 7: "shout", 10: "settle"}
     assert split("Ruth flies out.") == ("Ruth flies out.", {})
+    assert split("Deep.[shout] Gone[settle].") == ("Deep. Gone.", {1: "shout"})
     assert split("Gone. [thrilled]") == ("Gone.", {})  # nothing left to say that way
 
 
@@ -125,14 +126,12 @@ def test_the_checker_and_the_listener_never_see_marks(monkeypatch, moment):
 # --- Timing ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("from_chunk", [False, True])
 @pytest.mark.parametrize("size", [1, 5, 1000])
-def test_words_are_timed_whichever_way_the_service_counts(from_chunk, size):
+def test_each_word_is_timed_however_the_letters_arrive(size):
     said, words = script(*split(CALL))
-    clock, begun, sound = WordClock(words), [], 0.0
-    for chunk in Service(size, from_chunk)(said):
-        begun += clock.hear(chunk["alignment"], sound)
-        sound += len(chunk["alignment"]["characters"]) / 10
+    clock, begun = WordClock(words), []
+    for chunk in Service(size)(said):
+        begun += clock.hear(chunk["alignment"])
     expected, at = [], 0
     for word in words:
         while said[at] == "[":
@@ -147,8 +146,8 @@ def test_words_are_timed_whichever_way_the_service_counts(from_chunk, size):
 
 def test_letters_that_do_not_match_give_no_times():
     clock = WordClock(["one", "two"])
-    assert clock.hear({"characters": list("uno dos"), "character_start_times_seconds": [0.0] * 7}, 0) == []
-    assert clock.hear(None, 1.0) == []
+    assert clock.hear({"characters": list("uno dos"), "character_start_times_seconds": [0.0] * 7}) == []
+    assert clock.hear(None) == []
 
 
 # --- Speaking, and what it costs -----------------------------------------------
@@ -188,6 +187,46 @@ def test_a_refusal_costs_nothing_and_a_cut_off_line_does(tmp_path, caplog):
     lines = list(speech.speak("a", "Hello there.", {}))
     assert len(lines) == 1 and "done" not in lines[0]
     assert speech._spending.spent("a") > 0
+
+
+SOUND = {"audio_base64": base64.b64encode(bytes(100)).decode()}
+
+
+def letters(text):
+    return {"characters": list(text), "character_start_times_seconds": [0.0] * len(text)}
+
+
+@pytest.mark.parametrize("chunks", [
+    [], [{"detail": "quota_exceeded"}], ["quota_exceeded"], [{"audio_base64": ""}],
+    [http.client.InvalidURL("a space")], [http.client.IncompleteRead(b"")],
+])
+def test_a_reply_without_sound_is_an_error(tmp_path, chunks):
+    speech = Speech(tmp_path / "s.sqlite", lambda _: replies(chunks))
+    with pytest.raises(NoSpeech, match="can't be reached"):
+        next(speech.speak("a", "Hello there.", {}))
+    assert speech._spending.spent("a") > 0  # it may have been charged
+
+
+@pytest.mark.parametrize("end", [
+    None, {"detail": "trouble"}, http.client.IncompleteRead(b""),
+])
+def test_a_reply_cut_short_never_says_it_is_done(tmp_path, end):
+    chunks = [{**SOUND, "alignment": letters("Hello ")}] + ([end] if end else [])
+    speech = Speech(tmp_path / "s.sqlite", lambda _: replies(chunks))
+    lines = list(speech.speak("a", "Hello there.", {}))
+    assert len(lines) == 1 and "done" not in lines[0]
+
+
+def replies(chunks):
+    for chunk in chunks:
+        if isinstance(chunk, Exception):
+            raise chunk
+        yield chunk
+
+
+def test_a_line_break_in_the_key_does_not_put_it_in_the_log(monkeypatch):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", " abc\n def\n")
+    assert web_speech._key() == "abcdef"
 
 
 @pytest.mark.parametrize("env,expected", [
@@ -260,6 +299,22 @@ def test_the_ai_announcers_marks_reach_the_voice_but_not_the_screen(serve, monke
     system, messages = model.asked[-1]
     assert "[rising]" in system
     assert CALL in [m["content"] for m in messages if m["role"] == "assistant"]
+
+
+def test_without_the_key_marks_from_earlier_calls_stay_out_of_the_prompt(serve, monkeypatch):
+    monkeypatch.setattr(checker, "check", lambda *_: [])
+    client = serve(Service(), Model(CALL))
+    game = new_game(client)
+    choose(client, game, "storyteller")
+    advance(client, game)
+    settled(client, game)
+    client.__exit__(None, None, None)
+    model = Model("Ruth waits.")
+    client = serve(None, model)
+    advance(client, game)
+    settled(client, game)
+    said = [m["content"] for m in model.asked[-1][1] if m["role"] == "assistant"]
+    assert split(CALL)[0] in said and CALL not in said
 
 
 def test_a_server_without_the_key_says_nothing(serve):

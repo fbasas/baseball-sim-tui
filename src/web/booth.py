@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Dict, Optional
 
 from src.announcer import STYLES, Announcer, CommentaryStore, Outages
+from src.announcer.delivery import split
 from src.announcer.model import ClaudeModel
 from src.web.store import Store
 
@@ -156,7 +157,8 @@ class Booth:
         )
         for call in calls:
             if call["state"] != "waiting":
-                announcer.recall(call["moment"], call["text"])
+                # Marks would teach a model that wasn't asked for them to write them.
+                announcer.recall(call["moment"], call["text"] if self.spoken else split(call["text"])[0])
                 continue
             if self._closing:
                 return

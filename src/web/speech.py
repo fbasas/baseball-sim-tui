@@ -7,6 +7,7 @@ a listener asked to hear, and within a cap for each game and one for each day.
 """
 
 import base64
+import http.client
 import json
 import logging
 import os
@@ -33,12 +34,16 @@ GAME_CAP = 4.00       # dollars; a nine-inning game is about 25,000 characters, 
 DAILY_CAP = 6.00      # dollars over all games, unless SPEECH_DAILY_CAP says otherwise
 RATE = 24000          # samples a second, 16-bit mono
 _TIMEOUT = 20         # seconds without hearing anything
-_SURE_AFTER = 0.3     # seconds of sound after which the two ways to count differ plainly
 _REACH = 40           # how far ahead to look for a word before giving up on timing
 
 
+def _key() -> str:
+    """Without line breaks, which would put it in an error message and so in the log."""
+    return "".join(os.environ.get("ELEVENLABS_API_KEY", "").split())
+
+
 def configured() -> bool:
-    return safe_to_spend() and bool(os.environ.get("ELEVENLABS_API_KEY", "").strip())
+    return safe_to_spend() and bool(_key())
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -58,7 +63,7 @@ def elevenlabs(text: str) -> Iterator[dict]:
             "text": text, "model_id": MODEL,
             "voice_settings": {"stability": 0.0, "similarity_boost": 0.75},  # the most expressive
         }).encode(),
-        {"xi-api-key": os.environ["ELEVENLABS_API_KEY"].strip(), "Content-Type": "application/json"},
+        {"xi-api-key": _key(), "Content-Type": "application/json"},
     )
     with urllib.request.build_opener(_NoRedirect).open(request, timeout=_TIMEOUT) as reply:
         for line in reply:
@@ -67,7 +72,10 @@ def elevenlabs(text: str) -> Iterator[dict]:
 
 
 class WordClock:
-    """Finds when each word begins, from the times the service gives for letters."""
+    """Finds when each word begins, from the times the service gives for letters.
+
+    It counts them from the start of the line, not of the chunk (heard 2026-12-24).
+    """
 
     def __init__(self, words: List[str]) -> None:
         self._words = words
@@ -76,20 +84,22 @@ class WordClock:
         self._at = 0          # where in _letters to look for the next word
         self._found = 0
         self._in_mark = False
-        self._from_chunk: Optional[bool] = None  # whether times start again with each chunk
 
-    def hear(self, alignment: Optional[dict], sound_before: float) -> List[float]:
+    @property
+    def cut_off(self) -> bool:
+        """Whether the last word is missing. Without any letters there is no telling."""
+        last = self._words[-1] if self._words else ""
+        return bool(self._letters) and last not in self._letters[-len(last) - _REACH:]
+
+    def hear(self, alignment: Optional[dict]) -> List[float]:
         """The words that can now be placed, in order, in seconds from the start."""
         if alignment:
-            starts = alignment["character_start_times_seconds"]
-            if starts and self._from_chunk is None and sound_before > _SURE_AFTER:
-                self._from_chunk = starts[0] < sound_before / 2
-            for letter, start in zip(alignment["characters"], starts):
+            for letter, start in zip(alignment["characters"], alignment["character_start_times_seconds"]):
                 if letter == "[":
                     self._in_mark = True
                 if not self._in_mark:
                     self._letters += letter
-                    self._times.append(start + (sound_before if self._from_chunk else 0.0))
+                    self._times.append(start)
                 if letter == "]":
                     self._in_mark = False
         begun = []
@@ -144,23 +154,30 @@ class Speech:
             raise NoSpeech("The announcer's voice isn't available right now.") from exc
         if paid is None:
             raise NoSpeech("The announcer's voice has reached its spending limit.")
-        clock, sound, odd = WordClock(words), 0, b""
+        clock, begun, heard, odd = WordClock(words), [], False, b""
         try:
             for chunk in self._send(said):
+                if "audio_base64" not in chunk:
+                    raise ValueError(f"no sound in {str(chunk)[:300]}")
                 audio = odd + base64.b64decode(chunk.get("audio_base64") or "")
                 whole = len(audio) // 2 * 2
-                begun = clock.hear(chunk.get("alignment"), sound / RATE / 2)
+                begun += clock.hear(chunk.get("alignment"))
                 audio, odd = audio[:whole], audio[whole:]
-                sound += whole
-                if audio or begun:
+                if audio:
+                    heard = True
                     yield {"audio": base64.b64encode(audio).decode(), "words": begun}
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+                    begun = []
+            if not heard or clock.cut_off:
+                raise ValueError("the reply ended early")
+        except (OSError, http.client.HTTPException, ValueError, LookupError, TypeError, AttributeError) as exc:
             _log.warning("The announcer's voice failed on game %s: %s", game, _reason(exc))
-            if sound:
+            if heard:
                 return
             if isinstance(exc, urllib.error.HTTPError):  # refused, so not charged
                 self._refund(paid)
             raise NoSpeech("The announcer's voice can't be reached.") from exc
+        if begun:
+            yield {"audio": "", "words": begun}
         yield {"done": True}
 
     def _refund(self, paid: int) -> None:
