@@ -3,7 +3,7 @@
 This is the integration point that combines:
 - Data loading (LahmanRepository)
 - Probability calculation (odds-ratio)
-- Outcome resolution (chained binomial)
+- Outcome resolution (one roll on an outcome chart)
 - Runner advancement
 
 The engine provides a simple interface for simulating at-bats
@@ -22,7 +22,7 @@ from .stats_calculator import (
     calculate_pitcher_probabilities,
     apply_park_factor,
 )
-from .at_bat import calculate_conditional_probabilities, resolve_at_bat
+from .at_bat import ChartRow, build_chart, resolve_at_bat
 from .outcomes import AtBatOutcome
 from .advancement import advance_runners
 from .batted_ball import locate_batted_ball
@@ -46,6 +46,8 @@ class AtBatResult:
             gap"); None when no ball was put in play
         fielder: Position abbreviation ("SS") of whoever fielded the ball or
             made the error; None when nobody did
+        chart: The chart the at-bat was rolled on
+        roll: The dice, 0 to 999, that decided the outcome on it
 
     Example:
         >>> result = engine.simulate_at_bat(batter, pitcher)
@@ -59,6 +61,8 @@ class AtBatResult:
     audit_trail: List[tuple]
     hit_location: Optional[str] = None
     fielder: Optional[str] = None
+    chart: Optional[List[ChartRow]] = None
+    roll: Optional[int] = None
 
     @property
     def runs_scored(self) -> int:
@@ -82,7 +86,7 @@ class SimulationEngine:
     Orchestrates:
     - Loading player statistics
     - Calculating matchup probabilities (odds-ratio)
-    - Resolving at-bat outcomes (chained binomial)
+    - Resolving at-bat outcomes (one roll on an outcome chart)
     - Advancing runners
 
     The engine maintains its own RNG for reproducibility. Seed the RNG
@@ -129,7 +133,7 @@ class SimulationEngine:
         This is the main entry point for simulation. It:
         1. Calculates individual probabilities from stats
         2. Combines them using odds-ratio method
-        3. Resolves the outcome using chained binomial
+        3. Lays them out as a chart and rolls once on it
         4. Advances runners based on outcome
         5. Records where the ball went and who fielded it
 
@@ -160,27 +164,13 @@ class SimulationEngine:
         initial_trail_length = len(self.rng.history)
 
         # Steps 1-2: Player rates, combined using odds-ratio
-        # NOTE: Do NOT normalize - at_bat.py needs unnormalized probabilities
-        # to correctly compute out rates (implicit in the remainder)
+        # NOTE: Do NOT normalize - what they leave over is the out rate
         matchup_probs = self.get_expected_probabilities(
             batter_stats, pitcher_stats, year, park_factor)
 
-        # Step 3: Calculate conditional probabilities for decision tree
-        game_situation = {
-            'outs': outs,
-            'error_rate': get_matchup_error_rate(year, pitcher_stats.year),
-            'runners': {
-                'first': base_state.first is not None,
-                'second': base_state.second is not None,
-                'third': base_state.third is not None,
-            },
-        }
-        conditional_probs = calculate_conditional_probabilities(
-            matchup_probs, game_situation
-        )
-
-        # Step 4: Resolve outcome
-        outcome = resolve_at_bat(conditional_probs, self.rng, game_situation)
+        # Steps 3-4: One roll on the chart
+        chart = self.chart_from(matchup_probs, year, pitcher_stats.year, base_state, outs)
+        outcome, roll = resolve_at_bat(chart, self.rng)
 
         # Step 5: Advance runners
         advancement = advance_runners(
@@ -200,7 +190,59 @@ class SimulationEngine:
             audit_trail=audit_trail,
             hit_location=batted_ball.hit_location,
             fielder=batted_ball.fielder,
+            chart=chart,
+            roll=roll,
         )
+
+    def outcome_chart(
+        self,
+        batter_stats: BattingStats,
+        pitcher_stats: PitchingStats,
+        base_state: BaseState,
+        year: Optional[int] = None,
+        park_factor: int = 100,
+        outs: int = 0,
+    ) -> List[ChartRow]:
+        """The chart simulate_at_bat would roll on, given the same arguments (no RNG)."""
+        if year is None:
+            year = batter_stats.year
+        matchup_probs = self.get_expected_probabilities(
+            batter_stats, pitcher_stats, year, park_factor)
+        return self.chart_from(matchup_probs, year, pitcher_stats.year, base_state, outs)
+
+    def normal_chart(
+        self,
+        batter_year: int,
+        pitcher_year: int,
+        base_state: BaseState,
+        outs: int = 0,
+    ) -> List[ChartRow]:
+        """The chart for an average batter against an average pitcher of the era.
+
+        In a neutral park, with the same runners and outs. Between two seasons the
+        average is their midpoint, which is also what the odds are measured against.
+        """
+        return self.chart_from(get_matchup_baseline(batter_year, pitcher_year),
+                               batter_year, pitcher_year, base_state, outs)
+
+    @staticmethod
+    def chart_from(
+        matchup_probs: Dict[str, float],
+        batter_year: int,
+        pitcher_year: int,
+        base_state: BaseState,
+        outs: int,
+    ) -> List[ChartRow]:
+        """The chart for probabilities from get_expected_probabilities."""
+        return build_chart(matchup_probs, {
+            'outs': outs,
+            'error_rate': get_matchup_error_rate(batter_year, pitcher_year),
+            'runners': {
+                'first': base_state.first is not None,
+                'second': base_state.second is not None,
+                'third': base_state.third is not None,
+            },
+        })
 
     def simulate_at_bat_from_ids(
         self,

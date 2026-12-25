@@ -213,7 +213,7 @@ def test_the_screen_shows_a_replay_as_it_is_told(client):
         capture_output=True, text=True, timeout=60, check=True, encoding="utf-8",
         input=json.dumps({"game": game, "options": ok(client.get("/api/options")), "replies": replies}))
     changed = 0
-    for reply, states in zip(replies, json.loads(done.stdout), strict=True):
+    for reply, states in zip(replies, json.loads(done.stdout)["plays"], strict=True):
         told = reply["log"][0]["told"]
         for state in states[1:]:
             if state["lines"] and 0 <= state["lines"][0] < told:
@@ -402,3 +402,17 @@ def test_the_computer_replaces_its_lifted_pitcher(db, lahman):  # noqa: F811
     change = [e for e in game.log if e["facts"].get("move") == "pitcher"][-1]
     assert change["facts"]["why"] == "lifted for a pinch hitter"
     assert game._pitcher("away") == f"L{RELIEVER}"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_a_replay_under_way_opens_on_the_screen(client):
+    game = play_real(client, "replay")
+    advance(client, game)
+    done = subprocess.run(
+        ["node", str(Path(__file__).parent / "support" / "screen.js")],
+        capture_output=True, text=True, timeout=60, check=True, encoding="utf-8",
+        input=json.dumps({"game": ok(client.get(f"/api/games/{game['id']}")),
+                          "options": ok(client.get("/api/options")), "replies": []}))
+    opened = json.loads(done.stdout)["opened"]
+    assert (opened["problem"], opened["roll"]) == ("", None)  # and no outcome table
+    assert opened["lines"]

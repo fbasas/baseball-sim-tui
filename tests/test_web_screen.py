@@ -17,15 +17,58 @@ from tests.test_web import advance, client, data_dir, lahman, new_game, ok  # no
 RUNNER = Path(__file__).parent / "support" / "screen.js"
 
 
+def show(client, game, replies=(), press=None):  # noqa: F811
+    """Open ``game`` and press a button for each reply. Returns {opened, plays}."""
+    done = subprocess.run(
+        ["node", str(RUNNER)], capture_output=True, text=True, timeout=60, check=True,
+        encoding="utf-8",
+        input=json.dumps({"game": game, "options": ok(client.get("/api/options")),
+                          "replies": list(replies), "press": press}))
+    return json.loads(done.stdout)
+
+
 def watch(client, count):  # noqa: F811
     """Play ``count`` plays, then show them on the screen. Returns (reply, states)."""
     game = new_game(client)
     replies = [advance(client, game) for _ in range(count)]
-    done = subprocess.run(
-        ["node", str(RUNNER)], capture_output=True, text=True, timeout=60, check=True,
-        encoding="utf-8",
-        input=json.dumps({"game": game, "options": ok(client.get("/api/options")), "replies": replies}))
-    return list(zip(replies, json.loads(done.stdout), strict=True))
+    return list(zip(replies, show(client, game, replies)["plays"], strict=True))
+
+
+def last_roll(game):
+    facts = [line["facts"] for line in game["log"] if line["type"] == "play"][-1]
+    return f"Last roll {facts['roll']:03d}, {facts['landed'].lower()}"
+
+
+def test_a_game_under_way_opens_with_its_story_and_last_roll(client):  # noqa: F811
+    game = new_game(client)
+    for _ in range(4):
+        advance(client, game)
+    game = ok(client.get(f"/api/games/{game['id']}"))
+    opened = show(client, game)["opened"]
+    assert opened["problem"] == ""
+    assert opened["lines"] and set(opened["lines"]) == {-1}
+    assert last_roll(game) in opened["last"]
+    assert (opened["roll"], opened["hit"]) == ("", [])  # the next batter's table
+
+
+def test_a_finished_game_opens_without_a_table(client):  # noqa: F811
+    game = new_game(client)
+    advance(client, game, "end")
+    opened = show(client, ok(client.get(f"/api/games/{game['id']}")))["opened"]
+    assert (opened["problem"], opened["roll"]) == ("", None)
+    assert opened["lines"]
+
+
+@pytest.mark.parametrize("button, until", [("Finish half", "half"), ("Finish game", "end")])
+def test_a_jump_shows_everything_at_once(client, button, until):  # noqa: F811
+    game = new_game(client)
+    reply = advance(client, game, until)
+    [states] = show(client, game, [reply], press=button)["plays"]
+    assert {s["problem"] for s in states} == {""}
+    assert set(states[-1]["lines"]) == {-1}
+    assert states[-1]["board"] != states[0]["board"]
+    if until == "half":
+        assert last_roll(reply) in states[-1]["last"]
 
 
 def test_the_board_changes_at_the_word_that_tells_the_result_and_not_before(client):  # noqa: F811
@@ -58,3 +101,24 @@ def test_every_word_comes_on_its_own(client):  # noqa: F811
         steps = [n for n in dict.fromkeys(first) if n >= 0]
         assert steps == sorted(steps)
         assert set(range(1, len(reply["log"][0]["text"].split()))) <= set(steps)
+
+
+def test_the_roll_waits_for_the_end_of_the_description(client):  # noqa: F811
+    for reply, states in watch(client, 25):
+        at = [line["type"] for line in reply["log"]].index("play")
+        play = reply["log"][at]
+        shown = f"{play['facts']['roll']:03d}"
+        during = [s for s in states[1:] if len(s["lines"]) > at and s["lines"][at] >= 0]
+        assert during
+        for state in during:
+            assert (state["roll"], state["hit"]) == ("", [])
+        # After a third out it stays up while the half-inning is summed up.
+        rolled = [s for s in states if s["roll"]]
+        assert rolled[0]["button"] == "Next play"
+        for state in rolled:
+            assert state["roll"] == shown
+            [hit] = state["hit"]
+            assert hit.startswith(play["facts"]["landed"])
+            assert state["lines"][at] == -1  # told in full
+        # Then the next batter's table is up, with nothing rolled on it yet.
+        assert (states[-1]["roll"], states[-1]["hit"]) == ("", [])
