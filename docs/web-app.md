@@ -181,6 +181,11 @@ Spending:
 - If the model can't be reached, the canned lines go on and it is tried again
   after 30 seconds, then after longer waits of up to 10 minutes.
 
+Each call first brings up a new batter, or the side coming to bat in a new
+half-inning, in a few words. The facts sent with a play say when that is needed:
+not when he has been brought up already, by a steal during his turn or as a
+pinch hitter. Canned lines do the same while an AI voice is on.
+
 Every call is checked against the result of the play before it is shown. The
 checks are word rules, not proof, so a false detail can still get through.
 Rejected calls and the reasons go to the server's log. The score and box score on

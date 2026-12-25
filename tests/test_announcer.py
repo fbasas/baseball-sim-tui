@@ -714,3 +714,47 @@ def test_a_ball_hit_down_the_line_is_not_a_count():
     double = dict(outcome="DOUBLE", what="Gehrig doubled.", outs_before=0, outs_after=0,
                   bases_after=[None, "Gehrig", "Ruth"], hit_location="right-field line")
     assert problems("Gehrig hits one down the line, and it's a double.", **double) == []
+
+
+@pytest.mark.parametrize("setup", [
+    "That brings up Gehrig.", "Here comes Gehrig.", "Gehrig is next, one out and Ruth on first.",
+    "Up next is Gehrig, with Ruth on first.", "One out, and Gehrig steps in.",
+])
+def test_a_call_may_first_bring_its_batter_up(setup):
+    assert problems(f"{setup} He grounds out. Two down.", due="Meusel") == []
+    assert problems(f"{setup} Gehrig hits it to Reese, over to first, two down.", due="Meusel", **TO_REESE) == []
+
+
+def test_a_setup_must_be_true_and_come_first():
+    assert problems("Here comes Meusel. Gehrig grounds out. Two down.", due="Meusel")
+    assert problems("Gehrig is up, with Meusel on deck. He grounds out. Two down.", due="Meusel") == []
+    assert problems("Here comes Ruth. Gehrig grounds out. Two down.", due="Meusel")
+    assert problems("Nobody out, and Gehrig is up. He grounds out. Two down.")
+    assert problems("Gehrig grounds out. Two down, and that brings up Gehrig.", due="Meusel")
+    assert problems("That brings up Gehrig. He's out.", outcome="STRIKEOUT_LOOKING", what="Gehrig struck out looking.")
+
+
+def test_a_new_half_inning_may_be_set_up_by_team():
+    first = dict(first_of_half=True, bases_before=[None] * 3, bases_after=[None] * 3, outs_before=0, outs_after=1, due="Meusel")
+    said = "The {} are coming to bat in the bottom of the 4th. Gehrig leads off, and he grounds out."
+    assert problems(said.format("Yankees"), **first) == []
+    assert problems(said.format("Dodgers"), **first)
+
+
+def test_the_facts_say_when_a_batter_needs_bringing_up():
+    assert "SET UP FIRST: a new batter, Gehrig." in render(play(new_batter=True))
+    assert "SET UP FIRST" not in render(play(new_batter=False))
+    first = render(play(new_batter=True, first_of_half=True))
+    assert "New York Yankees come to bat in the bottom of the 4th, against Newcombe. Gehrig leads off." in first
+
+
+def test_a_canned_line_brings_up_a_new_batter_only():
+    for seed in "abcdefgh":
+        for first in (False, True):
+            new = play(new_batter=True, first_of_half=first)
+            line = fallback.call(new, seed)
+            assert "Gehrig" in line.split(".")[0] + line.split(".")[1]
+            assert checker.check(line, new, checker.Known(INTRO, new)) == []
+            assert ("bottom of the 4th" in line.lower()) == first
+        again = fallback.call(play(new_batter=False), seed)
+        assert not re.search(r"steps in|up next|Here's|is up", again)

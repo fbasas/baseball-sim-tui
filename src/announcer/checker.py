@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 # Part of every saved call's key: bump it when a rule changes, so that calls
 # accepted by older rules are not replayed.
-CHECKER_VERSION = 6
+CHECKER_VERSION = 7
 
 Moment = Dict[str, Any]
 
@@ -44,7 +44,7 @@ _A_HIT = (r"(?<!is )(?<!was )(?<!gets )(?<!got )\bhit\b(?! (?:it|one|this|that|a
 _MUST = {
     "HOME_RUN": _HR,
     "STRIKEOUT_SWINGING": r"str(?:ike|ikes|uck|ikeout)|whiff|fan(?:s|ned)\b|swing.{0,30}miss|\bswinging\b|cuts? and miss",
-    "STRIKEOUT_LOOKING": r"str(?:ike|ikes|uck|ikeout)|r[iu]ngs? (?:him )?up|caught looking|frozen|looking",
+    "STRIKEOUT_LOOKING": r"str(?:ike|ikes|uck|ikeout)|\br[iu]ngs? (?:him )?up|caught looking|frozen|looking",
     "WALK": r"walk|ball four|base on balls|free pass|four balls",
     "HIT_BY_PITCH": r"\bhits?\b(?! (?:it|one|a|the ball|this one|that one)\b)|plunk|drill|struck by|nick|clip|caught him|wears",
     "SINGLE": rf"singl|base hit|base knock|{_A_HIT}",
@@ -690,13 +690,22 @@ def _check_where(t: str, m: Moment, known: Known) -> List[str]:
     return problems
 
 
-def _check_next(t: str, m: Moment, known: Known) -> List[str]:
-    """"That brings up Ruth" must name the man the facts say is due up."""
+def _check_next(t: str, m: Moment, known: Known, result_at: int = 0) -> List[str]:
+    """"That brings up Ruth" must name the man the facts say is due up, or, when
+    it is said before the result, the man at bat."""
     due = m.get("due")
+    at = 0  # where the sentence starts
     for sentence in re.split(r"(?<=[^\d])[.!?;](?=\s|$)", t):
         cues = _claims(_NEXT, sentence)
+        setting_up = cues and at + cues[-1].start() < result_at
+        at += len(sentence) + 1
         if not cues:
             continue
+        if setting_up and (_said(m["batter_last"], sentence) or m.get("first_of_half") and any(
+                m["teams"][i] == m["batting_team"] for _, _, i in _Teams(m["teams"]).mentions(sentence))):
+            continue
+        if setting_up and due and _said(m["last_names"].get(due, due), sentence) and "on deck" not in sentence:
+            return [f"{m['batter']} is the man at bat."]
         if all("here come" in c.group() and not any(_said(p, sentence[c.end():]) for p in known.people) for c in cues):
             continue  # "here comes more trouble"
         if due:
@@ -1122,7 +1131,7 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
         problems.append("The inning is not over.")
     if not m["game_over"] and _claims(_OVER, now):
         problems.append("The game is not over.")
-    problems += _check_next(now, m, known)
+    problems += _check_next(now, m, known, result_at)
     turned = _Teams(m["teams"])
     for i, team in enumerate(m["teams"]):
         if team == m["batting_team"] and re.search(

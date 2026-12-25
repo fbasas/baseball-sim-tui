@@ -25,6 +25,7 @@ from src.manager.manager import ManagerAI
 from src.season.stats import SeasonStats
 from src.simulation import steals
 from src.simulation.game_state import BaseState
+from src.simulation.outcomes import AtBatOutcome
 from src.simulation.rng import SimulationRNG
 from src.simulation.steals import StealChance, StealResult, candidate, steal_chance
 from src.tui.screens.box_score_screen import BoxScoreScreen
@@ -265,6 +266,26 @@ def moment(safe=True, base="second", ends_half=False, **changes):
     reporter = GameReporter(away, home)
     steal = result(safe, 2 if base == "second" else 3)
     return {**reporter.steal(before, steal, GameEngine.apply_steal(before, steal), "b1", "q1"), **changes}
+
+
+def test_a_batter_is_brought_up_once():
+    """Not again after a steal in his turn, even if the game was saved between."""
+    away, home = make_team("b"), make_team("h", ("q1",))
+    for team in (away, home):
+        team.roster = [SimpleNamespace(player_id=pid, name_first="A", name_last=pid.upper(), bats="R", throws="R")
+                       for pid in ("b0", "b1", "b2", "q1")]
+    reporter = GameReporter(away, home)
+    before = GameState(inning=4, outs=1, base_state=BaseState("b0", None, None))
+    stole = reporter.steal(before, result(True), GameEngine.apply_steal(before, result(True)), "b1", "q1")
+    again = GameReporter(away, home)
+    again.restore(json.loads(json.dumps(reporter.to_doc())))
+    out = SimpleNamespace(outcome=AtBatOutcome.GROUNDOUT, runs_scored=0, advancement=SimpleNamespace(runners_scored=[]))
+    first = again.play(before, out, dataclasses.replace(before, outs=2), "b1", "q1")
+    second = again.play(before, out, dataclasses.replace(before, outs=2), "b2", "q1")
+    assert [m["new_batter"] for m in (stole, first, second)] == [True, False, True]
+    before = dataclasses.replace(before, inning=5)
+    again.substitution(before, "pinch_hit", "b1", "b0")
+    assert not again.play(before, out, dataclasses.replace(before, outs=2), "b0", "q1")["new_batter"]
 
 
 def problems(text, m):

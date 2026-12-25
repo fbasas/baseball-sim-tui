@@ -231,6 +231,7 @@ class GameReporter:
         self._half = (0, "")
         self._half_runs = self._half_hits = 0
         self._last: Optional[GameState] = None
+        self._up: Optional[_Key] = None  # the man at bat, once a moment has brought him up
 
     # -- helpers ----------------------------------------------------------
 
@@ -321,6 +322,7 @@ class GameReporter:
             "log": flat(self._log), "bat": flat(self._bat), "pit": flat(self._pit),
             "hits": self._hits, "errors": self._errors,
             "half": [*self._half, self._half_runs, self._half_hits],
+            "up": self._up,
         }
 
     def restore(self, doc: dict) -> None:
@@ -329,6 +331,8 @@ class GameReporter:
         self._hits, self._errors = doc["hits"], doc["errors"]
         inning, side, self._half_runs, self._half_hits = doc["half"]
         self._half = (inning, side)
+        up = doc.get("up")
+        self._up = tuple(up) if up else None
 
     def _add(self, moment: Moment) -> Moment:
         self.moments.append(moment)
@@ -417,6 +421,8 @@ class GameReporter:
             moment["out_line"] = self._pitcher_line(leaving)
         elif leaving in self._bat:
             moment["out_line"] = self._today(leaving)
+        if not pitching:
+            self._up = (side, player_in)
         return self._add(moment)
 
     def play(
@@ -438,6 +444,7 @@ class GameReporter:
 
         batter, pitcher = self._names(batter_id), self._names(pitcher_id)
         bat_key, pit_key = (side, batter_id), (other, pitcher_id)
+        new_batter, self._up = self._up != bat_key, None
         bases_before, bases_after = self._bases(before), self._bases(after)
         over = after.outs >= 3
         game_over = check_game_complete(after)
@@ -524,7 +531,7 @@ class GameReporter:
         return self._add({
             "kind": "play", "weight": weight,
             "inning": before.inning, "half": before.half.name.lower(),
-            "first_of_half": first_of_half,
+            "first_of_half": first_of_half, "new_batter": new_batter,
             "batting_team": team, "fielding_team": opponent,
             "teams": self._teams(),
             "batter": batter, "pitcher": pitcher,
@@ -562,6 +569,8 @@ class GameReporter:
         runner, batter, pitcher = map(self._names, (runner_id, batter_id, pitcher_id))
         catcher_id = self._fielder_id(self.home if top else self.away, "C", pitcher_id)
         over, game_over = after.outs >= 3, check_game_complete(after)
+        at_bat = (side, batter_id)
+        new_batter, self._up = self._up != at_bat, None if over else at_bat
 
         line, pit = self._batter((side, runner_id)), self._pitcher((other, pitcher_id))
         line["SB"] = line.get("SB", 0) + safe
@@ -582,6 +591,7 @@ class GameReporter:
         return self._add({
             "kind": "steal", "weight": "big" if game_over or late_close else "notable",
             "inning": before.inning, "half": before.half.name.lower(),
+            "new_batter": new_batter,
             "batting_team": self._labels[side], "fielding_team": self._labels[other],
             "teams": self._teams(),
             "runner": runner, "runner_last": self._names.last(runner_id),
@@ -628,6 +638,16 @@ def _where(bases: List[Optional[str]]) -> str:
 
 def _score(teams: List[str], score: List[int]) -> str:
     return f"{teams[0]} {score[0]}, {teams[1]} {score[1]}"
+
+
+def _setup(m: Moment) -> str:
+    """What the listener needs to be told before this play."""
+    if m.get("first_of_half"):
+        return (f"SET UP FIRST: a new half-inning. {m['batting_team']} come to bat in the {m['half']} of the "
+                f"{ordinal(m['inning'])}, against {m['pitcher']}. {m['batter']} leads off.")
+    if m.get("new_batter", True):
+        return f"SET UP FIRST: a new batter, {m['batter']}."
+    return f"{m['batter']} has been brought up already, so go straight on."
 
 
 def render(m: Moment) -> str:
@@ -693,6 +713,7 @@ def render(m: Moment) -> str:
             f"weight: {m['weight']}",
             f"Before: {m['pitcher']} pitching to {m['batter']}, {m['outs_before']} out, "
             f"{_where(m['bases_before'])}. {_score(m['teams'], m['score'])}",
+            _setup(m),
             f"WHAT HAPPENED: {m['what']}",
         ]
         if m["catcher_name"]:
@@ -710,6 +731,7 @@ def render(m: Moment) -> str:
         f"weight: {m['weight']}",
         f"Before: {m['pitcher']} pitching to {m['batter']}, {m['outs_before']} out, "
         f"{_where(m['bases_before'])}. {_score(m['teams'], m['score_before'])}",
+        _setup(m),
         f"WHAT HAPPENED: {m['what']}",
     ]
     if m["hit_location"]:
