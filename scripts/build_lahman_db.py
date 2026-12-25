@@ -27,7 +27,7 @@ import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 # Download timeout in seconds (increased for slow connections)
 DOWNLOAD_TIMEOUT = 120
@@ -52,6 +52,18 @@ TEXT_COLUMNS = {
 # factors for them and, for many clubs, only a handful of games; the simulator
 # has not been checked against that, so they are left out for now.
 LEAGUES = {"NA", "NL", "AA", "UA", "PL", "AL", "FL"}
+
+# Retrosheet ids the release changed but Retrosheet still uses: Curt Roberts and
+# Jehosie Heard. With the new ids their real games can't be played again.
+RETRO_ID_FIXES = {"robercu01": "robec102", "heardja01": "hearj101"}
+
+# What the pinned release must hold: seasons, and at least this many rows
+# (just under the real counts, so a cut-short copy is refused).
+FULL_SEASONS = (1871, 2025)
+FULL_ROWS = {
+    "People": 21_000, "Batting": 117_000, "Pitching": 53_000,
+    "Teams": 3_105, "Appearances": 117_000,
+}
 
 # Required tables and their column mappings
 # These must match what LahmanRepository expects
@@ -254,12 +266,9 @@ def try_download_csv(urls: List[str]) -> Optional[bytes]:
     for url in urls:
         try:
             data = download_with_progress(url)
-            # Verify it's a valid ZIP
-            if data[:4] == b'PK\x03\x04':
+            # Opening it fails if the download was cut off
+            with zipfile.ZipFile(io.BytesIO(data)):
                 return data
-            else:
-                print("  Downloaded file is not a valid ZIP archive")
-                continue
         except Exception as e:
             print(f"  Error: {e}")
             continue
@@ -469,11 +478,10 @@ def build_database_from_csv(zip_data: bytes, output_path: Path) -> Dict[str, int
     Returns:
         Dictionary of table_name -> row_count
     """
-    # Build beside the old database, which stays in use until the new one is done
-    building = output_path.with_name(output_path.name + ".building")
-    building.unlink(missing_ok=True)
+    # Remove existing database
+    output_path.unlink(missing_ok=True)
 
-    conn = sqlite3.connect(str(building))
+    conn = sqlite3.connect(str(output_path))
     stats = {}
 
     try:
@@ -521,21 +529,28 @@ def build_database_from_csv(zip_data: bytes, output_path: Path) -> Dict[str, int
             if "indexes" in config:
                 create_indexes(conn, table_name, config["indexes"])
 
+        # People has no league to filter on. Players with no season here must go:
+        # some share a Retrosheet id with a player who has one.
+        conn.execute(
+            "DELETE FROM People WHERE playerID NOT IN (SELECT playerID FROM Batting)")
+        conn.executemany(
+            "UPDATE People SET retroID = ? WHERE playerID = ?",
+            [(retro_id, player) for player, retro_id in RETRO_ID_FIXES.items()])
         conn.commit()
 
     finally:
         conn.close()
 
-    os.replace(building, output_path)
     return stats
 
 
-def verify_database(db_path: Path) -> bool:
+def verify_database(db_path: Path, full: bool = False) -> bool:
     """
     Verify the built database has expected tables and data.
 
     Args:
         db_path: Path to SQLite database
+        full: Whether it must hold everything in the pinned release
 
     Returns:
         True if verification passes
@@ -568,6 +583,9 @@ def verify_database(db_path: Path) -> bool:
             if count == 0:
                 print(f"  ERROR: {table} is empty")
                 return False
+            if full and count < FULL_ROWS[table]:
+                print(f"  ERROR: {table} should have at least {FULL_ROWS[table]:,} rows")
+                return False
 
         # Check specific data (Babe Ruth should exist)
         cursor = conn.execute(
@@ -583,11 +601,55 @@ def verify_database(db_path: Path) -> bool:
         cursor = conn.execute("SELECT MIN(yearID), MAX(yearID) FROM Batting")
         row = cursor.fetchone()
         print(f"  Batting data range: {row[0]} - {row[1]}")
+        if full and (row[0], row[1]) != FULL_SEASONS:
+            print(f"  ERROR: expected seasons {FULL_SEASONS[0]} - {FULL_SEASONS[1]}")
+            return False
 
         return True
 
     finally:
         conn.close()
+
+
+def install_database(
+    build: Callable[[Path], object], output_path: Path, full: bool = False
+) -> bool:
+    """
+    Build a database beside the current one and swap it in only if it is good.
+
+    Args:
+        build: Writes a database to the path it is given
+        output_path: The database to replace
+        full: Whether it must hold everything in the pinned release
+
+    Returns:
+        True if the new database is in place; otherwise the old one is untouched
+    """
+    building = output_path.with_name(output_path.name + ".building")
+    try:
+        try:
+            build(building)
+        except (sqlite3.Error, zipfile.BadZipFile, UnicodeDecodeError) as e:
+            print(f"\nERROR: Could not build the database: {e}")
+            return False
+        if not building.exists() or not verify_database(building, full):
+            print("\nERROR: Database verification failed")
+            return False
+        try:
+            os.replace(building, output_path)
+        except PermissionError:
+            # Windows won't replace a file that is open
+            print(f"\nERROR: {output_path} is in use. Stop the app, then run this again.")
+            return False
+    finally:
+        building.unlink(missing_ok=True)
+
+    print("\n" + "=" * 60)
+    print("SUCCESS!")
+    print(f"Database created: {output_path}")
+    print(f"Size: {output_path.stat().st_size / 1024 / 1024:.1f} MB")
+    print("=" * 60)
+    return True
 
 
 def main():
@@ -629,79 +691,32 @@ def main():
 
     # If direct SQLite URL specified, use it
     if args.sqlite_url:
-        print("\nStep 1: Downloading pre-built SQLite...")
-        if try_download_sqlite([args.sqlite_url], args.output_path):
-            print("\nStep 2: Verification...")
-            if verify_database(args.output_path):
-                print("\n" + "=" * 60)
-                print("SUCCESS!")
-                print(f"Database created: {args.output_path}")
-                print(f"Size: {args.output_path.stat().st_size / 1024 / 1024:.1f} MB")
-                print("=" * 60)
-                return
-        print("\nERROR: Failed to download or verify SQLite")
-        sys.exit(1)
+        print("\nDownloading pre-built SQLite...")
+        if not install_database(
+            lambda path: try_download_sqlite([args.sqlite_url], path), args.output_path
+        ):
+            sys.exit(1)
+        return
 
-    # If local ZIP specified, use it
     if args.local_zip:
         print(f"\nStep 1: Reading local ZIP file: {args.local_zip}")
         if not args.local_zip.exists():
             print(f"ERROR: File not found: {args.local_zip}")
             sys.exit(1)
-
-        with open(args.local_zip, "rb") as f:
-            zip_data = f.read()
-
-        # Verify it's a valid ZIP
-        if zip_data[:4] != b'PK\x03\x04':
-            print("ERROR: File is not a valid ZIP archive")
-            sys.exit(1)
-
-        print(f"  Size: {len(zip_data) / 1024 / 1024:.1f} MB")
-
-        # Build database from CSV
-        print("\nStep 2: Building SQLite database from CSV...")
-        build_database_from_csv(zip_data, args.output_path)
-
-        # Verify
-        print("\nStep 3: Verification...")
-        if verify_database(args.output_path):
-            print("\n" + "=" * 60)
-            print("SUCCESS!")
-            print(f"Database created: {args.output_path}")
-            print(f"Size: {args.output_path.stat().st_size / 1024 / 1024:.1f} MB")
-            print("=" * 60)
-            return
-
-        print("\nERROR: Database verification failed")
-        sys.exit(1)
-
-    print("\nStep 1: Downloading CSV archive...")
-
-    if args.url:
-        csv_urls = [args.url]
+        zip_data = args.local_zip.read_bytes()
     else:
-        csv_urls = CSV_SOURCES
-
-    zip_data = try_download_csv(csv_urls)
+        print("\nStep 1: Downloading CSV archive...")
+        zip_data = try_download_csv([args.url] if args.url else CSV_SOURCES)
 
     if zip_data:
-        # Build database from CSV
-        print("\nStep 2: Building SQLite database from CSV...")
-        build_database_from_csv(zip_data, args.output_path)
-
-        # Verify
-        print("\nStep 3: Verification...")
-        if verify_database(args.output_path):
-            print("\n" + "=" * 60)
-            print("SUCCESS!")
-            print(f"Database created: {args.output_path}")
-            print(f"Size: {args.output_path.stat().st_size / 1024 / 1024:.1f} MB")
-            print("=" * 60)
-            return
-
-        print("\nERROR: Database verification failed")
-        sys.exit(1)
+        print("\nStep 2: Building and checking the SQLite database...")
+        if not install_database(
+            lambda path: build_database_from_csv(zip_data, path),
+            args.output_path,
+            full=not (args.url or args.local_zip),
+        ):
+            sys.exit(1)
+        return
 
     # All sources failed
     print("\n" + "=" * 60)

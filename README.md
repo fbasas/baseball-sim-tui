@@ -111,8 +111,10 @@ Regular-season play-by-play starts in 1907. See
 ## Data sources & attribution
 
 **Lahman Baseball Database** — player, team, and season statistics.
-Maintained by SABR (Society for American Baseball Research):
-<https://sabr.org/lahman-database>.
+Copyright SABR (Society for American Baseball Research), by donation from Sean
+Lahman, and used under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/):
+<https://sabr.org/lahman-database>. The build keeps the major leagues only and
+corrects two Retrosheet player ids.
 
 **Retrosheet** — historical schedules, lineups and play-by-play.
 The following notice is required by Retrosheet and also appears in-product:
