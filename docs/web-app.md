@@ -12,12 +12,11 @@ python scripts/build_lahman_db.py      # once, if data/lahman.sqlite is missing
 python -m uvicorn --factory src.web.app:create_app
 ```
 
-Then open <http://localhost:8000>. If the Lahman download is unavailable, use a
-prebuilt copy (seasons 1871-2022), which is also what CI and the container use:
+Then open <http://localhost:8000>.
 
-```sh
-python scripts/build_lahman_db.py --sqlite-url https://github.com/jknecht/baseball-archive-sqlite/releases/download/2022/lahman_1871-2022.sqlite
-```
+The player database covers 1871 to 2025. If yours stops earlier, stop the app,
+run `python scripts/build_lahman_db.py` again and start the app; saved games and
+leagues are kept.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -79,8 +78,8 @@ added. If an import is cut off, run it again: until then no real game can be rea
   yet; it can call re-simulated games.
 - Regular-season play-by-play starts in 1907. Some games, mostly from the 1940s,
   were pieced together by Retrosheet, and the screen says so.
-- Playing a game again needs both teams in the player database, so not All-Star,
-  Negro League or (with the 2022 database) later games.
+- Playing a game again needs both teams in the player database, so not All-Star
+  or Negro League games.
 - When pitchers bat and you pinch-hit for yours, the game waits for you to choose
   a new one before your team takes the field.
 
