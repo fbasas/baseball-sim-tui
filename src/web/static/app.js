@@ -1,5 +1,7 @@
 // The browser screen. Hash routes pick a page; the server holds all state.
 
+import { makeCrowd } from "./crowd.js";
+
 const screen = document.getElementById("screen");
 const notice = document.getElementById("notice");
 let leavePage = () => {}; // stops whatever the current page left running
@@ -415,7 +417,7 @@ function browserVoice(text) {
   return speech;
 }
 
-let sound = null; // the AudioContext, made when a listener first asks for the voice
+let sound = null; // the AudioContext, made when a listener first asks for the voice or the crowd
 function openSound() {
   if (!sound) {
     sound = new AudioContext();
@@ -567,7 +569,7 @@ async function game(id, onLeave) {
     "speechSynthesis" in window && option("browser", "Browser voice, free"),
     canSpeak && option("announcer", `Computer-made announcer, ${SPEECH_COST}`));
   let talking = null; // the voice now speaking
-  const hush = () => { talking?.stop(); talking = null; };
+  const hush = () => { talking?.stop(); talking = null; crowd?.under(false); };
   /** The summary of a half-inning, right after the AI has given the score itself. */
   const summedUp = (entry, index) => entry.type === "half" && log[index - 1]?.state === "ai";
   /** Start saying a log entry, in whichever voice is chosen. */
@@ -575,8 +577,33 @@ async function game(id, onLeave) {
     hush();
     talking = reader.value === "announcer" ? announcerVoice(id, index, entry.text)
       : browserVoice(`${entry.text} ${changeNote(entry)}`);
+    crowd?.under(true);
     return talking;
   }
+
+  // The crowd is off for every game opened, too. It is shown `shown`, never `view`:
+  // it must not cheer before the announcer has told the listener why.
+  let crowd = null;
+  const crowdBox = h("input", { type: "checkbox", onchange: () => {
+    crowd?.leave();
+    crowd = null;
+    if (!crowdBox.checked) return;
+    openSound();
+    const mine = crowd = makeCrowd(sound, async (name) => {
+      const file = await fetch(`crowd/${name}.mp3`);
+      if (!file.ok) throw new Error("No such sound.");
+      return file.arrayBuffer();
+    });
+    mine.see(shown);
+    mine.under(Boolean(talking && !talking.ended && !talking.failed));
+    mine.ready.catch(() => {
+      if (crowd !== mine) return;
+      crowd = null;
+      crowdBox.checked = false;
+      warn(new Error("The crowd noise couldn't be loaded. Try it again."));
+    });
+  } });
+  const crowdLabel = h("label", {}, crowdBox, "Crowd noise");
   const listen = h("button", { type: "button", "aria-pressed": "false", onclick: () => setPlaying(!playing) }, "Listen");
   const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => {
     if (calling()) return skip();
@@ -590,7 +617,8 @@ async function game(id, onLeave) {
   const booth = h("div", { class: "announcer" }, h("label", {}, "Announcer", announcer));
   const boothNote = h("p", { class: "dim", role: "status" });
   const controls = h("div", { class: "controls" }, next, listen, half, end,
-    (canSpeak || "speechSynthesis" in window) && h("label", {}, "Read aloud", reader));
+    (canSpeak || "speechSynthesis" in window) && h("label", {}, "Read aloud", reader),
+    "AudioContext" in window && crowdLabel);
 
   // One request at a time, whichever button, key or timer asked for it.
   let pending = Promise.resolve();
@@ -695,6 +723,10 @@ async function game(id, onLeave) {
       while (said < count) spans[said++].className = "";
       if (open || said < told || !board) return;
       open = true;
+      // While the sound is interrupted, reactions would wait and then come all at once.
+      if (rolls(entry) && sound?.state === "running") {
+        crowd?.react(shown, board, entry.facts.outcome, view.finished && index === log.findLastIndex(rolls));
+      }
       // The man at bat stays up while the announcer is still talking about him.
       showBoard(board, rolls(entry));
     };
@@ -732,6 +764,7 @@ async function game(id, onLeave) {
     }
     if (left) return;
     if (speech && !speech.ended) hush();
+    crowd?.under(false);
     sayTo(words.length);
     turn.entry = -1;
     redraw(index);
@@ -846,6 +879,7 @@ async function game(id, onLeave) {
       const speech = say(entry, log.indexOf(entry));
       const giveUp = Date.now() + VOICE_START_MS[reader.value];
       while (speech === talking && !speech.ended && !speech.failed && (speech.started ? speech.speaking : Date.now() < giveUp)) await sleep(100);
+      if (speech === talking) crowd?.under(false);
       if (speech.problem) return warn(speech.problem);
     }
   }
@@ -882,6 +916,7 @@ async function game(id, onLeave) {
   /** `during` a play, its batter and pitcher stay up. */
   function showBoard(board, during) {
     shown = board;
+    crowd?.see(board);
     if (!during) {
       matchup = board;
       landed = false;
@@ -1049,9 +1084,11 @@ async function game(id, onLeave) {
     drawControls();
     controls.hidden = view.finished;
     if (view.finished) {
+      crowd?.leave(5, 12); // time to enjoy it, and then home
       const [href, text] = view.season_id ? [`#/season/${view.season_id}`, "Back to the league"]
         : view.real ? ["#/real", "Find another real game"] : ["#/new-game", "Play another game"];
-      fill(after, view.real?.result && h("p", {}, view.real.result), h("p", {}, h("a", { href }, text)));
+      // The other controls go, so the way to turn the crowd off comes along here.
+      fill(after, crowd && h("div", { class: "controls" }, crowdLabel), view.real?.result && h("p", {}, view.real.result), h("p", {}, h("a", { href }, text)));
     }
   }
 
@@ -1065,6 +1102,7 @@ async function game(id, onLeave) {
     left = true;
     setPlaying(false);
     hush();
+    crowd?.leave();
     document.removeEventListener("keydown", onKey);
   });
 
