@@ -181,8 +181,9 @@ Spending:
 - If the model can't be reached, the canned lines go on and it is tried again
   after 30 seconds, then after longer waits of up to 10 minutes.
 
-Each call first brings up a new batter, or the side coming to bat in a new
-half-inning, in a few words. The facts sent with a play say when that is needed:
+Each call first brings up a new batter in a few words. In a new half-inning it
+names the side coming to bat and its first three hitters. Then a few words such
+as "Hoyt delivers..." lead into the play. The facts sent with a play say when that is needed:
 not when he has been brought up already, by a steal during his turn or as a
 pinch hitter. Canned lines do the same while an AI voice is on.
 

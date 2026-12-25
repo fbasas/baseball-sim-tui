@@ -1,5 +1,6 @@
 """The AI radio announcer: facts, checking, saving and falling back."""
 
+import dataclasses
 import re
 import sqlite3
 import time
@@ -788,6 +789,58 @@ def test_an_announcer_who_joins_brings_up_the_batter_himself():
     reporter._up = ("away", "b1")
     reporter.start(GameState())
     assert reporter._up is None
+
+
+@pytest.mark.parametrize("lead_in", [
+    "The pitch...", "Newcombe delivers...", "Newcombe winds and throws...", "Here comes the pitch...",
+    "Newcombe comes to the plate...", "Here's the windup, and the pitch to Gehrig..."])
+def test_a_few_words_may_lead_into_the_pitch(lead_in):
+    assert problems(f"Here's Gehrig. {lead_in} He grounds it to Reese, over to first. Two down.", due="Meusel", **TO_REESE) == []
+
+
+TOP_THREE = dict(first_of_half=True, bases_before=[None] * 3, bases_after=[None] * 3, outs_before=0, outs_after=1, due="Meusel",
+                 coming_up=["Gehrig", "Meusel", "Lazzeri"], last_names={n: n for n in ("Gehrig", "Meusel", "Lazzeri", "Newcombe")})
+
+
+@pytest.mark.parametrize("setup, fine", [
+    ("Due up for the Yankees: Gehrig, Meusel and Lazzeri.", True),
+    ("Gehrig leads off, with Meusel and Lazzeri to follow.", True),
+    ("Gehrig leads off for the Yankees. Meusel and Lazzeri come after him.", True),
+    ("Gehrig leads off, Meusel is on deck, and Lazzeri is in the hole.", True),
+    ("Newcombe will face Gehrig, Meusel and Lazzeri.", True),
+    ("Due up for the Dodgers: Gehrig, Meusel and Lazzeri.", False),
+    ("Gehrig leads off, with Lazzeri and Meusel to follow.", False),
+    ("Gehrig, Meusel and Ruth are due up.", False),
+    ("Gehrig leads off, then Lazzeri.", False),
+    ("Meusel and Lazzeri are due up.", False),
+])
+def test_the_hitters_who_open_a_half_inning_are_named_in_order(setup, fine):
+    assert (problems(f"{setup} The pitch... Gehrig grounds out. One down.", **TOP_THREE) == []) == fine
+
+
+def test_the_facts_list_the_first_three_hitters_of_a_half_inning():
+    from src.announcer.facts import GameReporter
+    from src.game.state import GameState
+    from tests.test_steals import make_team
+
+    reporter = GameReporter(make_team("b"), make_team("h", ("q1",)))
+    before = GameState()
+    out = SimpleNamespace(outcome=O.GROUNDOUT, runs_scored=0, advancement=SimpleNamespace(runners_scored=[]))
+    first = reporter.play(before, out, dataclasses.replace(before, outs=1), "b8", "q1")
+    assert len(first["coming_up"]) == 3 and first["coming_up"][0] == first["batter"] and first["coming_up"][1] == first["due"]
+    assert "hitters, in order: " + ", ".join(first["coming_up"]) in render(first)
+    after = dataclasses.replace(before, outs=1)
+    assert reporter.play(after, out, dataclasses.replace(before, outs=2), "b0", "q1")["coming_up"] == []
+
+
+def test_every_canned_line_leads_into_the_pitch():
+    for seed in "abcdefgh":
+        for changes in ({"new_batter": True}, {"new_batter": False}, TOP_THREE):
+            m = play(**changes)
+            line = fallback.call(m, seed)
+            assert re.search(r"(?:pitch|delivers|deals)\.\.\. ", line)
+            assert checker.check(line, m, checker.Known(INTRO, m)) == []
+    assert "Meusel and Lazzeri" in line
 
 
 def test_the_facts_say_when_a_batter_needs_bringing_up():
