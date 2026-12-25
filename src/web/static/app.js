@@ -397,7 +397,10 @@ async function game(id, onLeave) {
   const chart = h("ul", {});
   const dice = h("span", { class: "dice" });
   const rolled = h("span", { class: "dim" });
-  const chartBox = h("details", { class: "chart", open: true }, h("summary", {}, h("span", {}, "Outcome table"), dice, rolled), chart);
+  const key = h("span", { class: "key" });
+  const chartBox = h("details", { class: "chart", open: true }, h("summary", {}, h("span", {}, "Outcome table"), dice, rolled, key), chart);
+  const SIZES = { bigger: ["\u25b2", "bigger than normal"], smaller: ["\u25bc", "smaller than normal"], same: ["=", "about normal"] };
+  const mark = (size) => h("span", { class: `mark ${size}`, role: "img", "aria-label": SIZES[size][1] }, SIZES[size][0]);
   const cards = { away: h("section", {}), home: h("section", {}) };
   const now = h("div", { class: "onair" });
   const heard = h("p", { class: "unseen", role: "status" }); // for screen readers: whole lines, not words
@@ -758,7 +761,8 @@ async function game(id, onLeave) {
   }
 
   /** Every result this batter can have against this pitcher, by the numbers that
-      give it, as on a tabletop card. The roll shows once the call has told it. */
+      give it, as on a tabletop card, each marked against an average at-bat of the
+      era. The roll shows once the call has told it. */
   function drawChart() {
     const rows = matchup.at_bat?.chart; // a replay of a real game has none
     chartBox.hidden = shown.finished || !rows;
@@ -767,8 +771,11 @@ async function game(id, onLeave) {
     const range = ({ low, high }) => (high === low ? "\u2014" : high === low + 1 ? three(low) : `${three(low)}\u2013${three(high - 1)}`);
     fill(chart, rows.map((row) => {
       const hit = landed && last.roll >= row.low && last.roll < row.high;
-      return h("li", { class: hit ? "hit" : row.high === row.low ? "never" : null }, h("span", {}, row.name), " ", h("strong", {}, range(row)));
+      return h("li", { class: hit ? "hit" : row.high === row.low ? "never" : null }, h("span", {}, row.name), " ", h("strong", {}, range(row),
+        // Nothing to compare when it can't happen to anyone here.
+        (row.high > row.low || row.normal > 0) && [" ", mark(row.size)]));
     }));
+    fill(key, ["bigger", "smaller", "same"].map((size) => h("span", {}, mark(size), ` ${SIZES[size][1]}`)), h("span", {}, `for ${matchup.at_bat.chart_era}`));
     fill(dice, [...(landed ? three(last.roll) : "   ")].map((digit) => h("span", {}, digit)));
     // A game saved before there were outcome tables has plays without a roll.
     rolled.textContent = last?.roll === undefined ? "" : landed ? last.landed : `Last roll ${three(last.roll)}, ${last.landed.toLowerCase()}`;

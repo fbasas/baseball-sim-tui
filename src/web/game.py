@@ -132,6 +132,21 @@ _CHART_NAMES = {
 }
 
 
+# A range this many times its normal size, or the inverse, is marked on the screen.
+# A few rolls either way are never worth a mark, however rare the result.
+_UNUSUAL, _FEW_ROLLS = 1.15, 3
+
+
+def compare_size(size: int, normal: int) -> str:
+    """Whether a range is "bigger" or "smaller" than normal, or about the "same"."""
+    if abs(size - normal) >= _FEW_ROLLS:
+        if size >= normal * _UNUSUAL:
+            return "bigger"
+        if size * _UNUSUAL <= normal:
+            return "smaller"
+    return "same"
+
+
 UNKNOWN_REASON = "due to come out"
 
 
@@ -438,11 +453,23 @@ class WebGame:
         }
 
     def _chart(self) -> List[dict]:
-        """The chart the next plate appearance will be rolled on."""
+        """The chart the next plate appearance will be rolled on.
+
+        ``normal`` is how many rolls the result gets in an average at-bat of the
+        era, and ``size`` how this one compares.
+        """
         players, situation = self._matchup()
+        _, pitcher_stats, base_state = players
+        sim = self.engine.sim
+        normal = sim.normal_chart(
+            situation["year"], pitcher_stats.year, base_state, situation["outs"])
         return [
-            {"name": _CHART_NAMES[row.outcome], "low": row.low, "high": row.high}
-            for row in self.engine.sim.outcome_chart(*players, **situation)
+            {
+                "name": _CHART_NAMES[row.outcome], "low": row.low, "high": row.high,
+                "normal": usual.high - usual.low,
+                "size": compare_size(row.high - row.low, usual.high - usual.low),
+            }
+            for row, usual in zip(sim.outcome_chart(*players, **situation), normal)
         ]
 
     def _end_half(self) -> None:
@@ -678,6 +705,8 @@ class WebGame:
                     **season_pitching(pitching.pitching_stats.get(pitcher)),
                 },
                 "chart": self._chart(),
+                "chart_era": " and ".join(  # whose average is "normal"
+                    str(year) for year in sorted({t.info.year for t in self.teams.values()})),
             }
         runners = state.base_state
         return {

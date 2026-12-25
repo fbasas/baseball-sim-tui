@@ -187,6 +187,17 @@ class TestProbabilities:
 class TestAuditTrail:
     """Tests for RNG audit trail."""
 
+    def test_normal_is_the_midpoint_of_two_seasons(self):
+        engine = SimulationEngine()
+
+        def homers(*years):
+            row = engine.normal_chart(*years, BaseState())[0]
+            assert row.outcome is AtBatOutcome.HOME_RUN
+            return row.high
+
+        assert homers(1927, 1927) < homers(1927, 2019) < homers(2019, 2019)
+        assert homers(1927, 2019) == homers(2019, 1927)
+
     def test_audit_trail_populated(self, average_batter, average_pitcher):
         """Result includes non-empty audit trail."""
         engine = SimulationEngine()

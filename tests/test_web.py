@@ -25,9 +25,10 @@ from src.manager.heuristics import should_pull_pitcher  # noqa: E402
 from src.manager.view import PitcherView  # noqa: E402
 from src.season.rehydrate import ensure_manager  # noqa: E402
 from src.simulation.engine import SimulationEngine  # noqa: E402
+from src.simulation.league_averages import get_league_averages  # noqa: E402
 from src.web import service as web_service  # noqa: E402
 from src.web.app import MAX_BODY_BYTES, LimitBody, create_app  # noqa: E402
-from src.web.game import UNKNOWN_REASON, WebGame, plain_reason  # noqa: E402
+from src.web.game import UNKNOWN_REASON, WebGame, compare_size, plain_reason  # noqa: E402
 from tests.support.web_lahman import TEAMS, YEAR, build_web_lahman  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,6 +152,28 @@ def test_each_play_is_the_one_its_roll_gives_on_the_outcome_table_shown_before_i
                 landed.add((row["name"], facts["outcome"]))
     assert {("Single", "SINGLE"), ("Ground out", "GROUNDOUT"), ("Walk", "WALK"),
             ("Strikeout", "STRIKEOUT_SWINGING")} <= landed
+
+
+def test_the_outcome_table_says_what_is_unusual_for_the_era(client):
+    at_bat = new_game(client)["at_bat"]
+    assert at_bat["chart_era"] == str(YEAR)
+    assert sum(row["normal"] for row in at_bat["chart"]) == 1000
+    averages = get_league_averages(YEAR)
+    normal = {row["name"]: row["normal"] for row in at_bat["chart"]}
+    assert abs(normal["Home run"] - 1000 * averages["home_run"]) <= 1
+    assert abs(normal["Walk"] - 1000 * averages["walk"]) <= 1
+    for row in at_bat["chart"]:
+        assert row["size"] == compare_size(row["high"] - row["low"], row["normal"])
+
+
+@pytest.mark.parametrize("size, normal, expected", [
+    (70, 10, "bigger"), (6, 13, "smaller"), (155, 145, "same"),
+    (0, 5, "smaller"), (5, 0, "bigger"), (0, 0, "same"),
+    (4, 2, "same"),  # double, but only two rolls
+    (115, 100, "bigger"), (114, 100, "same"), (87, 100, "same"), (86, 100, "smaller"),
+])
+def test_which_ranges_count_as_unusual(size, normal, expected):
+    assert compare_size(size, normal) == expected
 
 
 def test_a_jump_sends_no_boards_in_between(client):

@@ -110,6 +110,10 @@ before the play and the roll when the call gives the result away. It is the
 engine's own table and roll (`build_chart` and `resolve_at_bat` in
 `src/simulation/at_bat.py`), not a picture made afterwards.
 
+- Each range is marked bigger than normal, smaller, or about normal. Normal is an
+  average batter against an average pitcher of that season, in a neutral park with
+  the same runners and outs; between two seasons, it is the midpoint. A mark
+  needs a range 15% off normal and at least 3 numbers wide of it.
 - A dash means the result can't happen now, such as a double play with nobody on
   first, or is less likely than about one in two thousand.
 - A few details are drawn separately and aren't in the table: whether a strikeout
