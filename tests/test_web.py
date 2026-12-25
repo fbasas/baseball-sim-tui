@@ -27,6 +27,7 @@ from src.season.rehydrate import ensure_manager  # noqa: E402
 from src.simulation.engine import SimulationEngine  # noqa: E402
 from src.simulation.game_state import BaseState  # noqa: E402
 from src.simulation.outcomes import AtBatOutcome  # noqa: E402
+from src.simulation.rng import SimulationRNG  # noqa: E402
 from src.web import service as web_service  # noqa: E402
 from src.web.app import MAX_BODY_BYTES, LimitBody, create_app  # noqa: E402
 from src.web.era_norms import EraNorms, Norm  # noqa: E402
@@ -149,6 +150,8 @@ def test_each_play_is_the_one_its_roll_gives_on_the_outcome_table_shown_before_i
         return result
 
     monkeypatch.setattr(SimulationEngine, "simulate_at_bat", spy)
+    # A fixed seed: about one game in 200 has no walk.
+    monkeypatch.setattr("src.simulation.engine.SimulationRNG", lambda: SimulationRNG(7))
     game, landed = new_game(client), set()
     while not game["finished"]:
         chart, game = game["at_bat"]["chart"], advance(client, game)

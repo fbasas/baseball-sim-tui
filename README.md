@@ -67,6 +67,10 @@ and its template commentary to compare against.
 python scripts/league_rates.py 1968 2019
 ```
 
+At-bats depend on which hand the batter and pitcher use. The numbers behind that
+are committed; [ADR 003](docs/adr/003-left-right-matchups.md) says how they were
+found and how to rebuild them for a new season.
+
 ## Data setup
 
 The app reads a local SQLite database at `data/lahman.sqlite`. Two build
@@ -116,7 +120,8 @@ Lahman, and used under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa
 <https://sabr.org/lahman-database>. The build keeps the major leagues only and
 corrects two Retrosheet player ids.
 
-**Retrosheet** — historical schedules, lineups and play-by-play.
+**Retrosheet** — historical schedules, lineups and play-by-play, and the
+left/right matchup tables in `src/simulation/data/` worked out from it.
 The following notice is required by Retrosheet and also appears in-product:
 
 > The information used here was obtained free of charge from and is

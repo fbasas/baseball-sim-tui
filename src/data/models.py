@@ -38,6 +38,7 @@ class BattingStats:
     sacrifice_flies: int
     sacrifice_hits: int
     gidp: int  # ground into double play
+    bats: str = ""  # 'R', 'L', 'B' (switch hitter); "" if unknown
 
     @property
     def singles(self) -> int:
@@ -81,6 +82,7 @@ class PitchingStats:
     complete_games: int = 0
     shutouts: int = 0
     games_finished: int = 0
+    throws: str = ""  # 'R', 'L'; "" if unknown
 
     @property
     def innings_pitched(self) -> float:

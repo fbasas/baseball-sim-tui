@@ -17,6 +17,7 @@ from ..data.models import BattingStats, PitchingStats
 from ..data.lahman import LahmanRepository
 from .odds_ratio import calculate_matchup_probabilities, normalize_probabilities
 from .league_averages import get_matchup_baseline, get_matchup_error_rate
+from .platoon import BATTING, PITCHING, batting_side, pairing_baseline, rates_against
 from .stats_calculator import (
     calculate_batter_probabilities,
     calculate_pitcher_probabilities,
@@ -289,6 +290,9 @@ class SimulationEngine:
     ) -> Dict[str, float]:
         """Get matchup probabilities without simulating (no RNG).
 
+        Rates are those for this pairing of hands (see platoon.py) when both
+        players' hands are known, and season rates otherwise.
+
         Useful for displaying expected outcomes before an at-bat
         or analyzing matchups without running simulations.
 
@@ -319,15 +323,27 @@ class SimulationEngine:
             year = batter_stats.year
 
         batter_probs = calculate_batter_probabilities(batter_stats, year)
-        batter_probs = apply_park_factor(batter_probs, park_factor)
         pitcher_probs = calculate_pitcher_probabilities(
             pitcher_stats, pitcher_stats.year)
-
         # Meeting halfway between the two seasons keeps a cross-era game fair:
         # neither side's era decides the result on its own.
-        return calculate_matchup_probabilities(
-            batter_probs, pitcher_probs,
-            get_matchup_baseline(year, pitcher_stats.year))
+        baseline = get_matchup_baseline(year, pitcher_stats.year)
+
+        # Narrow all three to this pairing of hands.
+        throws = pitcher_stats.throws
+        side = batting_side(batter_stats.bats, throws)
+        if side is not None:
+            batter_probs = rates_against(
+                BATTING, batter_stats.player_id, batter_stats.bats, year,
+                batter_probs, throws)
+            pitcher_probs = rates_against(
+                PITCHING, pitcher_stats.player_id, throws, pitcher_stats.year,
+                pitcher_probs, side)
+            baseline = pairing_baseline(
+                baseline, side, throws, year, pitcher_stats.year)
+
+        batter_probs = apply_park_factor(batter_probs, park_factor)
+        return calculate_matchup_probabilities(batter_probs, pitcher_probs, baseline)
 
     def reset_rng(self, seed: Optional[int] = None):
         """Reset RNG with new seed.

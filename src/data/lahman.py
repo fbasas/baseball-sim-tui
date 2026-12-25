@@ -101,12 +101,13 @@ class LahmanRepository:
                 SUM(HBP) as HBP,
                 SUM(SF) as SF,
                 SUM(SH) as SH,
-                SUM(GIDP) as GIDP
+                SUM(GIDP) as GIDP,
+                (SELECT bats FROM People WHERE playerID = ?) as bats
             FROM Batting
             WHERE playerID = ? AND yearID = ?
             GROUP BY playerID, yearID
             """,
-            (player_id, year),
+            (player_id, player_id, year),
         )
         row = cursor.fetchone()
         if row:
@@ -130,6 +131,7 @@ class LahmanRepository:
                 sacrifice_flies=int(row["SF"] or 0),
                 sacrifice_hits=int(row["SH"] or 0),
                 gidp=int(row["GIDP"] or 0),
+                bats=row["bats"] or "",
             )
         return None
 
@@ -173,12 +175,13 @@ class LahmanRepository:
                 SUM(SV) as SV,
                 SUM(CG) as CG,
                 SUM(SHO) as SHO,
-                SUM(GF) as GF
+                SUM(GF) as GF,
+                (SELECT throws FROM People WHERE playerID = ?) as throws
             FROM Pitching
             WHERE playerID = ? AND yearID = ?
             GROUP BY playerID, yearID
             """,
-            (player_id, year),
+            (player_id, player_id, year),
         )
         row = cursor.fetchone()
         if row:
@@ -204,6 +207,7 @@ class LahmanRepository:
                 complete_games=int(row["CG"] or 0),
                 shutouts=int(row["SHO"] or 0),
                 games_finished=int(row["GF"] or 0),
+                throws=row["throws"] or "",
             )
         return None
 

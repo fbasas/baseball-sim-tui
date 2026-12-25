@@ -113,8 +113,9 @@ engine's own table and roll (`build_chart` and `resolve_at_bat` in
 - Each range is marked bigger than normal, smaller, or about normal. Normal is the
   average of a sample of that season's at-bats (batters from one season against
   pitchers from the other, if they differ), in a neutral park with the same runners
-  and outs. Pitchers' own at-bats are left out. A mark
-  needs a range 15% off normal and at least 3 numbers wide of it.
+  and outs. Pitchers' own at-bats are left out. It covers all hands together, so a
+  left/right advantage shows as a difference from normal. A mark needs a range 15%
+  off normal and at least 3 numbers wide of it.
 - A boxed range with a double mark is extreme: wider, or narrower, than in 99% of
   the same sample (`src/web/era_norms.py`). In five test games
   that was 1.5% of ranges.
