@@ -215,6 +215,26 @@ Games started before this feature can't turn it on.
   called the last out, because it gives the score too.
 - The sound isn't saved. Who changed a pitcher and why is shown but not said.
 
+## Crowd noise
+
+Tick "Crowd noise" beside "Read aloud" to hear the ballpark. It is off each time a
+game is opened, costs nothing, and works with either voice or none. The sounds, 1 MB
+in all, are fetched only when it is ticked.
+
+- A murmur runs through the game. It tightens when runners are on in a close game,
+  and from the 6th inning on.
+- Each play gets applause, a cheer, a roar or a groan, or nothing. It depends on how
+  much the play helped or hurt the home team: the runs, and what the bases and outs
+  are worth. Late in a close game everything counts for more, and in a rout for less.
+  A win gets the biggest roar. After bad news the murmur drops until the next play.
+- The reaction comes at the word that opens the scoreboard, so it can't give a play
+  away. The murmur, too, follows only the board on the screen.
+- It drops to half while a voice is speaking.
+- "Finish half" and "Finish game" get no reactions.
+- `src/web/static/crowd.js` holds the rules and the mixing. The six sounds in
+  `src/web/static/crowd/` are mixed from public-domain recordings by
+  `scripts/build_crowd_sounds.py`; `SOURCES.md` there lists them.
+
 ## The computer manager
 
 Start a game as "Computer vs computer" and it runs both teams, or manage one

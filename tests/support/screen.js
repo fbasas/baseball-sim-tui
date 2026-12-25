@@ -1,7 +1,8 @@
 // Runs the browser screen without a browser, on a pretend page and clock.
 // Reads {game, options, replies, press} from stdin, opens the game, presses the
 // button named `press` (or the main one, "Next play") once for each reply and
-// prints {opened, plays}: the screen once open, then every state on the way.
+// prints {opened, plays, crowd}: the screen once open, then every state on the way,
+// and what the crowd was told. `crowd` turns its noise on.
 // With `again`, it presses once more that many milliseconds after a roll comes out.
 
 const fs = require("fs");
@@ -54,6 +55,18 @@ const context = vm.createContext({
     url.endsWith("/options") ? input.options : method === "POST" ? input.replies.shift() : input.game),
 });
 context.window = { addEventListener() {}, scrollTo() {} };
+// A pretend crowd, which writes down what it is shown and when.
+const crowd = [];
+context.AudioContext = context.window.AudioContext = class { state = "running"; };
+context.makeCrowd = () => {
+  const note = (what) => (...given) => {
+    const [onair] = screen.all((c) => c.className === "onair");
+    const said = onair.children.map((line) => line.children.filter((c) => c.tag === "span" && c.className === "").length);
+    crowd.push({ what, given: structuredClone(given), said: said.at(-1) ?? 0 });
+  };
+  note("made")();
+  return { ready: Promise.resolve(), ...Object.fromEntries(["see", "react", "under", "leave"].map((what) => [what, note(what)])) };
+};
 const kept = {};
 context.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } };
 context.matchMedia = () => ({ matches: false });
@@ -102,8 +115,14 @@ async function settle() {
 }
 
 (async () => {
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../src/web/static/app.js"), "utf8"), context);
+  const source = fs.readFileSync(path.join(__dirname, "../../src/web/static/app.js"), "utf8");
+  vm.runInContext(source.replace(/^import .*$/m, ""), context); // makeCrowd is the pretend one above
   await settle();
+  if (input.crowd) {
+    const box = screen.all((c) => c.tag === "input" && c.type === "checkbox")[0];
+    box.checked = true;
+    box.listeners.change();
+  }
   const opened = states.at(-1) ?? { problem: notice.textContent };
   const plays = [];
   while (input.replies.length && plays.length < (input.presses ?? Infinity)) {
@@ -115,5 +134,5 @@ async function settle() {
     await settle();
     plays.push([...states]);
   }
-  process.stdout.write(JSON.stringify({ opened, plays }));
+  process.stdout.write(JSON.stringify({ opened, plays, crowd }));
 })();
