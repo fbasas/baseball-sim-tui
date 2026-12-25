@@ -8,6 +8,8 @@ output is an original voice rather than an impression of a person.
 from dataclasses import dataclass
 from typing import Dict
 
+from .delivery import RULES as _SPOKEN
+
 @dataclass(frozen=True)
 class Style:
     key: str
@@ -87,5 +89,7 @@ YOUR VOICE
 """
 
 
-def system_prompt(style: Style) -> str:
-    return _RULES + style.voice
+def system_prompt(style: Style, spoken: bool = False) -> str:
+    """``spoken`` asks for delivery marks as well."""
+    rules = _RULES.replace("\nYOUR VOICE", _SPOKEN + "\nYOUR VOICE") if spoken else _RULES
+    return rules + style.voice

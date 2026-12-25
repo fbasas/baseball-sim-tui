@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Dict, Optional
 
 from src.announcer import STYLES, Announcer, CommentaryStore, Outages
+from src.announcer.delivery import split
 from src.announcer.model import ClaudeModel
 from src.web.store import Store
 
@@ -34,30 +35,37 @@ _WORKERS = 4      # games that can be called at the same moment
 _SLOW_SECONDS = 240
 
 
+def safe_to_spend() -> bool:
+    """Not on a Railway server that anyone can open."""
+    on_railway = any(name.startswith("RAILWAY_") for name in os.environ)
+    return not on_railway or bool(os.environ.get("APP_PASSWORD", "").strip())
+
+
 def configured() -> bool:
     """Whether this server has what the AI announcer needs.
 
     Only ANNOUNCER_API_KEY counts, never a key meant for another tool, and never
     on a Railway server that anyone can open.
     """
-    on_railway = any(name.startswith("RAILWAY_") for name in os.environ)
-    if on_railway and not os.environ.get("APP_PASSWORD", "").strip():
-        return False
-    return bool(os.environ.get("ANNOUNCER_API_KEY")) and \
+    return safe_to_spend() and bool(os.environ.get("ANNOUNCER_API_KEY")) and \
         importlib.util.find_spec("anthropic") is not None
 
 
-def daily_cap() -> float:
-    text = os.environ.get("ANNOUNCER_DAILY_CAP", "").strip()
+def dollars_a_day(setting: str, default: float) -> float:
+    text = os.environ.get(setting, "").strip()
     if not text:
-        return DAILY_CAP
+        return default
     try:
         cap = float(text)
     except ValueError:
         cap = -1.0
     if not 0 <= cap < float("inf"):
-        raise RuntimeError("ANNOUNCER_DAILY_CAP must be a number of dollars, such as 5.")
+        raise RuntimeError(f"{setting} must be a number of dollars, such as 5.")
     return cap
+
+
+def daily_cap() -> float:
+    return dollars_a_day("ANNOUNCER_DAILY_CAP", DAILY_CAP)
 
 
 class Booth:
@@ -67,6 +75,7 @@ class Booth:
         self, store: Store, commentary: Path, make_model: Optional[Callable] = None,
         *, game_cap: float = GAME_CAP, cap_a_day: float = DAILY_CAP,
     ) -> None:
+        self.spoken = False  # whether calls should be marked for a voice to say
         self._games = store
         self._make_model = make_model
         self._game_cap = game_cap
@@ -144,11 +153,12 @@ class Booth:
             return
         announcer = Announcer(
             calls[0]["style"], self._make_model(_is_slow(calls)), self._saved,
-            self._game_cap, game=game_id, outages=self._outages,
+            self._game_cap, game=game_id, outages=self._outages, spoken=self.spoken,
         )
         for call in calls:
             if call["state"] != "waiting":
-                announcer.recall(call["moment"], call["text"])
+                # Marks would teach a model that wasn't asked for them to write them.
+                announcer.recall(call["moment"], call["text"] if self.spoken else split(call["text"])[0])
                 continue
             if self._closing:
                 return
@@ -161,7 +171,7 @@ class Booth:
             state = "over_budget" if made.over_budget else "trouble" if made.error \
                 else "ai" if made.source == "model" else "canned"
             with self._games.session() as db:
-                if not db.finish_call(game_id, call["entry"], made.text, state):
+                if not db.finish_call(game_id, call["entry"], made.marked, state):
                     return  # deleted or turned off meanwhile
 
 

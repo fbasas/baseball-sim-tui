@@ -10,6 +10,9 @@ Settings come from the environment:
 * ``APP_PASSWORD``  if set, the browser asks for it before showing anything
 * ``ANNOUNCER_API_KEY``    a Claude API key; lets listeners turn on an AI announcer
 * ``ANNOUNCER_DAILY_CAP``  the most it may spend in a day, in dollars (default 5)
+* ``ELEVENLABS_API_KEY``   an ElevenLabs key; lets listeners hear the announcer's voice
+* ``ELEVENLABS_VOICE_ID``  another voice; the default exists only in Fred's account
+* ``SPEECH_DAILY_CAP``     the most the voice may spend in a day, in dollars (default 6)
 * ``ALLOW_NO_PASSWORD``  set to ``1`` to run on Railway without a password;
   otherwise the app refuses to start there without one
 """
@@ -17,6 +20,7 @@ Settings come from the environment:
 import base64
 import binascii
 import datetime
+import json
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -25,7 +29,7 @@ from typing import Annotated, List, Literal, Optional
 
 from fastapi import FastAPI, Path as UrlPath, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field
 
@@ -34,6 +38,7 @@ from src.season.schedule import VALID_GAMES_PER_OPPONENT, VALID_LEAGUE_SIZES
 from src.web.booth import Booth
 from src.web.errors import WebError
 from src.web.service import Service
+from src.web.speech import Speech
 
 _ROOT = Path(__file__).resolve().parents[2]
 _STATIC = Path(__file__).parent / "static"
@@ -85,6 +90,11 @@ class NewGame(BaseModel):
 
 class Advance(BaseModel):
     until: Literal["play", "half", "end"] = "play"
+
+
+class Line(BaseModel):
+    entry: int = Field(ge=0, le=100_000)
+    text: Text = Field(min_length=1, max_length=4000)
 
 
 class VoiceChoice(BaseModel):
@@ -183,6 +193,7 @@ def create_app(
     password: Optional[str] = None,
     make_booth=Booth.from_environment,
     retro_path: Optional[Path] = None,
+    make_speech=Speech.from_environment,
 ) -> FastAPI:
     password = (password or os.environ.get("APP_PASSWORD") or "").strip() or None
     _check_password_set(password)
@@ -191,12 +202,14 @@ def create_app(
         retro_path or Path(os.environ.get("RETRO_DB", _ROOT / "data/retrosheet.sqlite")),
         data_dir or Path(os.environ.get("APP_DATA_DIR", _ROOT / "data/web")),
         make_booth,
+        make_speech,
     )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
         service.booth.close()
+        service.speech.close()
 
     app = FastAPI(title="Baseball radio", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.service = service
@@ -240,6 +253,7 @@ def create_app(
         return {
             "years": service.years(),
             "voices": service.booth.voices(),
+            "speech": service.speech.open,
             "league_sizes": VALID_LEAGUE_SIZES,
             "games_per_opponent": VALID_GAMES_PER_OPPONENT,
         }
@@ -285,6 +299,14 @@ def create_app(
     @app.get("/api/games/{game_id}/calls")
     def calls(game_id: str, since: Annotated[int, Query(ge=0, le=100_000)] = 0):
         return service.calls(game_id, since)
+
+    @app.post("/api/games/{game_id}/speech")
+    def speech(game_id: str, body: Line):
+        """One JSON object a line: sound as it is made, and when each word begins."""
+        chunks = service.speak(game_id, body.entry, body.text)
+        return StreamingResponse(
+            (json.dumps(chunk) + "\n" for chunk in chunks),
+            media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
 
     @app.delete("/api/games/{game_id}", status_code=204)
     def delete_game(game_id: str):

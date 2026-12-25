@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
-from . import checker, fallback
+from . import checker, delivery, fallback
 from .facts import render
 from .model import ClaudeModel, ModelError, Reply
 from .store import CommentaryStore
@@ -72,6 +72,7 @@ class Call:
     rejected: List[str] = field(default_factory=list)  # the text of those tries
     error: Optional[str] = None
     over_budget: bool = False
+    marked: str = ""  # the text with its delivery marks, for ``recall`` and the voice
 
 
 class Announcer:
@@ -83,6 +84,9 @@ class Announcer:
     by however many listeners the game is opened. Without a store the cap covers
     this object alone.
 
+    With ``spoken``, the model also marks how each part should be said: see
+    ``delivery``.
+
     ``budget`` caps the dollars spent on this game (an 11-inning game cost
     $0.77 with the default model, so the cap leaves room for a long one). Past it,
     the templates take over. A request is sent only if its worst case still fits.
@@ -92,7 +96,7 @@ class Announcer:
     def __init__(
         self, style: str = "storyteller", model: Optional[ClaudeModel] = None,
         store: Optional[CommentaryStore] = None, budget: float = 1.50,
-        game: Optional[str] = None, outages: Optional[Outages] = None,
+        game: Optional[str] = None, outages: Optional[Outages] = None, spoken: bool = False,
     ):
         if store and not game:
             raise ValueError("Give the game a name, so that its spending can be added up.")
@@ -102,7 +106,7 @@ class Announcer:
         self.game = game
         self.budget = budget
         self.spent = 0.0  # by this object
-        self._system = system_prompt(self.style)
+        self._system = system_prompt(self.style, spoken)
         self._messages: List[dict] = []
         self._known = checker.Known()
         self._outages = outages or Outages()
@@ -115,7 +119,7 @@ class Announcer:
         return hashlib.sha256(f"{previous}\n{text}".encode()).hexdigest()
 
     def recall(self, moment: Dict[str, Any], text: str) -> None:
-        """Take up a moment already announced as ``text``, at no cost.
+        """Take up a moment already announced as ``text``, marks and all, at no cost.
 
         A server rebuilds the announcer this way for each new play. Also use it
         for plays that are to be remembered but not called by the model.
@@ -152,7 +156,8 @@ class Announcer:
                     result = self._generate(moment, facts, backup)
                     if not result.error:
                         self._save(result)
-        self._remember(facts, result.text)
+        result.marked = result.marked or result.text
+        self._remember(facts, result.marked)
         return result
 
     def _saved(self) -> Optional[Call]:
@@ -161,12 +166,12 @@ class Announcer:
         except sqlite3.Error as exc:
             _log.warning("Could not read saved commentary: %s", exc)
             return None
-        return Call(row[0], row[1], saved=True) if row else None
+        return Call(delivery.split(row[0])[0], row[1], saved=True, marked=row[0]) if row else None
 
     def _save(self, call: Call) -> None:
         try:
             if self.store:
-                self.store.put(self._key, call.text, call.source)
+                self.store.put(self._key, call.marked or call.text, call.source)
         except sqlite3.Error as exc:
             _log.warning("Could not save commentary: %s", exc)
 
@@ -216,9 +221,10 @@ class Announcer:
                 break
             self._outages.answered()
             result.cost += reply.cost
-            problems = checker.check(reply.text, moment, self._known)
+            text = delivery.split(reply.text)[0]
+            problems = checker.check(text, moment, self._known)
             if not problems:
-                result.text, result.source = reply.text, "model"
+                result.text, result.marked, result.source = text, reply.text, "model"
                 return result
             result.problems.append(problems)
             result.rejected.append(reply.text)

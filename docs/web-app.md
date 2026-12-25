@@ -22,11 +22,14 @@ leagues are kept.
 | --- | --- | --- |
 | `LAHMAN_DB` | `data/lahman.sqlite` | Player database, only ever read |
 | `RETRO_DB` | `data/retrosheet.sqlite` | Real games, optional and only ever read. In the container, `/data/retrosheet.sqlite` |
-| `APP_DATA_DIR` | `data/web` | Folder for `app.sqlite` (games and leagues) and `commentary.sqlite` (AI calls and what they cost) |
+| `APP_DATA_DIR` | `data/web` | Folder for `app.sqlite` (games and leagues), `commentary.sqlite` (AI calls and what they cost) and `speech.sqlite` (what the voice cost) |
 | `APP_PASSWORD` | none | If set, the browser asks for it (any user name works) |
 | `ALLOW_NO_PASSWORD` | none | On Railway the app won't start without a password unless this is `1` |
 | `ANNOUNCER_API_KEY` | none | A Claude API key. With one, listeners can turn on the AI announcer |
 | `ANNOUNCER_DAILY_CAP` | `5` | The most the AI announcer may spend in a day over all games, in dollars |
+| `ELEVENLABS_API_KEY` | none | An ElevenLabs key. With one, listeners can hear the announcer's voice |
+| `ELEVENLABS_VOICE_ID` | Fred's designed voice | The voice to use. The default exists only in Fred's account, so another account needs its own |
+| `SPEECH_DAILY_CAP` | `6` | The most the voice may spend in a day over all games, in dollars |
 
 Or run the container that Railway would run:
 
@@ -86,7 +89,7 @@ added. If an import is cut off, run it again: until then no real game can be rea
 ## The pace of a call
 
 A play is told word by word, at about 170 words a minute. With "Read aloud" on it
-keeps step with the browser's voice; if that voice doesn't report each word, the
+keeps step with the voice; if the voice doesn't report each word, the
 result waits until it has finished. The scoreboard, bases, outs and box score
 wait for the word that gives the result away. The batter and pitcher stay up
 until the call is over. The dice roll waits for that too, and stays up for two
@@ -184,6 +187,33 @@ Rejected calls and the reasons go to the server's log. The score and box score o
 the screen always come from the simulator.
 
 Games started before this feature can't turn it on.
+
+## The announcer's voice
+
+"Read aloud" offers the browser's own voice, which is free, and, if
+`ELEVENLABS_API_KEY` is set, the ballpark announcer. On Railway that also needs
+`APP_PASSWORD`. It is off each time a game is opened, because it costs money.
+
+- When the server has this key, the AI announcer marks how each part of a call
+  should be said, such as `[rising]` or `[hushed]`. `src/announcer/delivery.py`
+  lists the marks. They are taken out before the call is checked and shown. Canned
+  lines, and calls made before this, get marks from where their news is.
+- `src/web/speech.py` sends the call to ElevenLabs (Eleven v4) and passes the sound
+  on as it is made, with the moment each word begins. The words appear as they are
+  spoken, so the scoreboard waits for the voice.
+- If the voice can't be reached, stops partway or has reached its limit, or the
+  browser has stopped the sound, the screen says so and the words go on at the
+  usual pace. A line isn't asked for, or paid for, while the sound is stopped.
+- Expect about $2 a game at ElevenLabs' list price of $0.08 per 1,000 characters,
+  on top of the AI announcer. Two innings used 4,296 characters, or $0.34. The voice
+  began about a second after it was asked, once the words were written. Only lines
+  you hear are paid for; one you skip is paid for in full. Your plan's credits
+  may work out differently.
+- A game stops at $4, and all games together stop at `SPEECH_DAILY_CAP` a day,
+  which starts at midnight UTC.
+- The summary after each half-inning is shown but not said when the AI has just
+  called the last out, because it gives the score too.
+- The sound isn't saved. Who changed a pitcher and why is shown but not said.
 
 ## The computer manager
 

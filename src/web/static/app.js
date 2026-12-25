@@ -380,7 +380,9 @@ const LINE_GAP_MS = 900; // between two lines about the same play
 const ROLL_MS = 2500; // the roll stays up, once a play has been told
 const DOUBLE_PRESS_MS = 400;
 const PLAY_GAP_MS = 1700; // between plays when listening
-const VOICE_START_MS = 4000; // for the browser's voice to say something
+const VOICE_START_MS = { browser: 4000, announcer: 12000 }; // for a voice to say something
+const VOICE_GAP_S = 6; // the longest wait for more sound in the middle of a line
+const SPEECH_COST = "about $2 a game";
 
 /** How long a word takes to say, with the breath after it: about 170 words a minute. */
 function wordMs(word) {
@@ -389,8 +391,141 @@ function wordMs(word) {
 }
 const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
+// Both voices look the same to the screen: {started, failed, ended, speaking, timed,
+// word, problem, lost, stop}. `word` is how many words have been begun, if it is `timed`.
+// `problem` is why it failed; `lost` is what to say if it just goes quiet.
+
+/** The browser's own voice. */
+function browserVoice(text) {
+  const words = new SpeechSynthesisUtterance(text);
+  const speech = {
+    started: false, ended: false, failed: false, word: 0,
+    get timed() { return this.word > 0; }, // some browser voices never report a word
+    get speaking() { return speechSynthesis.speaking; },
+    stop: () => speechSynthesis.cancel(),
+  };
+  words.onstart = () => { speech.started = true; };
+  words.onend = () => { speech.ended = true; };
+  words.onerror = () => { speech.failed = true; };
+  words.onboundary = (event) => {
+    if (event.name !== "sentence") speech.word = text.slice(0, event.charIndex).split(/\s+/).filter(Boolean).length + 1;
+  };
+  speechSynthesis.cancel();
+  speechSynthesis.speak(words);
+  return speech;
+}
+
+let sound = null; // the AudioContext, made when a listener first asks for the voice
+function openSound() {
+  if (!sound) {
+    sound = new AudioContext();
+    // A phone call or a locked screen stops it, and some browsers need a tap to go on.
+    document.addEventListener("click", wakeSound);
+  }
+  wakeSound();
+}
+function wakeSound() {
+  if (sound.state !== "running") sound.resume().catch(() => {});
+}
+/** Whether sound can be heard now, after a moment to wake it. */
+async function soundRuns() {
+  wakeSound();
+  for (const until = Date.now() + 1000; sound.state !== "running" && Date.now() < until;) await sleep(50);
+  return sound.state === "running";
+}
+
+/** The announcer's voice, played as the server sends it. */
+function announcerVoice(gameId, entry, text) {
+  const RATE = 24000;
+  const cut = new AbortController();
+  const pieces = []; // {at, from, source}: when a piece plays, and its place in the line
+  const begins = []; // when each word begins, in seconds from the start of the line
+  let length = 0; // seconds of sound so far
+  let free = 0; // when the last piece ends
+  let whole = false; // the server has sent everything
+  let stopped = false;
+  /** How far into the line the listener is, in seconds. */
+  const place = () => {
+    const piece = pieces.findLast((p) => p.at <= sound.currentTime);
+    return piece ? piece.from + Math.min(sound.currentTime - piece.at, piece.source.buffer.duration) : -1;
+  };
+  function play(base64) {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const samples = new DataView(bytes.buffer);
+    const buffer = sound.createBuffer(1, bytes.length / 2, RATE);
+    const channel = buffer.getChannelData(0);
+    for (let i = 0; i < channel.length; i++) channel[i] = samples.getInt16(i * 2, true) / 32768;
+    const source = sound.createBufferSource();
+    source.buffer = buffer;
+    source.connect(sound.destination);
+    // A little slack at the start, and again if the sound ran out.
+    const at = free > sound.currentTime ? free : sound.currentTime + 0.15;
+    source.start(at);
+    pieces.push({ at, from: length, source });
+    length += buffer.duration;
+    free = at + buffer.duration;
+  }
+  function take(line) {
+    const { audio, words = [], done } = JSON.parse(line);
+    if (audio) play(audio);
+    begins.push(...words);
+    if (done) whole = true;
+  }
+  const speech = {
+    failed: false,
+    problem: null,
+    get lost() {
+      return new Error(sound.state === "running" ? "The announcer's voice stopped answering."
+        : "This browser has stopped the sound. Press any button to bring the announcer back.");
+    },
+    get started() { return place() >= 0; },
+    get ended() { return whole && sound.currentTime >= free; },
+    get timed() { return begins.length > 0 || !whole; }, // else the service gave no times
+    get word() { const now = place(); return begins.filter((at) => at <= now).length; },
+    get speaking() { return sound.state === "running" && sound.currentTime < free + VOICE_GAP_S; },
+    stop() {
+      stopped = true;
+      cut.abort();
+      for (const { source } of pieces) source.stop();
+    },
+  };
+  (async () => {
+    try {
+      if (!await soundRuns()) throw speech.lost; // don't pay for what nobody can hear
+      if (stopped) return;
+      const response = await fetch(`/api/games/${gameId}/speech`, {
+        method: "POST", signal: cut.signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entry, text }),
+      });
+      if (!response.ok) {
+        const { detail } = await response.json().catch(() => ({}));
+        // 409: the AI's words came just too late, so the line on the screen stays unsaid.
+        if (response.status === 409) return void (speech.failed = true);
+        throw new Error(typeof detail === "string" ? detail : "The announcer's voice can't be reached.");
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let rest = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (stopped) return;
+        if (done) break;
+        const lines = (rest + decoder.decode(value, { stream: true })).split("\n");
+        rest = lines.pop();
+        lines.filter(Boolean).forEach(take);
+      }
+      if (!whole) throw new Error("The announcer's voice was cut off.");
+    } catch (error) {
+      if (stopped) return;
+      speech.problem = error;
+      speech.failed = true;
+    }
+  })();
+  return speech;
+}
+
 async function game(id, onLeave) {
-  let [view, { voices }] = await Promise.all([api(`games/${id}`), api("options")]);
+  let [view, { voices, speech: canSpeak }] = await Promise.all([api(`games/${id}`), api("options")]);
   // The server is always a play ahead. `shown` is the board as the announcer has
   // told it so far, and `matchup` is the board at the start of the present play:
   // its batter and pitcher stay up until the call is over.
@@ -426,7 +561,22 @@ async function game(id, onLeave) {
   const after = h("div", {});
   const earlier = h("h2", { hidden: true }, "Earlier");
 
-  const voice = h("input", { type: "checkbox", onchange: () => { if (!voice.checked) speechSynthesis.cancel(); } });
+  // Off for every game opened, because the announcer's voice costs money.
+  const reader = h("select", { "aria-label": "Read aloud", onchange: () => { hush(); if (reader.value === "announcer") openSound(); } },
+    option("", "Off", true),
+    "speechSynthesis" in window && option("browser", "Browser voice, free"),
+    canSpeak && option("announcer", `Computer-made announcer, ${SPEECH_COST}`));
+  let talking = null; // the voice now speaking
+  const hush = () => { talking?.stop(); talking = null; };
+  /** The summary of a half-inning, right after the AI has given the score itself. */
+  const summedUp = (entry, index) => entry.type === "half" && log[index - 1]?.state === "ai";
+  /** Start saying a log entry, in whichever voice is chosen. */
+  function say(entry, index) {
+    hush();
+    talking = reader.value === "announcer" ? announcerVoice(id, index, entry.text)
+      : browserVoice(`${entry.text} ${changeNote(entry)}`);
+    return talking;
+  }
   const listen = h("button", { type: "button", "aria-pressed": "false", onclick: () => setPlaying(!playing) }, "Listen");
   const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => {
     if (calling()) return skip();
@@ -440,7 +590,7 @@ async function game(id, onLeave) {
   const booth = h("div", { class: "announcer" }, h("label", {}, "Announcer", announcer));
   const boothNote = h("p", { class: "dim", role: "status" });
   const controls = h("div", { class: "controls" }, next, listen, half, end,
-    "speechSynthesis" in window && h("label", {}, voice, "Read aloud"));
+    (canSpeak || "speechSynthesis" in window) && h("label", {}, "Read aloud", reader));
 
   // One request at a time, whichever button, key or timer asked for it.
   let pending = Promise.resolve();
@@ -549,20 +699,24 @@ async function game(id, onLeave) {
       showBoard(board, rolls(entry));
     };
 
-    let speech = voice.checked && !turn.skip ? utter(`${entry.text} ${changeNote(entry)}`) : null;
+    const unsaid = reader.value && summedUp(entry, index); // shown at once, so nothing is heard twice
+    let speech = reader.value && !turn.skip && !unsaid ? say(entry, index) : null;
+    const patience = VOICE_START_MS[reader.value];
     const begun = performance.now();
-    const giveUp = begun + VOICE_START_MS + 3 * words.reduce((sum, word) => sum + wordMs(word), 0);
+    const giveUp = begun + (patience ?? 0) + 3 * words.reduce((sum, word) => sum + wordMs(word), 0);
     let due = begun + 300;
     let quiet = 0; // since when the voice has said nothing
-    while (!turn.skip && !left && !speech?.ended && (said < words.length || speech)) {
+    while (!turn.skip && !left && !unsaid && !speech?.ended && (said < words.length || speech)) {
       const time = performance.now();
-      quiet = speech?.started && !speechSynthesis.speaking ? quiet || time : 0;
-      if (speech && (speech.failed || time > giveUp || (quiet && time - quiet > 500)
-          || (!speech.started && time - begun > VOICE_START_MS))) {
-        if (!speech.failed) speechSynthesis.cancel();
+      quiet = speech?.started && !speech.speaking ? quiet || time : 0;
+      if (speech && (speech.failed || speech !== talking || time > giveUp || (quiet && time - quiet > 500)
+          || (!speech.started && time - begun > patience))) {
+        const why = speech.problem ?? (speech === talking && !speech.failed && speech.lost);
+        if (why) warn(why);
+        if (speech === talking) hush();
         speech = null; // turned off, stuck, or no voice after all: go on in silence
         due = time;
-      } else if (speech?.word) {
+      } else if (speech?.started && speech.timed) {
         sayTo(Math.min(speech.word, words.length)); // the voice says where it is
       } else if (speech && !speech.started) {
         due = time;
@@ -577,7 +731,7 @@ async function game(id, onLeave) {
       await sleep(40);
     }
     if (left) return;
-    if (speech && !speech.ended) speechSynthesis.cancel();
+    if (speech && !speech.ended) hush();
     sayTo(words.length);
     turn.entry = -1;
     redraw(index);
@@ -602,20 +756,6 @@ async function game(id, onLeave) {
     for (const until = Date.now() + ROLL_MS; !turn.hurry && !left && Date.now() < until;) await sleep(50);
     turn.over = false;
     drawControls();
-  }
-
-  function utter(text) {
-    const words = new SpeechSynthesisUtterance(text);
-    const speech = { words, started: false, ended: false, failed: false, word: 0 };
-    words.onstart = () => { speech.started = true; };
-    words.onend = () => { speech.ended = true; };
-    words.onerror = () => { speech.failed = true; };
-    words.onboundary = (event) => {
-      if (event.name !== "sentence") speech.word = text.slice(0, event.charIndex).split(/\s+/).filter(Boolean).length + 1;
-    };
-    speechSynthesis.cancel();
-    speechSynthesis.speak(words);
-    return speech;
   }
 
   /** A play or a steal: something the dice decided, unless it really happened. */
@@ -692,7 +832,7 @@ async function game(id, onLeave) {
   async function advance(until) {
     const jump = until !== "play";
     const lately = await change("advance", { until }, { spoken: !jump });
-    if (jump && voice.checked) readOut(lately.slice(-2));
+    if (jump && reader.value) readOut(lately.slice(-2));
   }
 
   /** Read out the end of a jump, which is on the screen already. */
@@ -700,7 +840,14 @@ async function game(id, onLeave) {
   async function readOut(entries) {
     const turn = ++latest;
     await called(entries);
-    if (turn === latest && !left && voice.checked) utter(entries.map((e) => `${e.text} ${changeNote(e)}`).join(" "));
+    for (const entry of entries) {
+      if (turn !== latest || left || !reader.value) return;
+      if (summedUp(entry, log.indexOf(entry))) continue;
+      const speech = say(entry, log.indexOf(entry));
+      const giveUp = Date.now() + VOICE_START_MS[reader.value];
+      while (speech === talking && !speech.ended && !speech.failed && (speech.started ? speech.speaking : Date.now() < giveUp)) await sleep(100);
+      if (speech.problem) return warn(speech.problem);
+    }
   }
 
   function setPlaying(on) {
@@ -917,7 +1064,7 @@ async function game(id, onLeave) {
   onLeave(() => {
     left = true;
     setPlaying(false);
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    hush();
     document.removeEventListener("keydown", onKey);
   });
 

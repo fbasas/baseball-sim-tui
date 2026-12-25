@@ -13,9 +13,11 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
+from itertools import chain
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple, Union
 
+from src.announcer.delivery import guess
 from src.announcer.facts import load_background
 from src.data.lahman import LahmanRepository
 from src.data.retro_games import RETROSHEET_NOTICE
@@ -55,6 +57,7 @@ from src.web.real_games import (
     long_date,
     occasion,
 )
+from src.web.speech import Speech
 from src.web.store import Store, StoreSession, new_id
 
 TeamPick = Tuple[str, int]  # (team_id, year)
@@ -74,6 +77,7 @@ class Service:
     def __init__(
         self, lahman_path: Path, retro_path: Path, data_dir: Path,
         make_booth=Booth.from_environment,
+        make_speech=Speech.from_environment,
     ) -> None:
         self._lahman_path = Path(lahman_path)
         self._retro_path = Path(retro_path)
@@ -81,6 +85,8 @@ class Service:
         self._era_norms = EraNorms(self._lahman_path)
         self.store = Store(Path(data_dir) / "app.sqlite")
         self.booth = make_booth(self.store, Path(data_dir) / "commentary.sqlite")
+        self.speech = make_speech(Path(data_dir) / "speech.sqlite")
+        self.booth.spoken = self.speech.open
         self._lock = threading.RLock()
         self._sim_slot = threading.Lock()
 
@@ -205,6 +211,24 @@ class Service:
         if any(call["state"] == "waiting" for call in calls.values()):
             self.booth.wake(game_id)  # in case the server restarted
         return {"calls": [{"entry": entry, **call} for entry, call in calls.items()]}
+
+    def speak(self, game_id: str, entry: int, text: str) -> Iterator[dict]:
+        """Say one line of the log aloud: see ``Speech.speak``.
+
+        ``text`` is the line on the listener's screen. If the AI's words have
+        replaced it since, saying them would not match, so nothing is said.
+        """
+        log = self.get_game(game_id)["log"]
+        if entry >= len(log) or log[entry]["text"] != text:
+            raise Conflict("That line has changed.")
+        line = log[entry]
+        with self.store.session() as db:
+            marks = db.call_marks(game_id, entry)
+        lively = line["tone"] in ("homer", "run") or line["type"] == "steal"
+        chunks = self.speech.speak(
+            game_id, text, marks or guess(text, line["told"], lively))
+        first = next(chunks)  # trouble at the start is an error, not an empty reply
+        return chain([first], chunks)
 
     def _require_booth(self, voice: Optional[str]) -> None:
         if voice and not self.booth.open:
