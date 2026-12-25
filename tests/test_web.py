@@ -25,9 +25,13 @@ from src.manager.heuristics import should_pull_pitcher  # noqa: E402
 from src.manager.view import PitcherView  # noqa: E402
 from src.season.rehydrate import ensure_manager  # noqa: E402
 from src.simulation.engine import SimulationEngine  # noqa: E402
+from src.simulation.game_state import BaseState  # noqa: E402
+from src.simulation.league_averages import get_league_averages  # noqa: E402
+from src.simulation.outcomes import AtBatOutcome  # noqa: E402
 from src.web import service as web_service  # noqa: E402
 from src.web.app import MAX_BODY_BYTES, LimitBody, create_app  # noqa: E402
-from src.web.game import UNKNOWN_REASON, WebGame, plain_reason  # noqa: E402
+from src.web.extremes import Extremes  # noqa: E402
+from src.web.game import UNKNOWN_REASON, WebGame, compare_size, plain_reason  # noqa: E402
 from tests.support.web_lahman import TEAMS, YEAR, build_web_lahman  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,12 +133,85 @@ def test_each_line_of_a_play_comes_with_the_board_as_it_stood(client):
                 assert [board["outs"], board["teams"]["away"]["runs"]] == \
                     [before["outs"], before["teams"]["away"]["runs"]]
                 assert line["facts"]["player_in"] in \
-                    {man["name"] for man in board["at_bat"].values()}
+                    {board["at_bat"][job]["name"] for job in ("batter", "pitcher")}
             elif last["type"] == "half":
                 turned = True
                 assert (board["outs"], game["outs"]) == (3, 0)
                 assert board["half"] == before["half"] != game["half"]
     assert turned
+
+
+def test_each_play_is_the_one_its_roll_gives_on_the_outcome_table_shown_before_it(client, monkeypatch):
+    real, rolled_on = SimulationEngine.simulate_at_bat, []
+
+    def spy(*args, **kwargs):
+        result = real(*args, **kwargs)
+        rolled_on.append([(row.low, row.high) for row in result.chart])
+        return result
+
+    monkeypatch.setattr(SimulationEngine, "simulate_at_bat", spy)
+    game, landed = new_game(client), set()
+    while not game["finished"]:
+        chart, game = game["at_bat"]["chart"], advance(client, game)
+        for line in game["log"]:
+            if line["type"] == "change":  # a new man, so a new table before the play
+                chart = line["board"]["at_bat"]["chart"]
+            elif line["type"] == "play":
+                facts = line["facts"]
+                assert [(r["low"], r["high"]) for r in chart] == rolled_on[-1]
+                row = next(r for r in chart if r["low"] <= facts["roll"] < r["high"])
+                assert row["name"] == facts["landed"]
+                landed.add((row["name"], facts["outcome"]))
+    assert {("Single", "SINGLE"), ("Ground out", "GROUNDOUT"), ("Walk", "WALK"),
+            ("Strikeout", "STRIKEOUT_SWINGING")} <= landed
+
+
+def test_the_outcome_table_says_what_is_unusual_for_the_era(client):
+    at_bat = new_game(client)["at_bat"]
+    assert at_bat["chart_era"] == str(YEAR)
+    assert sum(row["normal"] for row in at_bat["chart"]) == 1000
+    averages = get_league_averages(YEAR)
+    normal = {row["name"]: row["normal"] for row in at_bat["chart"]}
+    assert abs(normal["Home run"] - 1000 * averages["home_run"]) <= 1
+    assert abs(normal["Walk"] - 1000 * averages["walk"]) <= 1
+    for row in at_bat["chart"]:
+        assert row["size"] == compare_size(row["high"] - row["low"], row["normal"])
+
+
+def test_extreme_ranges_are_the_rarest_one_percent_at_each_end(lahman):
+    extremes, base, sim = Extremes(lahman), BaseState(first="r1"), SimulationEngine()
+    limits = extremes.limits(YEAR, YEAR, base, 0)
+    charts = [sim.chart_from(probs, YEAR, YEAR, base, 0)
+              for probs in extremes._matchups[YEAR, YEAR]]
+    assert len(charts) == 4000
+    for rows in zip(*charts):
+        least, most = limits[rows[0].outcome]
+        widths = [row.high - row.low for row in rows]
+        assert sum(width < least for width in widths) <= 40
+        assert sum(width > most for width in widths) <= 40
+    # A pair of outs away from a double play is a different table.
+    assert limits[AtBatOutcome.GIDP][1] > 0
+    assert extremes.limits(YEAR, YEAR, base, 2)[AtBatOutcome.GIDP] == (0, 0)
+    assert Extremes(lahman).limits(YEAR, YEAR, base, 0) == limits  # after a restart too
+
+
+def test_extreme_ranges_are_marked_on_the_screen(client, monkeypatch):
+    game = new_game(client)
+    assert not any(row["extreme"] for row in game["at_bat"]["chart"])  # all ordinary men
+    monkeypatch.setattr(Extremes, "limits", lambda *_: {AtBatOutcome.SINGLE: (900, 950)})
+    monkeypatch.setattr("src.web.game.compare_size", lambda *_: "smaller")
+    assert [row["name"] for row in ok(client.get(f"/api/games/{game['id']}"))["at_bat"]["chart"]
+            if row["extreme"]] == ["Single"]
+
+
+@pytest.mark.parametrize("size, normal, expected", [
+    (70, 10, "bigger"), (6, 13, "smaller"), (155, 145, "same"),
+    (0, 5, "smaller"), (5, 0, "bigger"), (0, 0, "same"),
+    (4, 2, "same"),  # double, but only two rolls
+    (115, 100, "bigger"), (114, 100, "same"), (87, 100, "same"), (86, 100, "smaller"),
+])
+def test_which_ranges_count_as_unusual(size, normal, expected):
+    assert compare_size(size, normal) == expected
 
 
 def test_a_jump_sends_no_boards_in_between(client):

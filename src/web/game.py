@@ -7,7 +7,7 @@ within a single request.
 """
 
 import dataclasses
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.announcer import GameReporter, fallback
 from src.announcer.reveal import told_after
@@ -42,8 +42,10 @@ from src.game.positions import Position, position_to_abbrev
 from src.game.state import GameState, InningHalf
 from src.game.substitutions import SubstitutionManager, SubstitutionType
 from src.game.team import Lineup, Team
+from src.simulation.outcomes import AtBatOutcome
 from src.web.announcer import Announcer, TemplateAnnouncer
 from src.web.errors import Conflict, WebError
+from src.web.extremes import Extremes
 
 DOC_VERSION = 1
 SIDES = ("away", "home")
@@ -112,6 +114,40 @@ def season_pitching(stats: Optional[PitchingStats]) -> dict:
     }
 
 
+# The rows of an outcome chart, as the screen names them.
+_CHART_NAMES = {
+    AtBatOutcome.HOME_RUN: "Home run",
+    AtBatOutcome.TRIPLE: "Triple",
+    AtBatOutcome.DOUBLE: "Double",
+    AtBatOutcome.SINGLE: "Single",
+    AtBatOutcome.WALK: "Walk",
+    AtBatOutcome.HIT_BY_PITCH: "Hit by pitch",
+    AtBatOutcome.REACHED_ON_ERROR: "Error",
+    AtBatOutcome.STRIKEOUT_SWINGING: "Strikeout",
+    AtBatOutcome.GROUNDOUT: "Ground out",
+    AtBatOutcome.FLYOUT: "Fly out",
+    AtBatOutcome.LINEOUT: "Line out",
+    AtBatOutcome.POPUP: "Pop out",
+    AtBatOutcome.GIDP: "Double play",
+    AtBatOutcome.SACRIFICE_FLY: "Sac fly",
+}
+
+
+# A range this many times its normal size, or the inverse, is marked on the screen.
+# A few rolls either way are never worth a mark, however rare the result.
+_UNUSUAL, _FEW_ROLLS = 1.15, 3
+
+
+def compare_size(size: int, normal: int) -> str:
+    """Whether a range is "bigger" or "smaller" than normal, or about the "same"."""
+    if abs(size - normal) >= _FEW_ROLLS:
+        if size >= normal * _UNUSUAL:
+            return "bigger"
+        if size * _UNUSUAL <= normal:
+            return "smaller"
+    return "same"
+
+
 UNKNOWN_REASON = "due to come out"
 
 
@@ -170,6 +206,7 @@ class WebGame:
         # play by play: the screen must not get ahead of the announcer.
         self.boards: Dict[int, dict] = {}
         self._following = False
+        self.extremes: Optional[Extremes] = None  # set to mark extreme ranges
         # Running counts for the announcer; reset as the comments below say.
         self.retired_in_a_row = 0  # by the current pitchers' side
         self.half_hits = 0  # this half-inning
@@ -343,16 +380,10 @@ class WebGame:
         side = self.batting_side
         batting, pitching = self.teams[side], self.teams[self.fielding_side]
         slot = batting.lineup.get_batter(state.current_batting_index)
-        pitcher_id, pitcher_stats = resolve_pitcher_stats(state, pitching)
+        pitcher_id = self._pitcher(self.fielding_side)
 
-        result = self.engine.sim.simulate_at_bat(
-            slot.batting_stats,
-            pitcher_stats,
-            state.base_state,
-            year=slot.batting_stats.year,
-            park_factor=self.teams["home"].info.park_factor_batting,
-            outs=state.outs,
-        )
+        players, situation = self._matchup()
+        result = self.engine.sim.simulate_at_bat(*players, **situation)
         after = self.engine._apply_result(state, result)
         over = check_game_complete(after)
         walkoff = over and side == "home" and after.outs < 3
@@ -394,6 +425,9 @@ class WebGame:
         self._say(
             "play", text, tone, moment,
             outcome=result.outcome.name,
+            roll=result.roll,
+            landed=next(_CHART_NAMES[row.outcome] for row in result.chart
+                        if row.low <= result.roll < row.high),
             batter_id=slot.player_id,
             batter=full_name(batting, slot.player_id),
             pitcher_id=pitcher_id,
@@ -407,6 +441,44 @@ class WebGame:
             self._finish()
         elif after.outs >= 3:
             self._end_half()
+
+    def _matchup(self) -> Tuple[tuple, Dict[str, Any]]:
+        """The engine's arguments for the next plate appearance."""
+        state = self.state
+        slot = self.teams[self.batting_side].lineup.get_batter(state.current_batting_index)
+        _, pitcher_stats = resolve_pitcher_stats(state, self.teams[self.fielding_side])
+        return (slot.batting_stats, pitcher_stats, state.base_state), {
+            "year": slot.batting_stats.year,
+            "park_factor": self.teams["home"].info.park_factor_batting,
+            "outs": state.outs,
+        }
+
+    def _chart(self) -> List[dict]:
+        """The chart the next plate appearance will be rolled on.
+
+        ``normal`` is how many rolls the result gets in an average at-bat of the
+        era, ``size`` how this one compares, and ``extreme`` whether hardly any
+        at-bat of the era has it so wide or so narrow.
+        """
+        players, situation = self._matchup()
+        _, pitcher_stats, base_state = players
+        sim = self.engine.sim
+        normal = sim.normal_chart(
+            situation["year"], pitcher_stats.year, base_state, situation["outs"])
+        limits = self.extremes.limits(
+            situation["year"], pitcher_stats.year, base_state, situation["outs"]
+        ) if self.extremes else {}
+        rows = []
+        for row, usual in zip(sim.outcome_chart(*players, **situation), normal):
+            width = row.high - row.low
+            least, most = limits.get(row.outcome, (width, width))
+            size = compare_size(width, usual.high - usual.low)
+            rows.append({
+                "name": _CHART_NAMES[row.outcome], "low": row.low, "high": row.high,
+                "normal": usual.high - usual.low, "size": size,
+                "extreme": size != "same" and not least <= width <= most,
+            })
+        return rows
 
     def _end_half(self) -> None:
         state = self.state
@@ -640,6 +712,9 @@ class WebGame:
                     **self._condition(self.fielding_side),
                     **season_pitching(pitching.pitching_stats.get(pitcher)),
                 },
+                "chart": self._chart(),
+                "chart_era": " and ".join(  # whose average is "normal"
+                    str(year) for year in sorted({t.info.year for t in self.teams.values()})),
             }
         runners = state.base_state
         return {
