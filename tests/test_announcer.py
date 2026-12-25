@@ -1,5 +1,6 @@
 """The AI radio announcer: facts, checking, saving and falling back."""
 
+import dataclasses
 import re
 import sqlite3
 import time
@@ -788,6 +789,113 @@ def test_an_announcer_who_joins_brings_up_the_batter_himself():
     reporter._up = ("away", "b1")
     reporter.start(GameState())
     assert reporter._up is None
+
+
+@pytest.mark.parametrize("lead_in", [
+    "The pitch...", "Newcombe delivers...", "Newcombe winds and throws...", "Here comes the pitch...",
+    "Newcombe comes to the plate...", "Here's the windup, and the pitch to Gehrig..."])
+def test_a_few_words_may_lead_into_the_pitch(lead_in):
+    assert problems(f"Here's Gehrig. {lead_in} He grounds it to Reese, over to first. Two down.", due="Meusel", **TO_REESE) == []
+
+
+@pytest.mark.parametrize("text", [
+    "Newcombe winds and throws... Gehrig grounds one, Newcombe fields it, over to first. Two down.",
+    "The pitch... Gehrig hits it back to Newcombe, a ground ball. Two down.",
+    "Newcombe throws... Gehrig hits it on the ground, and Newcombe makes the play. Two down.",
+    "The pitch to Lazzeri... Gehrig grounds it to Reese. Two down.",
+    "Reese delivers... Gehrig grounds it to Reese. Two down.",
+    "The two-two pitch... Gehrig grounds it to Reese. Two down.",
+])
+def test_a_lead_in_excuses_nothing_else(text):
+    last_names = {n: n for n in ("Gehrig", "Newcombe", "Ruth", "Lazzeri", "Reese")}
+    assert problems(text, last_names=last_names, **TO_REESE)
+
+
+TOP_THREE = dict(first_of_half=True, bases_before=[None] * 3, bases_after=[None] * 3, outs_before=0, outs_after=1, due="Meusel",
+                 coming_up=["Gehrig", "Meusel", "Lazzeri"], last_names={n: n for n in ("Gehrig", "Meusel", "Lazzeri", "Newcombe")})
+
+
+@pytest.mark.parametrize("setup, fine", [
+    ("Due up for the Yankees: Gehrig, Meusel and Lazzeri.", True),
+    ("Gehrig leads off, with Meusel and Lazzeri to follow.", True),
+    ("Gehrig leads off for the Yankees. Meusel and Lazzeri come after him.", True),
+    ("Gehrig leads off, Meusel is on deck, and Lazzeri is in the hole.", True),
+    ("Newcombe will face Gehrig, Meusel and Lazzeri.", True),
+    ("With Meusel on deck, Gehrig leads off.", True),
+    ("With Meusel and Lazzeri to follow, here's Gehrig to lead off.", True),
+    ("Gehrig leads off, and Snider is playing him deep.", True),
+    ("Ruth ended the last inning, so it's Gehrig, Meusel and Lazzeri.", True),
+    ("It'll be Gehrig, Meusel and Ruth.", False),
+    ("Gehrig leads off, with Meusel and Snider to follow.", False),
+    ("Gehrig leads off, Meusel is on deck, and Ruth is in the hole.", False),
+    ("Gehrig, Meusel and Lazzeri for the Dodgers.", False),
+    ("Due up for the Dodgers: Gehrig, Meusel and Lazzeri.", False),
+    ("Gehrig leads off, with Lazzeri and Meusel to follow.", False),
+    ("Gehrig, Meusel and Ruth are due up.", False),
+    ("Gehrig leads off, then Lazzeri.", False),
+    ("Meusel and Lazzeri are due up.", False),
+])
+def test_the_hitters_who_open_a_half_inning_are_named_in_order(setup, fine):
+    assert (problems(f"{setup} The pitch... Gehrig grounds out. One down.", **TOP_THREE) == []) == fine
+
+
+def test_a_list_of_hitters_is_judged_only_up_to_the_result():
+    m = {**TOP_THREE, "outcome": "STRIKEOUT_SWINGING", "what": "Gehrig struck out swinging."}
+    assert problems("Here comes Meusel, swing and a miss, strike three, and Gehrig is gone. One down.", **m)
+
+
+def test_a_hitter_may_share_his_name_with_a_club_or_the_pitcher():
+    clubs = ["Boston Red Sox", "Chicago White Sox"]
+    names = {**{n: n for n in ("Allen", "White", "Bill Wood", "Smoky Wood")}, "Bill Wood": "Wood", "Smoky Wood": "Wood"}
+    m = {**TOP_THREE, "teams": clubs, "batting_team": clubs[1], "fielding_team": clubs[0], "due": "White",
+         "batter": "Allen", "batter_last": "Allen", "what": "Allen grounded out.", "pitcher": "Smoky Wood", "pitcher_last": "Wood",
+         "coming_up": ["Allen", "White", "Bill Wood"], "last_names": names}
+    said = " The pitch... Allen grounds out. One down."
+    assert problems("The White Sox come to bat, and Allen leads off." + said, **m) == []
+    assert problems("Due up for the White Sox: Allen, White and Bill Wood." + said, **m) == []
+    assert problems("Allen leads off, with Bill Wood and White to follow." + said, **m)
+    line = fallback.call(play(**m), "a")
+    assert "Bill Wood" in line and problems(line, **m) == []
+
+
+def test_the_first_call_of_a_half_inning_may_run_longer():
+    words = "He grounds out. " + "The crowd settles in. " * 14 + "One down."
+    text = "Gehrig leads off. " + words
+    assert 55 < len(text.split()) <= 70
+    assert not any("Too long" in p for p in problems(text, **TOP_THREE))
+    assert any("Too long" in p for p in problems(text))
+
+
+def test_the_prompt_asks_for_a_lead_in_and_the_first_hitters():
+    from src.announcer.styles import STYLES, system_prompt
+
+    prompt = system_prompt(STYLES["storyteller"])
+    assert "LEAD INTO THE PITCH on every play" in prompt and "the hitters listed, by name and in order" in prompt
+
+
+def test_the_facts_list_the_first_three_hitters_of_a_half_inning():
+    from src.announcer.facts import GameReporter
+    from src.game.state import GameState
+    from tests.test_steals import make_team
+
+    reporter = GameReporter(make_team("b"), make_team("h", ("q1",)))
+    before = GameState()
+    out = SimpleNamespace(outcome=O.GROUNDOUT, runs_scored=0, advancement=SimpleNamespace(runners_scored=[]))
+    first = reporter.play(before, out, dataclasses.replace(before, outs=1), "b8", "q1")
+    assert len(first["coming_up"]) == 3 and first["coming_up"][0] == first["batter"] and first["coming_up"][1] == first["due"]
+    assert "hitters, in order: " + ", ".join(first["coming_up"]) in render(first)
+    after = dataclasses.replace(before, outs=1)
+    assert reporter.play(after, out, dataclasses.replace(before, outs=2), "b0", "q1")["coming_up"] == []
+
+
+def test_every_canned_line_leads_into_the_pitch():
+    for seed in "abcdefgh":
+        for changes in ({"new_batter": True}, {"new_batter": False}, TOP_THREE):
+            m = play(**changes)
+            line = fallback.call(m, seed)
+            assert re.search(r"(?:pitch|delivers|deals)\.\.\. ", line)
+            assert checker.check(line, m, checker.Known(INTRO, m)) == []
+    assert "Meusel and Lazzeri" in line
 
 
 def test_the_facts_say_when_a_batter_needs_bringing_up():

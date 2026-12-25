@@ -149,6 +149,8 @@ def _runs_told(t: str, m: Dict[str, Any], names: Dict[str, List[int]], result: i
     """Where the last of the runs is in."""
     runs, home = m["runs"], []
     for hit in re.finditer(_RUN_IN, t):
+        if hit.end() < result and "home" in hit.group():
+            continue  # "Hoyt comes home with the pitch"
         if not _NOT_NOW.search(t[:hit.start()]):
             home.append(hit.end())
     counted = home[runs - 1] if len(home) >= runs else None

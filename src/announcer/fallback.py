@@ -55,9 +55,11 @@ def _setup(m: Moment, rng: random.Random) -> str:
     """Brings up a new batter, with a space after, or nothing if he is up already."""
     if m.get("first_of_half"):
         team = m["batting_team"]
+        then = " and ".join(m.get("coming_up", [])[1:])
+        then = f", then {then}" if then else ""
         return rng.choice([
-            f"{m['half'].capitalize()} of the {ordinal(m['inning'])}, {team} batting. {m['batter']} leads off. ",
-            f"{m['pitcher']} on the mound in the {m['half']} of the {ordinal(m['inning'])}. {m['batter']} leads off for {team}. ",
+            f"{m['half'].capitalize()} of the {ordinal(m['inning'])}, {team} batting. {m['batter']} leads off{then}. ",
+            f"{m['pitcher']} on the mound in the {m['half']} of the {ordinal(m['inning'])}. {m['batter']} leads off for {team}{then}. ",
         ])
     if not m.get("new_batter", True):
         return ""
@@ -66,6 +68,11 @@ def _setup(m: Moment, rng: random.Random) -> str:
         f"{m['batter']} is up next. ", f"Here's {m['batter']}. ", f"Now {m['batter']} steps in. ",
         f"{outs}, and {m['batter']} is up. ",
     ])
+
+
+def _lead_in(m: Moment, rng: random.Random) -> str:
+    """Says that the ball is on its way, with a space after."""
+    return rng.choice(["The pitch... ", "Here's the pitch... ", f"{m['pitcher']} delivers... ", f"{m['pitcher']} deals... "])
 
 
 def call(m: Moment, seed: str) -> str:
@@ -96,7 +103,7 @@ def call(m: Moment, seed: str) -> str:
             return f"Pitching change for {m['team']}: {m['in']} comes in for {m['out']}."
         return f"{m['in']} will bat for {m['out']}."
 
-    setup = _setup(m, rng)
+    setup, lead_in = _setup(m, rng), _lead_in(m, rng)
     who = ""
     if m["fielder"] in _SPOTS and m["outcome"] in _FIELDED:
         spot = _SPOTS[m["fielder"]]
@@ -108,13 +115,17 @@ def call(m: Moment, seed: str) -> str:
     known = checker.Known(m)
     rng.shuffle(options)
     for option in options:
-        # "Here's Ruth. He singles!": the setup has just named him.
-        named = "He" + option[len("{batter}"):] if setup and option.startswith("{batter} ") else option
-        text = setup + named.format(batter=m["batter"], pitcher=m["pitcher"], who=who)
+        if option.startswith("He ") and m["pitcher"] in lead_in:
+            continue  # he would be the pitcher
+        # "Here's Ruth. The pitch... He singles!": the setup has just named him, and
+        # nobody has been named since.
+        just_named = setup and m["pitcher"] not in lead_in and len(m.get("coming_up", [])) < 2
+        named = "He" + option[len("{batter}"):] if just_named and option.startswith("{batter} ") else option
+        text = setup + lead_in + named.format(batter=m["batter"], pitcher=m["pitcher"], who=who)
         if m["runs"]:
             text += f" {_score(m['teams'], m['score_after'])}."
         if m["game_over"]:
             text += " And that's the ball game." + ("" if m["runs"] else f" {_score(m['teams'], m['score_after'])}.")
         if not checker.check(text, m, known):
             return text
-    return setup + _plain(m)
+    return setup + lead_in + _plain(m)

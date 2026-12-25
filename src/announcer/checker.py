@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 # Part of every saved call's key: bump it when a rule changes, so that calls
 # accepted by older rules are not replayed.
-CHECKER_VERSION = 9
+CHECKER_VERSION = 11
 
 Moment = Dict[str, Any]
 
@@ -201,8 +201,8 @@ _POSITION = {
     "3B": "third baseman", "SS": "short(?:stop)?", "LF": "left fielder",
     "CF": "center fielder", "RF": "right fielder",
 }
-_COUNT = r"\b(?:full count|payoff pitch|on (?:three|four|five|six|seven|eight|nine|ten|\d+) (?:straight )?pitches|first pitch\b|(?:two|three)-(?:and-)?(?:nothing|one|two) (?:pitch|count)|(?:oh|nothing)[- ]and[- ](?:one|two)|(?:one|two|three)[- ]and[- ](?:oh|nothing|one|two))\b"
-_PITCH = r"\b(?:fastball|curveball|curve|slider|change-?up|knuckle(?:ball|r)|sinker|cutter|splitter|spitball|screwball|forkball|miles an hour|mph)\b"
+_COUNT = r"\b(?:the (?:oh|one|two|three|[0-3])-(?:oh|one|two|[0-2])(?=\.\.\.| (?:pitch|delivery|offering))|(?:second|third|fourth|fifth|sixth) pitch\b(?! of the (?:game|day))|full count|payoff pitch|on (?:three|four|five|six|seven|eight|nine|ten|\d+) (?:straight )?pitches|first pitch\b|(?:two|three)-(?:and-)?(?:nothing|one|two) (?:pitch|count)|(?:oh|nothing)[- ]and[- ](?:one|two)|(?:one|two|three)[- ]and[- ](?:oh|nothing|one|two))\b"
+_PITCH = r"\b(?:fastball|breaking ball|curveball|curve|slider|change-?up|knuckle(?:ball|r)|sinker|cutter|splitter|spitball|screwball|forkball|miles an hour|mph)\b"
 _OVER = r"\bball ?game is over|\bgame is over|\bgame's over|\bball ?game!|(?:^|[.!?,] )(?:and )?ball ?game(?=[.!?]|$)|\bwalk-?off|\bthat's the ball ?game|\bwins? it\b|\bfinal score"
 _NEXT = r"\bbrings? up\b|\bhere comes?\b|\b(?:is|\w's) next\b|\b(?:coming|comes) (?:up(?! with| empty| short| big| throwing)|to (?:bat|the plate))\b|\bon deck\b|\bdue up\b|\bup next\b|\bnext (?:up|batter|man)\b"
 
@@ -299,6 +299,7 @@ class Known:
         self.owned: Dict[str, Set[str]] = {}  # number -> surnames it belongs to
         self.people: Set[str] = set()
         self.positions: Set[Tuple[str, str]] = set()  # (surname, "SS"), of the men who started
+        self.sides: Dict[str, Set[int]] = {}  # surname -> 0 if he is with the away team, 1 if the home team
         self.stole: Set[str] = set()   # surnames of men who have stolen a base today
         self.nabbed: Set[str] = set()  # and of men caught at it
         for m in moments:
@@ -309,13 +310,15 @@ class Known:
 
         owned_lines: List[Tuple[str, str]] = []  # (surname, text about them)
         if m["kind"] == "intro":
-            for side in m["cast"].values():
+            for i, side in enumerate((m["cast"]["away"], m["cast"]["home"])):
                 for who, line in side["people"]:
+                    self.sides.setdefault(normalize(who), set()).add(i)
                     owned_lines.append((who, line))
                     if plays := re.search(r", ([A-Z0-9]{1,2});", line):
                         self.positions.add((normalize(who), plays.group(1)))
         elif m["kind"] == "substitution":
             owned_lines.append((m["in_last"], m["about"]))
+            self.sides.setdefault(normalize(m["in_last"]), set()).add(m["teams"].index(m["team"]))
         elif m["kind"] == "steal":
             (self.stole if m["safe"] else self.nabbed).add(normalize(m["runner_last"]))
         for who, line in owned_lines:
@@ -681,6 +684,10 @@ def _check_where(t: str, m: Moment, known: Known, result_at: int = 0) -> List[st
     problems = []
     location, fielder = m["hit_location"], m["fielder"]
     for hit in re.finditer(_LOCATION, t):
+        third = m.get("coming_up", [])[2:]
+        if hit.end() <= result_at and "the hole" in hit.group() and third and re.search(
+                rf"(?<![\w-]){re.escape(normalize(m['last_names'].get(third[0], third[0])))},?(?: is)?(?: in)? ?$", t[:hit.start()]):
+            continue  # in line to bat
         if not location:
             problems.append(f'The hit location is not known, so drop "{hit.group()}".')
         elif not _areas(hit.group()) <= _areas(location) | ({"corner"} if "line" in location else set()):
@@ -688,6 +695,10 @@ def _check_where(t: str, m: Moment, known: Known, result_at: int = 0) -> List[st
     if re.search(r"\bpulls? (?:it|one|that)\b(?! in\b)|\bpulled\b|opposite[- ]field|the other way", t):
         problems.append("Do not say the ball was pulled or hit the other way.")
 
+    # "Hoyt throws... Ruth grounds to short": that throw is the pitch.
+    pitcher, batter = (re.escape(normalize(m[k])) for k in ("pitcher_last", "batter_last"))
+    t = re.sub(rf"\b{pitcher} (?:\w+ (?:and )?){{0,2}}throws(?=[.,]| and\b| to (?:the plate|him|{batter})\b)",
+               lambda at: " " * len(at.group()) if at.end() <= result_at else at.group(), t)
     who = normalize(m.get("fielder_last") or "")
     for person in known.people - {who, normalize(m["pitcher_last"]) if fielder == "P" else who}:
         name = rf"{re.escape(person)}(?![\w-])"
@@ -722,6 +733,8 @@ def _check_next(t: str, m: Moment, known: Known, result_at: int = 0) -> List[str
     """"That brings up Ruth" must name the man the facts say is due up, or, when
     it is said before the result, the man at bat."""
     due = m.get("due")
+    if result_at and (problems := _check_pitcher(t[:result_at], m, known) or _check_order(t[:result_at], m, known)):
+        return problems
     if result_at and (problems := _check_leadoff(t[:result_at], m, known) + _check_on_deck(t[:result_at], m, known)):
         return problems[:1]
     at = 0  # where the sentence starts
@@ -730,7 +743,7 @@ def _check_next(t: str, m: Moment, known: Known, result_at: int = 0) -> List[str
         cues = _claims(_NEXT, sentence)
         early = [c for c in cues if start + c.start() < result_at]
         for cue in early:
-            if problem := _wrong_man_up(cue, sentence, t[:start + cue.start()], m, known):
+            if problem := _wrong_man_up(cue, sentence, t[:start + cue.start()], m, known, result_at - start):
                 return [problem]
         cues = [c for c in cues if c not in early]
         if not cues:
@@ -747,18 +760,101 @@ def _check_next(t: str, m: Moment, known: Known, result_at: int = 0) -> List[str
     return []
 
 
-def _players_in(t: str, m: Moment, known: Known) -> List[Tuple[int, int, str]]:
+def _players_in(t: str, m: Moment, known: Known, due: Iterable[str] = ()) -> List[Tuple[int, int, str]]:
     """(start, end, surname) of each player named in ``t``, in order, but not the
     pitcher, who is only ever faced."""
     people = known.people | {normalize(n) for n in m["last_names"].values()} | {normalize(m["batter_last"])}
-    people -= {normalize(m.get("pitcher_last") or "")} - {normalize(m["batter_last"])}
+    people -= {normalize(m.get("pitcher_last") or "")} - {normalize(m["batter_last"]), *due}
     return sorted((hit.start(), hit.end(), p) for p in people
                   for hit in re.finditer(rf"(?<![\w-]){re.escape(p)}(?![\w-])", t))
 
 
-def _wrong_man_up(cue: "re.Match", sentence: str, before: str, m: Moment, known: Known) -> Optional[str]:
+# What brings in a list of hitters: "due up", "Ruth and Gehrig to follow".
+_IN_ORDER = _NEXT + r"|\bto follow\b|\bfollow(?:s|ed by|ing)?\b|\bthen\b|\bbehind (?:him|them)\b|\bafter (?:him|that)\b|\bto come\b|\bwill (?:bat|hit)\b|\bscheduled\b|\blead(?:s|ing)? off\b|\bup first\b"
+
+
+def _hitters_listed(sentence: str, m: Moment, known: Known) -> List[str]:
+    """The hitters a sentence lists as coming up in this new half-inning, if it does."""
+    if not m.get("first_of_half") or not m.get("coming_up"):
+        return []
+    clubs = [re.sub(r"^\d{4} ", "", normalize(team)).split() for team in m["teams"]]
+    for name in sorted((" ".join(words[i:]) for words in clubs for i in range(len(words))), key=len, reverse=True):
+        # Bill White is not in "Chicago White Sox"
+        sentence = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", lambda at: "-" * len(at.group()), sentence)
+    due = [normalize(m["last_names"].get(p, p)) for p in m["coming_up"]]
+    players = []
+    for player in _players_in(sentence, m, known, due):
+        if players and (player[0] < players[-1][1] or sentence[players[-1][1]:player[0]] == " "):
+            if player[1] <= players[-1][1]:
+                continue
+            players.pop()  # "Van Slyke" is not Slyke, nor "Frank Thomas" Frank
+        players.append(player)
+
+    rows: List[List[Tuple[int, int, str]]] = []  # men named one after another
+    for player in players:
+        if player[2] not in due and (re.match(r" (?:was|made|\w+ed)\b", sentence[player[1]:])
+                                     or re.search(r"\b(?:got|retired|walked|fanned|struck out) $", sentence[:player[0]])):
+            continue  # "Koenig ended the last inning, so it's Combs"
+        between = sentence[rows[-1][-1][1]:player[0]] if rows else ""
+        if rows and re.fullmatch(r"(?:,|,? and|,? then|,? and then) (?:\w+ )?", between):
+            rows[-1].append(player)
+        else:
+            rows.append([player])
+    batting = m["teams"].index(m["batting_team"])
+    names = list(dict.fromkeys(
+        who for row in rows for start, _, who in row
+        if len(row) > 1 or who in due or batting in known.sides.get(who, {batting})
+        or re.search(r"\b(?:then|followed by) (?:\w+ )?$", sentence[:start])))  # "Hodges leads off, and Ruth is in right"
+    if len(names) < 2 or not (any(len(row) > 2 for row in rows) or re.search(_IN_ORDER, sentence)):
+        return []
+    batter = due[0]
+    if batter in names[1:]:  # "with Ruth and Gehrig to follow, Combs leads off"
+        first = next(start for start, _, who in players if who == batter)
+        if re.search(r"\b(?:on deck|in the hole|to follow|waits?|waiting|behind)\b", sentence[:first]):
+            at = names.index(batter)
+            names = [batter, *names[:at], *names[at + 1:]]
+    pitcher = normalize(m.get("pitcher_last") or "")
+    if pitcher in names and pitcher != batter and not _in_order(names, due) and not any(
+            len(row) > 1 and pitcher in (who for _, _, who in row) for row in rows):
+        names.remove(pitcher)  # he shares his name with a hitter who is due, and is spoken of alone
+    return names
+
+
+def _in_order(names: List[str], due: List[str]) -> bool:
+    return any(names == due[i:i + len(names)] for i in range(len(due)))
+
+
+def _check_pitcher(t: str, m: Moment, known: Known) -> List[str]:
+    """"Hoyt delivers" must name the man who is pitching."""
+    for who in known.people - {normalize(m.get("pitcher_last") or "")}:
+        if re.search(rf"(?<![\w-]){re.escape(who)} (?:delivers|deals|winds|rocks|goes into (?:his|the) wind-?up)\b", t):
+            return [f"{m['pitcher']} is pitching."]
+        if who != normalize(m["batter_last"]) and re.search(rf"\bpitch(?:es)? to {re.escape(who)}(?![\w-])", t):
+            return [f"{m['batter']} is the man at bat."]
+    return []
+
+
+def _check_order(t: str, m: Moment, known: Known) -> List[str]:
+    """The hitters named to open a half-inning are the ones due up, in order."""
+    due = [normalize(m["last_names"].get(p, p)) for p in m.get("coming_up", [])]
+    so_far = ""
+    for sentence in re.split(r"(?<=[^\d])[.!?;](?=\s|$)", t):
+        so_far += sentence
+        listed = _hitters_listed(sentence, m, known)
+        if listed and (not _in_order(listed, due) or not _said(m["batter_last"], so_far)):
+            return [f"The hitters due up are {', '.join(m['coming_up'])}, in that order."]
+    return []
+
+
+def _wrong_man_up(cue: "re.Match", sentence: str, before: str, m: Moment, known: Known, setup: int) -> Optional[str]:
     """What is wrong with one "here comes", "on deck" or the like, said before the
-    result. ``before`` is all of the call up to it."""
+    result. ``before`` is all of the call up to it, and the first ``setup`` letters
+    of ``sentence`` come before the result."""
+    if _hitters_listed(sentence[:setup], m, known):
+        return None  # judged by _check_order
+    pitcher = normalize(m.get("pitcher_last") or "")
+    if pitcher and re.search(rf"(?<![\w-]){re.escape(pitcher)} $", before) and cue.group() == "comes to the plate":
+        return None  # with the pitch
     batter, due = normalize(m["batter_last"]), m.get("due")
     due_last = normalize(m["last_names"].get(due, due)) if due else None
     said = cue.group()
@@ -798,8 +894,13 @@ def _check_leadoff(t: str, m: Moment, known: Known) -> List[str]:
     """A new half-inning is opened by the man at bat, for the team that bats."""
     if not m.get("first_of_half"):
         return []
-    for _, end, i in _Teams(m["teams"]).mentions(t):
+    for start, end, i in _Teams(m["teams"]).mentions(t):
         if m["teams"][i] != m["batting_team"] and re.match(r" (?:(?:are|now|will) )*(?:com(?:e|es|ing) (?:up|to bat)|batting|bat)\b", t[end:]):
+            return [f"{m['batting_team']} are batting."]
+        hitters = "|".join(re.escape(normalize(m["last_names"].get(p, p))) for p in m.get("coming_up", [])) or "$^"
+        if m["teams"][i] != m["batting_team"] and (
+                re.search(rf"\b(?:(?:due|coming) up|{hitters}),? for (?:the )?$", t[:start])
+                or re.match(rf" (?:will )?(?:sends?|have|has|brings?) (?:up )?(?:\w+ )?(?:{hitters})\b", t[end:])):
             return [f"{m['batting_team']} are batting."]
     batter = normalize(m["batter_last"])
     opens = r",? (?:who )?(?:is |will be |to )?(?:leads? (?:it |things |them )?off|leading (?:it |things |them )?off|up first|first up|the leadoff man)\b"
@@ -814,10 +915,12 @@ def _check_on_deck(t: str, m: Moment, known: Known) -> List[str]:
     due = m.get("due")
     for start, end, who in _players_in(t, m, known):
         if re.search(r"(?:,|\bwith|\band) $", t[:start]) and re.match(r" (?:next|to follow|on deck)(?=[,.!]|$)", t[end:]):
+            fine = {normalize(m["last_names"].get(p, p)) for p in (due, *m.get("coming_up", [])) if p}  # for their order, see _check_order
+            if who in fine | {normalize(m["batter_last"])}:
+                continue
             if due is None:
                 return ["Do not say who bats next; it was not given."]
-            if who not in (normalize(m["last_names"].get(due, due)), normalize(m["batter_last"])):
-                return [f"{due} bats next."]
+            return [f"{due} bats next."]
     return []
 
 
@@ -1157,6 +1260,8 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
     limit = {"routine": 55, "notable": 95, "big": 140}[m["weight"]]
     if m["kind"] in ("intro", "signoff"):
         limit = 190
+    elif m.get("first_of_half"):
+        limit += 15
     if len(t.split()) > limit:
         problems.append(f"Too long. Keep it under {limit} words.")
     if re.search(r"[*#\[\]{}<>]|^\(", text):

@@ -55,6 +55,7 @@ TWO_SCORE = {"outs_after": 1, "scored": ["Combs", "Ruth"], "bases_before": [None
     (at_bat("DOUBLE", 2, **TWO_SCORE), "Gehrig doubles to left! Combs scores, and here comes Ruth, the throw to the plate, and he scores too!| Yankees by one."),
     (at_bat("SINGLE", 2, **TWO_SCORE), "Gehrig singles! Combs scores, and here comes Ruth, the throw, and he's in there! It's 3 to 2,| New York."),
     (at_bat("SINGLE", **ON_SECOND), "Gehrig singles to center! Ruth rounds second, he's thinking about third, and he holds up there.| One out."),
+    (at_bat("DOUBLE", 1, scored=["Ruth"], outs_after=1), "Hoyt comes home with it... Gehrig doubles! Ruth comes home.| 3 to 2 now."),
     # Names that sound like results.
     (at_bat("WALK", batter_last="Walker", **{**ON_SECOND, "bases_after": ["Walker", "Ruth", None]}), "Walker shows patience and draws a free pass.| Two on."),
     ({"kind": "substitution", "in_last": "Thomas"}, "Hoyt is done for the day. The new man is Myles Thomas,| a right-hander."),

@@ -486,7 +486,13 @@ class GameReporter:
         team, opponent = self._labels[side], self._labels[other]
         scorers = result.advancement.runners_scored
         due = None if over or game_over else self._next_batter(self.away if top else self.home, batter_id)
-        involved = [*([due] if due else []), batter_id, pitcher_id, *scorers, *(
+        coming_up = [batter_id]
+        while first_of_half and len(coming_up) < 3:
+            then = self._next_batter(self.away if top else self.home, coming_up[-1])
+            if not then or then in coming_up:
+                break
+            coming_up.append(then)
+        involved = [*([due] if due else []), *coming_up, pitcher_id, *scorers, *(
             r for s in (before, after) for r in (s.base_state.first, s.base_state.second, s.base_state.third) if r)]
         bat_before, field_before = before.batting_team_score, before.fielding_team_score
         bat_after = bat_before + runs
@@ -543,6 +549,7 @@ class GameReporter:
             "runs": runs,
             "scored": [self._names(r) for r in scorers],
             "due": self._names(due) if due else None,
+            "coming_up": [self._names(p) for p in coming_up] if first_of_half else [],
             "outs_before": before.outs, "outs_after": after.outs,
             "bases_before": bases_before, "bases_after": bases_after,
             "score_before": [before.away_score, before.home_score],
@@ -644,11 +651,14 @@ def _score(teams: List[str], score: List[int]) -> str:
 def _setup(m: Moment) -> str:
     """What the listener needs to be told before this play."""
     if m.get("first_of_half"):
-        return (f"SET UP FIRST: a new half-inning. {m['batting_team']} come to bat in the {m['half']} of the "
+        text = (f"SET UP FIRST: a new half-inning. {m['batting_team']} come to bat in the {m['half']} of the "
                 f"{ordinal(m['inning'])}, against {m['pitcher']}. {m['batter']} leads off.")
+        if len(m.get("coming_up", [])) > 1:
+            text += f" The first {len(m['coming_up'])} hitters, in order: {', '.join(m['coming_up'])}."
+        return text
     if m.get("new_batter", True):
         return f"SET UP FIRST: a new batter, {m['batter']}."
-    return f"{m['batter']} has been brought up already, so go straight on."
+    return f"{m['batter']} has been brought up already, so go straight on to {'the pitch' if m['kind'] == 'play' else 'the runner'}."
 
 
 def render(m: Moment) -> str:
