@@ -7,7 +7,7 @@ within a single request.
 """
 
 import dataclasses
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.announcer import GameReporter, fallback
 from src.announcer.reveal import told_after
@@ -42,6 +42,7 @@ from src.game.positions import Position, position_to_abbrev
 from src.game.state import GameState, InningHalf
 from src.game.substitutions import SubstitutionManager, SubstitutionType
 from src.game.team import Lineup, Team
+from src.simulation.outcomes import AtBatOutcome
 from src.web.announcer import Announcer, TemplateAnnouncer
 from src.web.errors import Conflict, WebError
 
@@ -110,6 +111,25 @@ def season_pitching(stats: Optional[PitchingStats]) -> dict:
         "starts": stats.games_started,
         "saves": stats.saves,
     }
+
+
+# The rows of an outcome chart, as the screen names them.
+_CHART_NAMES = {
+    AtBatOutcome.HOME_RUN: "Home run",
+    AtBatOutcome.TRIPLE: "Triple",
+    AtBatOutcome.DOUBLE: "Double",
+    AtBatOutcome.SINGLE: "Single",
+    AtBatOutcome.WALK: "Walk",
+    AtBatOutcome.HIT_BY_PITCH: "Hit by pitch",
+    AtBatOutcome.REACHED_ON_ERROR: "Error",
+    AtBatOutcome.STRIKEOUT_SWINGING: "Strikeout",
+    AtBatOutcome.GROUNDOUT: "Ground out",
+    AtBatOutcome.FLYOUT: "Fly out",
+    AtBatOutcome.LINEOUT: "Line out",
+    AtBatOutcome.POPUP: "Pop out",
+    AtBatOutcome.GIDP: "Double play",
+    AtBatOutcome.SACRIFICE_FLY: "Sac fly",
+}
 
 
 UNKNOWN_REASON = "due to come out"
@@ -343,16 +363,11 @@ class WebGame:
         side = self.batting_side
         batting, pitching = self.teams[side], self.teams[self.fielding_side]
         slot = batting.lineup.get_batter(state.current_batting_index)
-        pitcher_id, pitcher_stats = resolve_pitcher_stats(state, pitching)
+        pitcher_id = self._pitcher(self.fielding_side)
 
-        result = self.engine.sim.simulate_at_bat(
-            slot.batting_stats,
-            pitcher_stats,
-            state.base_state,
-            year=slot.batting_stats.year,
-            park_factor=self.teams["home"].info.park_factor_batting,
-            outs=state.outs,
-        )
+        players, situation = self._matchup()
+        chart = self._chart()
+        result = self.engine.sim.simulate_at_bat(*players, **situation)
         after = self.engine._apply_result(state, result)
         over = check_game_complete(after)
         walkoff = over and side == "home" and after.outs < 3
@@ -394,6 +409,9 @@ class WebGame:
         self._say(
             "play", text, tone, moment,
             outcome=result.outcome.name,
+            roll=result.roll,
+            landed=next(row["name"] for row in chart
+                        if row["low"] <= result.roll < row["high"]),
             batter_id=slot.player_id,
             batter=full_name(batting, slot.player_id),
             pitcher_id=pitcher_id,
@@ -407,6 +425,25 @@ class WebGame:
             self._finish()
         elif after.outs >= 3:
             self._end_half()
+
+    def _matchup(self) -> Tuple[tuple, Dict[str, Any]]:
+        """The engine's arguments for the next plate appearance."""
+        state = self.state
+        slot = self.teams[self.batting_side].lineup.get_batter(state.current_batting_index)
+        _, pitcher_stats = resolve_pitcher_stats(state, self.teams[self.fielding_side])
+        return (slot.batting_stats, pitcher_stats, state.base_state), {
+            "year": slot.batting_stats.year,
+            "park_factor": self.teams["home"].info.park_factor_batting,
+            "outs": state.outs,
+        }
+
+    def _chart(self) -> List[dict]:
+        """The chart the next plate appearance will be rolled on."""
+        players, situation = self._matchup()
+        return [
+            {"name": _CHART_NAMES[row.outcome], "low": row.low, "high": row.high}
+            for row in self.engine.sim.outcome_chart(*players, **situation)
+        ]
 
     def _end_half(self) -> None:
         state = self.state
@@ -640,6 +677,7 @@ class WebGame:
                     **self._condition(self.fielding_side),
                     **season_pitching(pitching.pitching_stats.get(pitcher)),
                 },
+                "chart": self._chart(),
             }
         runners = state.base_state
         return {

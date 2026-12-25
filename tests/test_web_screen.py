@@ -58,3 +58,21 @@ def test_every_word_comes_on_its_own(client):  # noqa: F811
         steps = [n for n in dict.fromkeys(first) if n >= 0]
         assert steps == sorted(steps)
         assert set(range(1, len(reply["log"][0]["text"].split()))) <= set(steps)
+
+
+def test_the_roll_waits_for_the_word_that_tells_the_result(client):  # noqa: F811
+    for reply, states in watch(client, 25):
+        at = [line["type"] for line in reply["log"]].index("play")
+        play = reply["log"][at]
+        shown = f"{play['facts']['roll']:03d}"
+        during = [s for s in states[1:] if len(s["lines"]) > at and s["lines"][at] >= 0]
+        for state in during:
+            if state["lines"][at] < play["told"]:
+                assert (state["roll"], state["hit"]) == ("", [])
+            else:
+                assert state["roll"] == shown
+                [hit] = state["hit"]
+                assert hit.startswith(play["facts"]["landed"])
+        assert during[-1]["roll"] == shown
+        # Then the next batter's table is up, with nothing rolled on it yet.
+        assert (states[-1]["roll"], states[-1]["hit"]) == ("", [])

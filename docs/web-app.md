@@ -88,8 +88,8 @@ added. If an import is cut off, run it again: until then no real game can be rea
 
 A play is told word by word, at about 170 words a minute. With "Read aloud" on it
 keeps step with the browser's voice; if that voice doesn't report each word, the
-result waits until it has finished. The scoreboard, bases, outs and box score
-wait for the word that gives the result away. The batter and pitcher stay up
+result waits until it has finished. The scoreboard, bases, outs, box score and
+dice roll wait for the word that gives the result away. The batter and pitcher stay up
 until the call is over. "Skip ahead" (or Space) finishes a call at once. "Finish
 half" and "Finish game" show everything at once.
 
@@ -100,6 +100,23 @@ phrases that settle the play, or from what follows it, such as the new score. On
 a hit it also waits for the runners' part of the story. If it isn't sure, the
 board waits for the end of the call, as it always does in a replay of a real
 game. The speed is set by `wordMs` in `src/web/static/app.js`.
+
+## The outcome table
+
+Each at-bat is decided as on a tabletop card. The engine lays out every result
+this batter can have against this pitcher, in this park, with these runners and
+outs, on the numbers 000 to 999, and rolls once. The screen shows that table
+before the play and the roll when the call gives the result away. It is the
+engine's own table and roll (`build_chart` and `resolve_at_bat` in
+`src/simulation/at_bat.py`), not a picture made afterwards.
+
+- A dash means the result can't happen now, such as a double play with nobody on
+  first, or is less likely than about one in two thousand.
+- A few details are drawn separately and aren't in the table: whether a strikeout
+  was swinging, whether a single stayed in the infield, where the ball went, and
+  how far the runners got.
+- Replays of real games have no table, because nothing is rolled.
+- Click "Outcome table" to fold it away.
 
 ## The AI announcer
 

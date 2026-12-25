@@ -5,7 +5,7 @@ Tests validate:
 - Audit trail recording
 - Outcome distribution accuracy
 - AtBatOutcome enum properties
-- Conditional probability calculations
+- The outcome chart and the roll on it
 """
 
 import pytest
@@ -13,9 +13,9 @@ from collections import Counter
 from src.simulation.rng import SimulationRNG
 from src.simulation.outcomes import AtBatOutcome
 from src.simulation.at_bat import (
-    calculate_conditional_probabilities,
+    DICE_SIDES,
+    build_chart,
     resolve_at_bat,
-    determine_out_type,
     simulate_at_bat,
 )
 
@@ -45,9 +45,14 @@ def seeded_rng():
 
 
 @pytest.fixture
-def conditional_probs(sample_probabilities):
-    """Pre-calculated conditional probabilities."""
-    return calculate_conditional_probabilities(sample_probabilities)
+def chart(sample_probabilities):
+    """The outcome chart for those averages, with the bases empty."""
+    return build_chart(sample_probabilities)
+
+
+def widths(chart):
+    """How many of the thousand rolls give each outcome."""
+    return {row.outcome: row.high - row.low for row in chart}
 
 
 # ============================================================================
@@ -218,66 +223,58 @@ class TestAtBatOutcome:
 
 
 # ============================================================================
-# Conditional Probability Tests
+# Outcome Chart Tests
 # ============================================================================
 
-class TestConditionalProbabilities:
-    """Tests for calculate_conditional_probabilities function."""
+RUNNERS = {'first': True, 'second': False, 'third': True}
 
-    def test_all_probabilities_in_valid_range(self, sample_probabilities):
-        """All conditional probabilities are between 0 and 1."""
-        cond = calculate_conditional_probabilities(sample_probabilities)
 
-        for key, value in cond.items():
-            assert 0 <= value <= 1, f"{key} = {value} is out of range"
+class TestOutcomeChart:
+    """Tests for build_chart."""
 
-    def test_conditional_probs_sum_correctly(self, sample_probabilities):
-        """Conditional probability structure is mathematically consistent."""
-        cond = calculate_conditional_probabilities(sample_probabilities)
+    def test_every_roll_has_exactly_one_result(self, sample_probabilities):
+        for probs in (
+            sample_probabilities,
+            dict.fromkeys(sample_probabilities, 0.0),
+            {**dict.fromkeys(sample_probabilities, 0.0), 'strikeout': 1.0},
+            dict.fromkeys(sample_probabilities, 0.3),  # adds up to more than 1
+        ):
+            for outs in (0, 2):
+                rows = build_chart(probs, {'outs': outs, 'runners': RUNNERS})
+                assert rows[0].low == 0 and rows[-1].high == DICE_SIDES
+                assert all(row.low <= row.high for row in rows)
+                assert all(a.high == b.low for a, b in zip(rows, rows[1:]))
 
-        # Basic checks that values are reasonable
-        # HBP should be small
-        assert cond['hbp'] < 0.05
+    def test_each_range_is_within_one_roll_of_its_chance(self, sample_probabilities):
+        got = widths(build_chart(sample_probabilities, {'error_rate': 0.04}))
+        out = 1 - sum(sample_probabilities.values())
+        for outcome, chance in {
+            AtBatOutcome.STRIKEOUT_SWINGING: 0.21,
+            AtBatOutcome.WALK: 0.08,
+            AtBatOutcome.HIT_BY_PITCH: 0.01,
+            AtBatOutcome.SINGLE: 0.15,
+            AtBatOutcome.DOUBLE: 0.04,
+            AtBatOutcome.TRIPLE: 0.005,
+            AtBatOutcome.HOME_RUN: 0.03,
+            AtBatOutcome.REACHED_ON_ERROR: out * 0.04,
+            AtBatOutcome.GROUNDOUT: out * 0.96 * 0.44,
+        }.items():
+            assert abs(got[outcome] - 1000 * chance) <= 1, outcome
 
-        # Walk should be moderate
-        assert 0.05 < cond['walk'] < 0.20
+    def test_the_situation_opens_double_plays_and_sacrifice_flies(self, sample_probabilities):
+        def chart_for(outs, **runners):
+            return widths(build_chart(sample_probabilities, {'outs': outs, 'runners': runners}))
 
-        # Strikeout should be substantial
-        assert 0.10 < cond['strikeout'] < 0.40
-
-    def test_handles_zero_probabilities(self):
-        """Function handles zero probabilities gracefully."""
-        probs = {
-            'strikeout': 0.0,
-            'walk': 0.0,
-            'hbp': 0.0,
-            'single': 0.30,
-            'double': 0.10,
-            'triple': 0.02,
-            'home_run': 0.05,
-        }
-        cond = calculate_conditional_probabilities(probs)
-
-        # Should not raise and all values should be valid
-        for value in cond.values():
-            assert 0 <= value <= 1
-
-    def test_handles_extreme_probabilities(self):
-        """Function handles edge case probability distributions."""
-        # All strikeouts
-        probs = {
-            'strikeout': 0.99,
-            'walk': 0.005,
-            'hbp': 0.005,
-            'single': 0.0,
-            'double': 0.0,
-            'triple': 0.0,
-            'home_run': 0.0,
-        }
-        cond = calculate_conditional_probabilities(probs)
-
-        for value in cond.values():
-            assert 0 <= value <= 1
+        empty = chart_for(0)
+        assert empty[AtBatOutcome.GIDP] == empty[AtBatOutcome.SACRIFICE_FLY] == 0
+        first = chart_for(1, first=True)
+        assert first[AtBatOutcome.GIDP] > 0 == first[AtBatOutcome.SACRIFICE_FLY]
+        third = chart_for(1, third=True)
+        assert third[AtBatOutcome.SACRIFICE_FLY] > 0 == third[AtBatOutcome.GIDP]
+        assert chart_for(2, first=True, third=True) == empty
+        # They come out of the ground outs and fly outs, not out of the hits.
+        assert abs(first[AtBatOutcome.GIDP] + first[AtBatOutcome.GROUNDOUT]
+                   - empty[AtBatOutcome.GROUNDOUT]) <= 1
 
 
 # ============================================================================
@@ -287,25 +284,34 @@ class TestConditionalProbabilities:
 class TestResolveAtBat:
     """Tests for resolve_at_bat function."""
 
-    def test_returns_valid_outcome(self, conditional_probs, seeded_rng):
-        """resolve_at_bat returns an AtBatOutcome enum value."""
-        outcome = resolve_at_bat(conditional_probs, seeded_rng)
+    def test_the_roll_is_the_first_draw_and_decides_the_outcome(self, chart):
+        """The roll shown to the user is the number that was really rolled."""
+        rng = SimulationRNG(seed=7)
+        for _ in range(500):
+            start = len(rng.history)
+            outcome, roll = resolve_at_bat(chart, rng)
+            assert roll == int(rng.history[start][1] * DICE_SIDES)
+            row = next(r.outcome for r in chart if r.low <= roll < r.high)
+            if outcome is AtBatOutcome.STRIKEOUT_LOOKING:
+                assert row is AtBatOutcome.STRIKEOUT_SWINGING
+            elif outcome is AtBatOutcome.INFIELD_SINGLE:
+                assert row is AtBatOutcome.SINGLE
+            else:
+                assert row is outcome
 
-        assert isinstance(outcome, AtBatOutcome)
-
-    def test_reproducible_with_seed(self, conditional_probs):
+    def test_reproducible_with_seed(self, chart):
         """Same seed produces identical sequence of outcomes."""
         rng1 = SimulationRNG(seed=42)
         rng2 = SimulationRNG(seed=42)
 
-        outcomes1 = [resolve_at_bat(conditional_probs, rng1) for _ in range(10)]
-        outcomes2 = [resolve_at_bat(conditional_probs, rng2) for _ in range(10)]
+        outcomes1 = [resolve_at_bat(chart, rng1) for _ in range(10)]
+        outcomes2 = [resolve_at_bat(chart, rng2) for _ in range(10)]
 
         assert outcomes1 == outcomes2
 
-    def test_audit_trail_records_decisions(self, conditional_probs, seeded_rng):
+    def test_audit_trail_records_decisions(self, chart, seeded_rng):
         """Audit trail is populated after resolution."""
-        resolve_at_bat(conditional_probs, seeded_rng)
+        resolve_at_bat(chart, seeded_rng)
         trail = seeded_rng.get_audit_trail()
 
         # Should have at least one decision recorded
@@ -321,8 +327,7 @@ class TestResolveAtBat:
 
         outcomes = []
         for _ in range(n_trials):
-            cond_probs = calculate_conditional_probabilities(sample_probabilities)
-            outcome = resolve_at_bat(cond_probs, rng)
+            outcome, _ = resolve_at_bat(build_chart(sample_probabilities), rng)
             outcomes.append(outcome)
 
         counts = Counter(outcomes)
@@ -362,8 +367,7 @@ class TestResolveAtBat:
 
         outcomes = set()
         for _ in range(n_trials):
-            cond_probs = calculate_conditional_probabilities(sample_probabilities)
-            outcome = resolve_at_bat(cond_probs, rng)
+            outcome, _ = resolve_at_bat(build_chart(sample_probabilities), rng)
             outcomes.add(outcome)
 
         # Should see at least these common outcomes
@@ -380,61 +384,6 @@ class TestResolveAtBat:
 
         missing = expected_outcomes - outcomes
         assert len(missing) == 0, f"Missing outcomes: {missing}"
-
-
-# ============================================================================
-# Determine Out Type Tests
-# ============================================================================
-
-class TestDetermineOutType:
-    """Tests for determine_out_type function."""
-
-    def test_returns_valid_out_type(self):
-        """determine_out_type returns an out-type outcome."""
-        rng = SimulationRNG(seed=42)
-        outcome = determine_out_type(rng)
-
-        valid_outs = {
-            AtBatOutcome.GROUNDOUT,
-            AtBatOutcome.FLYOUT,
-            AtBatOutcome.LINEOUT,
-            AtBatOutcome.POPUP,
-            AtBatOutcome.REACHED_ON_ERROR,
-            AtBatOutcome.GIDP,
-            AtBatOutcome.SACRIFICE_FLY,
-        }
-        assert outcome in valid_outs
-
-    def test_gidp_requires_runner_on_first(self):
-        """GIDP only possible with runner on first and less than 2 outs."""
-        rng = SimulationRNG(seed=42)
-
-        # No situation - GIDP should not occur
-        outcomes_no_situation = Counter(
-            determine_out_type(SimulationRNG(seed=i))
-            for i in range(1000)
-        )
-        assert outcomes_no_situation[AtBatOutcome.GIDP] == 0
-
-        # With runner on first - GIDP can occur
-        situation = {'outs': 0, 'runners': {'first': True}}
-        outcomes_with_runner = Counter(
-            determine_out_type(SimulationRNG(seed=i), situation)
-            for i in range(1000)
-        )
-        # Some GIDPs should occur (not guaranteed but very likely)
-        assert outcomes_with_runner[AtBatOutcome.GIDP] > 0
-
-    def test_sac_fly_requires_runner_on_third(self):
-        """Sac fly only possible with runner on third and less than 2 outs."""
-        # With runner on third - sac fly can occur
-        situation = {'outs': 0, 'runners': {'third': True}}
-        outcomes = Counter(
-            determine_out_type(SimulationRNG(seed=i), situation)
-            for i in range(1000)
-        )
-        # Some sac flies should occur
-        assert outcomes[AtBatOutcome.SACRIFICE_FLY] > 0
 
 
 # ============================================================================
@@ -478,4 +427,4 @@ def test_all_modules_importable():
     assert hasattr(rng, 'SimulationRNG')
     assert hasattr(outcomes, 'AtBatOutcome')
     assert hasattr(at_bat, 'resolve_at_bat')
-    assert hasattr(at_bat, 'calculate_conditional_probabilities')
+    assert hasattr(at_bat, 'build_chart')

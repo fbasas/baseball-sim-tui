@@ -64,7 +64,10 @@ function look() {
     const words = line.children.filter((c) => c.tag === "span" && (c.className === "unsaid" || c.className === ""));
     return words.length ? words.filter((w) => w.className === "").length : -1; // -1: told in full
   });
-  const state = { lines, board: text(board), situation: text(situation), cards, button: text(screen.all((c) => c.className === "main")[0]) };
+  const [chart] = screen.all((c) => c.className === "chart");
+  const roll = chart.hidden ? null : text(chart.all((c) => c.className === "dice")[0]);
+  const hit = chart.hidden ? null : chart.all((c) => c.className === "hit").map(text);
+  const state = { lines, roll, hit, board: text(board), situation: text(situation), cards, button: text(screen.all((c) => c.className === "main")[0]) };
   if (JSON.stringify(state) !== JSON.stringify(states.at(-1))) states.push(state);
 }
 

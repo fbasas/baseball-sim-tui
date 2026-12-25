@@ -5,7 +5,7 @@ This package provides the core simulation algorithms including:
 - league_averages: Era-specific baseline statistics
 - rng: Reproducible random number generation with audit trail
 - outcomes: At-bat outcome types
-- at_bat: At-bat resolution using chained binomial
+- at_bat: At-bat resolution by one roll on an outcome chart
 - game_state: Base state and advancement result tracking
 - advancement: Runner advancement logic with probability matrices
 """
@@ -26,9 +26,9 @@ from src.simulation.league_averages import (
 from src.simulation.rng import SimulationRNG
 from src.simulation.outcomes import AtBatOutcome
 from src.simulation.at_bat import (
-    calculate_conditional_probabilities,
+    ChartRow,
+    build_chart,
     resolve_at_bat,
-    determine_out_type,
     simulate_at_bat,
 )
 from src.simulation.game_state import (
@@ -60,9 +60,9 @@ __all__ = [
     # outcomes
     "AtBatOutcome",
     # at_bat
-    "calculate_conditional_probabilities",
+    "ChartRow",
+    "build_chart",
     "resolve_at_bat",
-    "determine_out_type",
     "simulate_at_bat",
     # game_state
     "BaseState",

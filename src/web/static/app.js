@@ -384,6 +384,8 @@ async function game(id, onLeave) {
   // its batter and pitcher stay up until the call is over.
   let shown = view;
   let matchup = view;
+  let last = null; // the last roll told: {roll, landed}
+  let landed = false; // whether that roll was made on the outcome table now showing
   const log = view.log;
   const lines = []; // the element showing each log entry
   let nowFrom = 0; // the first entry of the play in front; older ones are in the log
@@ -392,6 +394,10 @@ async function game(id, onLeave) {
 
   const board = h("div", { class: "scroll" });
   const situation = h("section", { class: "situation", "aria-label": "Situation" });
+  const chart = h("ul", {});
+  const dice = h("span", { class: "dice" });
+  const rolled = h("span", { class: "dim" });
+  const chartBox = h("details", { class: "chart", open: true }, h("summary", {}, h("span", {}, "Outcome table"), dice, rolled), chart);
   const cards = { away: h("section", {}), home: h("section", {}) };
   const now = h("div", { class: "onair" });
   const heard = h("p", { class: "unseen", role: "status" }); // for screen readers: whole lines, not words
@@ -511,6 +517,10 @@ async function game(id, onLeave) {
       while (said < count) spans[said++].className = "";
       if (open || said < told || !board) return;
       open = true;
+      if (entry.type === "play") {
+        last = entry.facts;
+        landed = true;
+      }
       // The man at bat stays up while the announcer is still talking about him.
       showBoard(board, entry.type === "play");
     };
@@ -582,6 +592,7 @@ async function game(id, onLeave) {
     const last = Math.max(0, log.findLastIndex((e) => e.type === "play" || e.type === "opening"));
     for (; nowFrom < last; nowFrom++) call.prepend(lines[nowFrom]);
     now.append(...lines.slice(nowFrom));
+    last = entries.findLast((e) => e.type === "play")?.facts ?? last;
     showBoard(view, false);
     caughtUp();
   }
@@ -679,9 +690,13 @@ async function game(id, onLeave) {
   /** `during` a play, its batter and pitcher stay up. */
   function showBoard(board, during) {
     shown = board;
-    if (!during) matchup = board;
+    if (!during) {
+      matchup = board;
+      landed = false;
+    }
     drawBoard();
     drawSituation();
+    drawChart();
     drawCard("away");
     drawCard("home");
   }
@@ -740,6 +755,23 @@ async function game(id, onLeave) {
         h("span", { class: "dim" }, `${pitcher.faced} faced${pitcher.near_limit ? ", near his usual limit" : ""}.`,
           pitcher.record && ` Season: ${pitcher.record}, ${pitcher.era} ERA`)),
       h("div", { style: "grid-column: 1 / -1" }, words));
+  }
+
+  /** Every result this batter can have against this pitcher, by the numbers that
+      give it, as on a tabletop card. The roll shows once the call has told it. */
+  function drawChart() {
+    const rows = matchup.at_bat?.chart; // a replay of a real game has none
+    chartBox.hidden = shown.finished || !rows;
+    if (chartBox.hidden) return;
+    const three = (n) => String(n).padStart(3, "0");
+    const range = ({ low, high }) => (high === low ? "\u2014" : high === low + 1 ? three(low) : `${three(low)}\u2013${three(high - 1)}`);
+    fill(chart, rows.map((row) => {
+      const hit = landed && last.roll >= row.low && last.roll < row.high;
+      return h("li", { class: hit ? "hit" : row.high === row.low ? "never" : null }, h("span", {}, row.name), " ", h("strong", {}, range(row)));
+    }));
+    fill(dice, [...(landed ? three(last.roll) : "   ")].map((digit) => h("span", {}, digit)));
+    // A game saved before there were outcome tables has plays without a roll.
+    rolled.textContent = last?.roll === undefined ? "" : landed ? last.landed : `Last roll ${three(last.roll)}, ${last.landed.toLowerCase()}`;
   }
 
   function drawCard(side) {
@@ -806,7 +838,7 @@ async function game(id, onLeave) {
   }
 
   const onKey = (event) => {
-    if (event.code !== "Space" || event.target.closest("button, select, input, a")) return;
+    if (event.code !== "Space" || event.target.closest("button, select, input, a, summary")) return;
     event.preventDefault();
     if (!controls.hidden && !event.repeat) next.click();
   };
@@ -825,7 +857,7 @@ async function game(id, onLeave) {
   else showAtOnce(log);
   collectCalls();
   return [
-    board, situation,
+    board, situation, chartBox,
     h("div", { class: "booth" }, cards.away,
       h("section", { class: "radio" }, view.real?.caution && h("p", { class: "dim" }, view.real.caution),
         controls, mustChange, bench, now, heard, after, earlier, call, booth, boothNote), cards.home),

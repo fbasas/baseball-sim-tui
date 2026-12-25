@@ -129,12 +129,28 @@ def test_each_line_of_a_play_comes_with_the_board_as_it_stood(client):
                 assert [board["outs"], board["teams"]["away"]["runs"]] == \
                     [before["outs"], before["teams"]["away"]["runs"]]
                 assert line["facts"]["player_in"] in \
-                    {man["name"] for man in board["at_bat"].values()}
+                    {board["at_bat"][job]["name"] for job in ("batter", "pitcher")}
             elif last["type"] == "half":
                 turned = True
                 assert (board["outs"], game["outs"]) == (3, 0)
                 assert board["half"] == before["half"] != game["half"]
     assert turned
+
+
+def test_each_play_is_the_one_its_roll_gives_on_the_outcome_table_shown_before_it(client):
+    game, landed = new_game(client), set()
+    while not game["finished"]:
+        chart, game = game["at_bat"]["chart"], advance(client, game)
+        for line in game["log"]:
+            if line["type"] == "change":  # a new man, so a new table before the play
+                chart = line["board"]["at_bat"]["chart"]
+            elif line["type"] == "play":
+                facts = line["facts"]
+                row = next(r for r in chart if r["low"] <= facts["roll"] < r["high"])
+                assert row["name"] == facts["landed"]
+                landed.add((row["name"], facts["outcome"]))
+    assert {("Single", "SINGLE"), ("Ground out", "GROUNDOUT"), ("Walk", "WALK"),
+            ("Strikeout", "STRIKEOUT_SWINGING")} <= landed
 
 
 def test_a_jump_sends_no_boards_in_between(client):
