@@ -67,6 +67,10 @@ and its template commentary to compare against.
 python scripts/league_rates.py 1968 2019
 ```
 
+At-bats depend on which hand the batter and pitcher use. The numbers behind that
+are committed; [ADR 003](docs/adr/003-left-right-matchups.md) says how they were
+found and how to rebuild them for a new season.
+
 ## Data setup
 
 The app reads a local SQLite database at `data/lahman.sqlite`. Two build
@@ -112,7 +116,8 @@ Regular-season play-by-play starts in 1907. See
 Maintained by SABR (Society for American Baseball Research):
 <https://sabr.org/lahman-database>.
 
-**Retrosheet** — historical schedules, lineups and play-by-play.
+**Retrosheet** — historical schedules, lineups and play-by-play, and the
+left/right matchup tables in `src/simulation/data/` worked out from it.
 The following notice is required by Retrosheet and also appears in-product:
 
 > The information used here was obtained free of charge from and is
