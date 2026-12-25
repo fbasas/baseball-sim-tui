@@ -47,6 +47,7 @@ class GameState:
         home_pitcher_id: Player ID of current home team pitcher.
         away_pitcher_fatigue: Fatigue state for away team pitcher.
         home_pitcher_fatigue: Fatigue state for home team pitcher.
+        steal_tried: Whether a steal was already tried in this plate appearance.
 
     Example:
         >>> state = GameState()
@@ -79,6 +80,8 @@ class GameState:
     away_pitcher_fatigue: FatigueState = field(default_factory=FatigueState)
     home_pitcher_fatigue: FatigueState = field(default_factory=FatigueState)
 
+    steal_tried: bool = False
+
     def to_dict(self) -> dict:
         """Serialize to a plain JSON-friendly dict.
 
@@ -99,6 +102,7 @@ class GameState:
             "home_pitcher_id": self.home_pitcher_id,
             "away_pitcher_fatigue": self.away_pitcher_fatigue.to_dict(),
             "home_pitcher_fatigue": self.home_pitcher_fatigue.to_dict(),
+            "steal_tried": self.steal_tried,
         }
 
     @classmethod
@@ -118,6 +122,8 @@ class GameState:
             home_pitcher_id=data["home_pitcher_id"],
             away_pitcher_fatigue=FatigueState.from_dict(data["away_pitcher_fatigue"]),
             home_pitcher_fatigue=FatigueState.from_dict(data["home_pitcher_fatigue"]),
+            # Absent from games saved before there were steals.
+            steal_tried=data.get("steal_tried", False),
         )
 
     @property

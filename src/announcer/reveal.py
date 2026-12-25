@@ -66,6 +66,11 @@ _SETTLED = {
     "SACRIFICE_HIT": rf"\bsacrifice(?=[,.!]|$)|\bsac(?:rifice)? bunt{_NOUN}|\bbunts {_BAT} over\b|{_THROWN}",
     "FIELD_CHOICE": rf"\bfielder's choice{_NOUN}|\bforced (?:at|out)\b|\bforce out\b|\b(?:gets?|got|forces?) xx(?=[,.!;]|$| (?:at|by)\b)|\bxx is (?:out|forced)\b",
 }
+# An attempted steal, where "he" is the runner.
+_STOLE = (r"\bhe(?:'s| is)? (?:(?:easily|just|also|then|and) )?(?:steals|stole|swipes)\b(?: (?:second|third|the base|it))?|\bstolen base(?=[,.!;]|$| for\b)|\bsafe(?:ly)?\b(?! (?:lead|distance))|\bin there(?=[,.!;]|$| (?:safely|standing|easily))"
+          r"|\bhe makes it(?=[,.!;]|$)|\bnot in time\b|\btoo late\b|\bbeats the (?:throw|tag)\b|\b(?:and|[.!] |^)steals (?:second|third)\b")
+_NAILED = (r"\bcaught stealing\b|\bthrown out\b|\b(?:throws?|cuts?|guns?|tags?) (?:him|he) (?:out|down)\b|\b(?:gets?|got|nabs?|nails?|erases?) (?:him|he)(?=[,.!;]|$| (?:at|by|easily)\b)"
+           r"|\bhe(?:'s| is) (?:caught|nabbed|nailed|cut down|gunned down|erased|tagged out)\b|" + _IS_OUT)
 # What makes a phrase a wish, a rule or a memory, by the few words before it.
 _NOT_NOW = re.compile(
     r"(?:\b(?:could|would|might|may|can|should|will|if|not|never|rarely|seldom|no|needs?|wants?|like|when|until|unless|without|after|before|since|maybe|allowed|(?:gave|given|giving) up"
@@ -186,7 +191,7 @@ def _read(words: List[str], m: Dict[str, Any]) -> Tuple[str, List[int], Dict[str
 def told_after(text: str, m: Optional[Dict[str, Any]]) -> int:
     """How many words of ``text`` must be spoken before its news is out."""
     words = text.split()
-    if not words or not m or m["kind"] not in ("play", "substitution"):
+    if not words or not m or m["kind"] not in ("play", "steal", "substitution"):
         return len(words)
 
     if m["kind"] == "substitution":
@@ -194,6 +199,10 @@ def told_after(text: str, m: Optional[Dict[str, Any]]) -> int:
         ends = [len(" ".join(map(c.normalize, words[:i]))) for i in range(1, len(words) + 1)]
         name = c._find(m["in_last"], t)
         news = name and name.end()
+    elif m["kind"] == "steal":
+        t, ends, _ = _read(words, {**m, "batter_last": m["runner_last"]})
+        t = _without_past(t, m["inning"])
+        news = _first(_STOLE if m["safe"] else _NAILED, t)
     else:
         t, ends, names = _read(words, m)
         t = _without_past(t, m["inning"])

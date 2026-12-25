@@ -2,7 +2,7 @@
 
 A moment is a JSON-friendly dict, so a whole game can be saved and announced
 later (or by several models) without the simulator or the database. ``kind`` is
-one of ``intro``, ``play``, ``substitution`` or ``signoff``.
+one of ``intro``, ``play``, ``steal``, ``substitution`` or ``signoff``.
 
 The current engine sometimes records an outcome its own runners contradict: a
 sacrifice fly that scores nobody, a double play that leaves the runner on
@@ -21,9 +21,10 @@ from src.game.state import GameState, InningHalf
 from src.game.team import Team
 from src.simulation.engine import AtBatResult
 from src.simulation.outcomes import AtBatOutcome as O
+from src.simulation.steals import StealResult
 
 if TYPE_CHECKING:
-    from src.game.autoplay import SimulatedPlay
+    from src.game.autoplay import SimulatedPlay, SimulatedSteal
 
 Moment = Dict[str, Any]
 _Key = Tuple[str, str]  # (side, player id)
@@ -209,9 +210,10 @@ def load_background(conn: sqlite3.Connection, away: Team, home: Team) -> Dict[st
 class GameReporter:
     """Watches one game and records its moments, in order, in ``moments``.
 
-    Drive it with ``start``, ``play``, ``substitution`` and ``finish``. Each
-    returns the new moment so a live game can announce it straight away. For a
-    headless game, pass ``on_play`` to ``play_ai_game`` and call ``finish`` after.
+    Drive it with ``start``, ``play``, ``steal``, ``substitution`` and ``finish``.
+    Each returns the new moment so a live game can announce it straight away. For a
+    headless game, pass ``on_play`` and ``on_steal`` to ``play_ai_game`` and call
+    ``finish`` after.
     """
 
     def __init__(self, away: Team, home: Team, background: Optional[dict] = None):
@@ -271,6 +273,9 @@ class GameReporter:
         b = state.base_state
         return [self._names(r) if r else None for r in (b.first, b.second, b.third)]
 
+    def _batter(self, who: _Key) -> Dict[str, int]:
+        return self._bat.setdefault(who, dict.fromkeys(("AB", "H", "HR", "RBI", "BB", "SB"), 0))
+
     def _fielder_id(self, team: Team, position: Optional[str], pitcher_id: str) -> Optional[str]:
         """Who is playing ``position`` (an abbreviation such as "SS")."""
         if position == "P":
@@ -288,8 +293,9 @@ class GameReporter:
     def _today(self, who: _Key) -> str:
         b = self._bat[who]
         text = f"{b['H']} for {b['AB']}"
-        for key, word in (("HR", "home run"), ("RBI", "run batted in"), ("BB", "walk")):
-            if b[key]:
+        for key, word in (("HR", "home run"), ("RBI", "run batted in"), ("BB", "walk"),
+                          ("SB", "stolen base")):
+            if b.get(key):  # a game saved before there were steals has no SB
                 plural = "runs batted in" if key == "RBI" else word + "s"
                 text += f", {b[key]} {word if b[key] == 1 else plural}"
         return text
@@ -372,11 +378,19 @@ class GameReporter:
 
     def on_play(self, play: "SimulatedPlay") -> None:
         """Listener for ``play_ai_game``: records any manager moves, then the play."""
-        if not self.moments:
-            self.start(play.before)
-        for d in play.decisions:
-            self.substitution(play.before, d.kind, d.player_out, d.player_in)
+        self._catch_up(play)
         self.play(play.before, play.at_bat, play.after, play.batter_id, play.pitcher_id, play.rbi)
+
+    def on_steal(self, event: "SimulatedSteal") -> None:
+        """Listener for ``play_ai_game``, as :meth:`on_play`."""
+        self._catch_up(event)
+        self.steal(event.before, event.steal, event.after, event.batter_id, event.pitcher_id)
+
+    def _catch_up(self, event) -> None:
+        if not self.moments:
+            self.start(event.before)
+        for d in event.decisions:
+            self.substitution(event.before, d.kind, d.player_out, d.player_in)
 
     def substitution(self, state: GameState, kind: str, player_out: str, player_in: str) -> Moment:
         """``kind`` is ``pitching_change`` or ``pinch_hit``."""
@@ -434,7 +448,7 @@ class GameReporter:
         )
 
         earlier = list(self._log.get(bat_key, []))
-        bat = self._bat.setdefault(bat_key, dict.fromkeys(("AB", "H", "HR", "RBI", "BB"), 0))
+        bat = self._batter(bat_key)
         batter_before = [bat["H"], bat["AB"]]
         pit = self._pitcher(pit_key)
         streak = pit["row"]
@@ -536,6 +550,56 @@ class GameReporter:
             "notes": notes, "half_over": over, "game_over": game_over,
         })
 
+    def steal(
+        self, before: GameState, result: StealResult, after: GameState,
+        batter_id: str, pitcher_id: str,
+    ) -> Moment:
+        """Record an attempted steal, made while ``batter_id`` was at the plate."""
+        self._last = after
+        top = before.half is InningHalf.TOP
+        side, other = ("away", "home") if top else ("home", "away")
+        runner_id, base, safe = result.runner_id, result.chance.base_name, result.is_safe
+        runner, batter, pitcher = map(self._names, (runner_id, batter_id, pitcher_id))
+        catcher_id = self._fielder_id(self.home if top else self.away, "C", pitcher_id)
+        over, game_over = after.outs >= 3, check_game_complete(after)
+
+        line, pit = self._batter((side, runner_id)), self._pitcher((other, pitcher_id))
+        line["SB"] = line.get("SB", 0) + safe
+        pit["outs"] += after.outs - before.outs
+        notes = []
+        if safe and line["SB"] > 1:
+            notes.append(f"Stolen base number {line['SB']} today for {runner}.")
+        if over:
+            left = after.base_state.count
+            notes.append(
+                f"{self._labels[side]} in the {ordinal(before.inning)}: {count(self._half_runs, 'run')}, "
+                f"{count(self._half_hits, 'hit')}, {left} left on base."
+            )
+        margin = before.fielding_team_score - before.batting_team_score
+        late_close = before.inning >= 7 and abs(margin) <= 1
+        involved = [runner_id, batter_id, pitcher_id, *([catcher_id] if catcher_id else []),
+                    *before.base_state.get_runner_ids()]
+        return self._add({
+            "kind": "steal", "weight": "big" if game_over or late_close else "notable",
+            "inning": before.inning, "half": before.half.name.lower(),
+            "batting_team": self._labels[side], "fielding_team": self._labels[other],
+            "teams": self._teams(),
+            "runner": runner, "runner_last": self._names.last(runner_id),
+            "base": base, "safe": safe, "steals_today": line["SB"],
+            "batter": batter, "pitcher": pitcher,
+            "batter_last": self._names.last(batter_id), "pitcher_last": self._names.last(pitcher_id),
+            "last_names": {self._names(p): self._names.last(p) for p in involved},
+            "catcher_name": self._names(catcher_id) if catcher_id else None,
+            "catcher_last": self._names.last(catcher_id) if catcher_id else None,
+            "what": f"{runner} stole {base}." if safe else
+                    f"{runner} was caught stealing at {base}. One out on the play.",
+            "outs_before": before.outs, "outs_after": after.outs,
+            "bases_before": self._bases(before), "bases_after": self._bases(after),
+            "score": [before.away_score, before.home_score],
+            "pitcher_today": self._pitcher_line((other, pitcher_id)),
+            "notes": notes, "half_over": over, "game_over": game_over,
+        })
+
     def finish(self, state: Optional[GameState] = None) -> Moment:
         """Record the sign-off. ``state`` defaults to the state after the last play."""
         state = state or self._last
@@ -620,6 +684,25 @@ def render(m: Moment) -> str:
             "Best at the plate: " + "; ".join(m["stars"]),
             "Pitchers: " + "; ".join(m["pitchers"]),
         ])
+
+    if m["kind"] == "steal":
+        end = "GAME OVER" if m["game_over"] else "HALF-INNING OVER" if m["half_over"] else (
+            f"{m['outs_after']} out, {_where(m['bases_after'])}, {m['batter']} still at bat")
+        lines = [
+            f"MOMENT: an attempted steal. {m['half']} of the {ordinal(m['inning'])}, {m['batting_team']} batting",
+            f"weight: {m['weight']}",
+            f"Before: {m['pitcher']} pitching to {m['batter']}, {m['outs_before']} out, "
+            f"{_where(m['bases_before'])}. {_score(m['teams'], m['score'])}",
+            f"WHAT HAPPENED: {m['what']}",
+        ]
+        if m["catcher_name"]:
+            lines.append(f"Catcher: {m['catcher_name']}")
+        lines += [f"After: {end}. {_score(m['teams'], m['score'])}", *m["notes"]]
+        lines.append(
+            f"CAREFUL: Name the runner, {m['runner_last']}, and make it unmistakable whether he was safe or out. "
+            "Nothing else is known: not the pitch, nor who took the throw or made a tag, nor how close it was."
+        )
+        return "\n".join(lines)
 
     lines = [
         f"MOMENT: {m['half']} of the {ordinal(m['inning'])}, {m['batting_team']} batting"

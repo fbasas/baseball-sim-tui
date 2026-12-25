@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 # Part of every saved call's key: bump it when a rule changes, so that calls
 # accepted by older rules are not replayed.
-CHECKER_VERSION = 5
+CHECKER_VERSION = 6
 
 Moment = Dict[str, Any]
 
@@ -133,6 +133,22 @@ _K = {"STRIKEOUT_SWINGING", "STRIKEOUT_LOOKING"}
 _LOOKING = r"called (?:third )?strike|strike three,? called|caught looking|(?:strikes?|struck|goes|went) (?:him )?(?:out|down) looking|strikeout looking"
 _SWINGING = r"swing and a miss|swings and misses|(?:strikes?|struck|goes|went) (?:him )?(?:out|down) swinging|g[eo]ts? [\w-]+ swinging|strikeout swinging"
 _A = r"\b(?:a|an|another)(?: [\w-]+){0,2} "
+
+# An attempted steal. "Steals" and "stole" name a steal that was made, "steal" and
+# "stealing" only a try. Each side must show its own evidence and none of the other's.
+_STEALS = r"\b(?:steals|stole|swipes|swiped|pilfers|pilfered)\b(?! (?:a (?:look|glance|peek)|the show))"
+_STOLEN = (_STEALS + r"|\bstolen base\b(?! (?:attempt|try))|\b(?:has|with|gets|got) (?:his|a|another) (?:\w+ )?steal\b")
+_MADE_IT = (_STOLEN + r"|\bsafe(?:ly)?\b|\bin there\b|\b(?:he's|he is) in\b(?! (?:trouble|no man's|a rundown|between))|\bmakes it\b|\bstanding up\b|\bnot in time\b"
+            r"|\b(?:too|is) late\b|\bno throw\b|\bbeats? the (?:throw|tag)\b|\bunder the tag\b"
+            r"|\b(?:can't|won't|couldn't|don't|didn't|doesn't|cannot|did not|never) (?:\w+ )?(?:get|catch|throw|nab|nail|cut) (?:him|he)\b")
+_CUT_DOWN = (r"\bcaught (?:stealing|trying|by|at|in|out)\b|\b(?:is|he's|gets|got|was) caught\b|\bthrown out\b|\b(?:throws?|threw|cuts?|guns?|gunned|shoots?|tags?) (?:him|he) (?:out|down)\b"
+             r"|\b(?:cut|gunned|shot) down\b|\b(?:nabs?|nabbed|nails?|nailed|erases?|erased|wiped out|dead)\b|\btagged\b|\brubbed out\b"
+             r"|(?<!can't )(?<!won't )(?<!couldn't )(?<!don't )(?<!didn't )(?<!did not )(?<!cannot )(?<!to )(?<!never )\b(?:gets?|got) (?:him|he)\b"
+             r"|(?<!not )\bin time\b|\bcaught stealing\b"
+             r"|(?<!one )(?<!two )(?<!three )(?<!no )(?<!nobody )(?<!none )(?<!no one )(?<!1 )(?<!2 )\bout\b(?! (?:to|toward|of|there|on|in|front|here|loud|from|runs|he goes)\b)")
+# "Will he be safe? Out!" "They try to throw him out": not news.
+_NOT_YET = r"(?:\b(?:to|if|whether|would|could|might|will|may|can|almost|nearly|trying|hoping|looking)(?: [\w'-]+){0,2} $)"
+_PITCHED = r"\b(?:ball|strike) (?:one|two|three|four)\b|\bpitch ?-?out\b|\bthe pitch is\b|\b(?:swings?|swinging) (?:and|through)\b"
 
 # Phrases that announce a result as happening now, and the outcomes they fit.
 _ONLY = [
@@ -728,6 +744,71 @@ def _check_today(t: str, m: Moment) -> List[str]:
     return []
 
 
+def _steal_evidence(pattern: str, t: str) -> List["re.Match"]:
+    """Matches that say it happened: not a question, a hope or a memory."""
+    return [m for m in re.finditer(pattern, t)
+            if not re.search(_NOT_YET, t[:m.start()]) and not re.match(r"[^.!,;]*\?", t[m.end():])]
+
+
+def _check_steal(t: str, m: Moment, known: Known) -> List[str]:
+    """An attempted steal: who, which base, and whether he made it."""
+    problems = []
+    runner = normalize(m["runner_last"])
+    if not _said(runner, t):
+        problems.append(f"Name the runner, {m['runner_last']}.")
+    now = _present(t, m["inning"])
+    he = re.sub(rf"(?<![\w-]){re.escape(runner)}(?: is|'s)?(?![\w-])", lambda x: "he is" if x.group() != runner else "he", now)
+
+    made, caught = _steal_evidence(_MADE_IT, he), _steal_evidence(_CUT_DOWN, he)
+    told, wrong = (made, caught) if m["safe"] else (caught, made)
+    if wrong:
+        problems.append(f'"{wrong[0].group()}" is wrong. {m["what"]}')
+    if not told:
+        problems.append(f"Make the result clear: {m['what']}")
+    result_at = told[0].start() if told else 0
+    other = {"second": "third|home", "third": "second|home"}[m["base"]]
+    hit = re.search(rf"\b(?:steal(?:s|ing)?|stole|swipe[sd]?|stolen) (?:of )?(?:{other})\b", he)
+    if hit:
+        problems.append(f'"{hit.group()}" is wrong: he went for {m["base"]}.')
+    for hit in re.finditer(rf"\bhis ({_ORD}) (?:steal|stolen base)\b", now):
+        if _ordinal(hit.group(1)) < 10 and _ordinal(hit.group(1)) != m["steals_today"]:
+            problems.append(f"{m['runner_last']} has {m['steals_today']} today.")
+    swing = re.sub(r"\bgone\b", "going", now)  # a runner can be gone, too
+    for pattern, _ in _ONLY:
+        hit = next(iter(_claims(pattern, swing)), None)
+        if hit and not re.match(r"[^.!?;]*\b(?:would|could|might|can|will)\b", swing[hit.end():]):
+            problems.append(f'"{hit.group()}" is wrong: {m["batter_last"]} is still at bat.')
+    if re.search(_PITCHED, now):
+        problems.append("Do not say what the pitch was; it was not given.")
+    if _claims(_SCORING, re.sub(_NOBODY, "", now)):
+        problems.append("No run scored.")
+    problems += _check_outs(now, m["outs_before"], m["outs_after"], result_at)
+    if not m["half_over"] and re.search(_ENDED, now):
+        problems.append("The inning is not over.")
+    if not m["game_over"] and _claims(_OVER, now):
+        problems.append("The game is not over.")
+
+    # He was headed for that base even if he never got there.
+    headed = list(m["bases_before"])
+    headed["first second third".split().index(m["base"])] = m["runner"]
+    seen = {**m, "outcome": "GIDP", "scored": [], "hit_location": None,
+            "fielder": "C", "fielder_last": m["catcher_last"],
+            "due": None if m["half_over"] else m["batter"], "bases_after": headed}
+    for person in {normalize(n) for n in m["last_names"].values()} - {runner}:
+        if re.search(rf"(?<![\w-]){re.escape(person)}(?:'s| is| was| gets)? (?:out|caught|thrown out|nabbed|cut down)\b(?! (?:the|it))", now):
+            problems.append(f"{person.title()} was not put out.")
+        if re.search(rf"(?<![\w-]){re.escape(person)} (?:{_STEALS})", now):
+            problems.append(f"The runner was {m['runner_last']}, not {person.title()}.")
+    problems += _check_next(now, seen, known)
+    problems += _check_inning(t, m["inning"], m["half"], m["half_over"])
+    problems += _check_bases(now, [m["bases_before"], m["bases_after"]])
+    problems += _check_people(now, seen, known, result_at)
+    problems += _check_score(now, m["teams"], None, m["score"], 0, m["game_over"])
+    problems += _check_where(now, seen, known)
+    problems += _check_history(t, m, known)
+    return problems
+
+
 def check(text: str, m: Moment, known: Known) -> List[str]:
     """Return what is wrong with ``text`` as a call of ``m``; empty means fine.
 
@@ -772,6 +853,9 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
             problems.append("Give the final score.")
         return problems
 
+    if m["kind"] == "steal":
+        return list(dict.fromkeys(problems + _check_steal(t, m, known)))
+
     now = _present(t, m["inning"])
     if m["kind"] == "substitution":
         problems += _check_score(now, m["teams"], None, m["score"], 0, False)
@@ -794,6 +878,8 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
         hit = next(iter(_claims(pattern, now)), None)
         if hit and outcome not in allowed:
             problems.append(f'"{hit.group()}" is wrong. {m["what"]}')
+    if re.search(r"\bsteals (?:second|third|home|another base)\b|\bis caught stealing\b", now):
+        problems.append("Nobody tried to steal on this play.")
 
     if m["runs"]:
         if not re.search(_SCORING + "|" + _SCORED + "|" + _HR + rf"|\brun|\blead|\btie|\bahead|\bhome\b|all the way around|{_NUM} to {_NUM}|[a-z] {_NUM}, (?:[a-z]+ )+{_NUM}\b", now):

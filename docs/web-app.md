@@ -128,6 +128,26 @@ engine's own table and roll (`build_chart` and `resolve_at_bat` in
 - Click "Outcome table" to fold it away or open it; the browser remembers. On a
   phone it starts folded, with the dice still showing.
 
+## Stolen bases
+
+A steal is a step of its own before an at-bat. Computer teams send runners about
+as often as that season's teams did. Yours go only when you send them: when your
+lead runner has an open base ahead of him, a button under the call offers it, with
+the rolls on which he is safe and what is normal for the season. "Finish half" and
+"Finish game" send none of your runners.
+
+- One roll decides, on a table with two rows, Safe and Caught. It replaces the
+  outcome table for a moment once the call is over.
+- The odds come from the runner's season, the pitcher's and catcher's careers, the
+  outs and the season. Whether a computer team goes also depends on the score.
+  [ADR 004](adr/004-stolen-bases.md) says how they were found.
+- One try to a batter. There are no steals of home, double steals, pickoffs or
+  throwing errors.
+- A man caught for the third out ends the inning, and the batter leads off the next.
+- Stolen bases and times caught are listed under each team's batters, and in league
+  statistics. Games and leagues from before this feature carry on, with none so far.
+- Replays of real games count their real steals.
+
 ## The AI announcer
 
 It is off until a listener picks an AI voice, in the new-game form or during a

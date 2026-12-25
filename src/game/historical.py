@@ -21,7 +21,7 @@ from typing import Dict, Iterator, List, Optional, Tuple
 
 from src.data.lahman import LahmanRepository
 from src.data.retro_games import BATTING_SLOT, FIELD_POSITION, OUTCOMES
-from src.game.autoplay import AutoGameResult, SimulatedPlay, play_ai_game
+from src.game.autoplay import AutoGameResult, SimulatedPlay, SimulatedSteal, play_ai_game
 from src.game.manager_adapter import TeamManagerContext
 from src.game.positions import DesignatedHitter, Position
 from src.game.retro_event import describe_play
@@ -464,36 +464,49 @@ def resimulate(
     }
     plays: List[GamePlay] = []
 
-    def record(play: SimulatedPlay) -> None:
-        before, after, at_bat = play.before, play.after, play.at_bat
+    def add(event, outcome: str, text: str, scorers=(), rbi: int = 0) -> None:
+        before, after = event.before, event.after
         top = before.half == InningHalf.TOP
-        batter, pitcher = names[play.batter_id], names[play.pitcher_id]
-        scorers = tuple(names[pid] for pid in at_bat.advancement.runners_scored)
-        text = f"{batter}: {at_bat.outcome.name.replace('_', ' ').lower()}."
-        if scorers:
-            text += f" {len(scorers)} run{'s' if len(scorers) > 1 else ''} in."
         plays.append(GamePlay(
             seq=len(plays) + 1, inning=before.inning,
             half="top" if top else "bottom",
             batting_side=VISITORS if top else HOME,
-            batter=batter, pitcher=pitcher, outcome=at_bat.outcome.name,
-            description=text, outs_before=before.outs, outs_after=after.outs,
+            batter=names[event.batter_id], pitcher=names[event.pitcher_id],
+            outcome=outcome, description=text,
+            outs_before=before.outs, outs_after=after.outs,
             bases_before=_bases(before, names), bases_after=_bases(after, names),
-            runs=at_bat.runs_scored, rbi=play.rbi,
+            runs=len(scorers), rbi=rbi,
             vis_score=after.away_score, home_score=after.home_score,
             scorers=scorers,
             substitutions=tuple(
                 f"{names[d.player_in]} replaces {names[d.player_out]} on the mound."
                 if d.kind == "pitching_change"
                 else f"{names[d.player_in]} pinch-hits for {names[d.player_out]}."
-                for d in play.decisions
+                for d in event.decisions
             ),
         ))
+
+    def record(play: SimulatedPlay) -> None:
+        at_bat = play.at_bat
+        scorers = tuple(names[pid] for pid in at_bat.advancement.runners_scored)
+        text = f"{names[play.batter_id]}: {at_bat.outcome.name.replace('_', ' ').lower()}."
+        if scorers:
+            text += f" {len(scorers)} run{'s' if len(scorers) > 1 else ''} in."
+        add(play, at_bat.outcome.name, text, scorers, play.rbi)
+
+    def record_steal(event: SimulatedSteal) -> None:
+        steal = event.steal
+        runner, base = names[steal.runner_id], steal.chance.base_name
+        if steal.is_safe:
+            add(event, "STOLEN_BASE", f"{runner} steals {base}.")
+        else:
+            add(event, "CAUGHT_STEALING", f"{runner} is caught stealing {base}.")
 
     result = play_ai_game(
         vis, home, *sides.managers, rng_seed=seed,
         use_set_lineups=True, away_pitcher_slot=sides.pitcher_slots[VISITORS],
         home_pitcher_slot=sides.pitcher_slots[HOME], on_play=record,
+        on_steal=record_steal,
     )
     return Resimulation(result, plays, vis, home)
 

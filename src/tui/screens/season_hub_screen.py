@@ -133,6 +133,7 @@ _BATTING_LEADERS: List[Tuple[str, str, Callable[[float], str]]] = [
     ("HR", "home_run_leaders", _format_int),
     ("RBI", "rbi_leaders", _format_int),
     ("H", "hit_leaders", _format_int),
+    ("SB", "stolen_base_leaders", _format_int),
 ]
 _PITCHING_LEADERS: List[Tuple[str, str, Callable[[float], str]]] = [
     ("ERA", "era_leaders", _format_era),
@@ -167,7 +168,7 @@ def _build_leader_table(
 
 
 class LeagueLeadersScreen(Screen):
-    """League leaderboards: batting AVG/HR/RBI/H and pitching ERA/SO/IP.
+    """League leaderboards: batting AVG/HR/RBI/H/SB and pitching ERA/SO/IP.
 
     Pure rendering over the controller's :class:`~src.season.stats.SeasonStats`
     and loaded rosters — the hub pushes it for the **l** action and it pops back

@@ -9,7 +9,7 @@ so no rosters are needed here, and the loaded ``Team`` rosters only resolve
 player ids to names at render time.
 
 Leaderboards are computed on demand from the accumulated lines and never stored:
-batting AVG/HR/RBI/H and pitching ERA/SO/IP, each an ordered list of
+batting AVG/HR/RBI/H/SB and pitching ERA/SO/IP, each an ordered list of
 ``(team_key, player_id, value)`` rows. Rate stats (AVG, ERA) qualify on playing
 time relative to that team's games played; counting stats do not.
 """
@@ -23,8 +23,8 @@ if TYPE_CHECKING:  # BoxScore is only referenced for typing (no runtime import).
 # The line shapes ingest sums. Kept local (not imported from persistence's
 # private constants) so this pure-model module doesn't couple to engine
 # internals; every key is read with ``.get(key, 0)`` so a line missing the
-# newer ``2B``/``3B``/``HR`` keys (a pre-FRE-90 box) reads them as 0.
-BATTING_KEYS = ("AB", "R", "H", "RBI", "BB", "K", "2B", "3B", "HR")
+# newer ``2B``/``3B``/``HR`` keys (a pre-FRE-90 box) or ``SB``/``CS`` reads them as 0.
+BATTING_KEYS = ("AB", "R", "H", "RBI", "BB", "K", "2B", "3B", "HR", "SB", "CS")
 PITCHING_KEYS = ("outs", "H", "R", "ER", "BB", "K")
 
 # A leader row: the team key, the player id, and the stat value.
@@ -40,7 +40,8 @@ def _accumulate(
     """Add one game's ``src`` line into ``team_lines[player_id]`` in place."""
     dest = team_lines.setdefault(player_id, {key: 0 for key in keys})
     for key in keys:
-        dest[key] += src.get(key, 0)
+        # A season saved before a key existed has totals without it.
+        dest[key] = dest.get(key, 0) + src.get(key, 0)
 
 
 @dataclass
@@ -167,6 +168,12 @@ class SeasonStats:
         """H leaders (counting, unqualified)."""
         return self._leaders(
             self.batting, lambda line: line.get("H", 0), descending=True, limit=limit
+        )
+
+    def stolen_base_leaders(self, limit: Optional[int] = None) -> List[LeaderRow]:
+        """SB leaders (counting, unqualified)."""
+        return self._leaders(
+            self.batting, lambda line: line.get("SB", 0), descending=True, limit=limit
         )
 
     def era_leaders(self, limit: Optional[int] = None) -> List[LeaderRow]:

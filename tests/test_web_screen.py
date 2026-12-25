@@ -12,7 +12,8 @@ pytest.importorskip("httpx")
 if not shutil.which("node"):
     pytest.skip("needs Node", allow_module_level=True)
 
-from tests.test_web import advance, client, data_dir, lahman, new_game, ok  # noqa: E402,F401
+from src.game.engine import steal_available  # noqa: E402
+from tests.test_web import advance, always_go, client, data_dir, lahman, new_game, ok  # noqa: E402,F401
 
 RUNNER = Path(__file__).parent / "support" / "screen.js"
 
@@ -34,8 +35,16 @@ def watch(client, count):  # noqa: F811
     return list(zip(replies, show(client, game, replies)["plays"], strict=True))
 
 
+ROLLED = ("play", "steal")
+
+
+def rolled_at(reply):
+    [at] = [i for i, line in enumerate(reply["log"]) if line["type"] in ROLLED]
+    return at
+
+
 def last_roll(game):
-    facts = [line["facts"] for line in game["log"] if line["type"] == "play"][-1]
+    facts = [line["facts"] for line in game["log"] if line["type"] in ROLLED][-1]
     return f"Last roll {facts['roll']:03d}, {facts['landed'].lower()}"
 
 
@@ -74,7 +83,7 @@ def test_a_jump_shows_everything_at_once(client, button, until):  # noqa: F811
 def test_the_board_changes_at_the_word_that_tells_the_result_and_not_before(client):  # noqa: F811
     changed = 0
     for reply, states in watch(client, 25):
-        at = [line["type"] for line in reply["log"]].index("play")
+        at = rolled_at(reply)
         told = reply["log"][at]["told"]
         before = states[0]
         final = states[-1]
@@ -105,7 +114,7 @@ def test_every_word_comes_on_its_own(client):  # noqa: F811
 
 def test_the_roll_waits_for_the_end_of_the_description(client):  # noqa: F811
     for reply, states in watch(client, 25):
-        at = [line["type"] for line in reply["log"]].index("play")
+        at = rolled_at(reply)
         play = reply["log"][at]
         shown = f"{play['facts']['roll']:03d}"
         during = [s for s in states[1:] if len(s["lines"]) > at and s["lines"][at] >= 0]
@@ -147,3 +156,33 @@ def test_the_table_marks_each_range(client):  # noqa: F811
     for cell, (size, extreme, mark) in zip(table, kinds):
         assert cell["text"].split()[-1] == mark
         assert cell["class"] == (f"extreme {size}" if extreme else "")
+
+
+def test_a_steal_shows_its_own_two_rows_once_it_has_been_told(client, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("src.game.engine.steal_available", always_go(steal_available))
+    def rows(state):
+        return " ".join(row["text"] for row in state["table"])
+
+    told = 0
+    for reply, states in watch(client, 25):
+        line = reply["log"][rolled_at(reply)]
+        if line["type"] != "steal":
+            continue
+        told += 1
+        rolled = [s for s in states if s["roll"]]
+        assert rolled and all("Safe 000" in rows(s) for s in rolled)
+        assert all("Caught" not in rows(s) for s in states if not s["roll"])
+    assert told
+
+
+def test_the_user_sends_a_runner_from_the_screen(client):  # noqa: F811
+    game = new_game(client, manage="home")
+    while not game["steal"]:
+        game = advance(client, game)
+    game = ok(client.get(f"/api/games/{game['id']}"))
+    option = game["steal"]
+    reply = ok(client.post(f"/api/games/{game['id']}/steal",
+                           json={"runner": option["runner"], "base": option["base"]}))
+    [states] = show(client, game, [reply], press=f"Send {option['name']} to steal {option['base']}")["plays"]
+    assert {s["problem"] for s in states} == {""}
+    assert f"{reply['log'][0]['facts']['roll']:03d}" in {s["roll"] for s in states}

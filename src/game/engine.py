@@ -18,15 +18,22 @@ from src.data.models import PitchingStats
 from src.simulation.engine import AtBatResult, SimulationEngine
 from src.simulation.game_state import BaseState
 from src.simulation.outcomes import AtBatOutcome
+from src.simulation.steals import (
+    StealChance,
+    StealResult,
+    candidate,
+    resolve_steal,
+    steal_chance,
+)
 from src.game.fatigue import FatigueState, calculate_fatigue, season_fatigue, update_fatigue_state, FatigueConfig
 from src.game.substitutions import SubstitutionManager
 
+from .positions import Position
 from .state import GameState, InningHalf
 from .team import Lineup
 
 if TYPE_CHECKING:
     from .team import Team
-    from .positions import Position
 
 
 def apply_fatigue_modifier(
@@ -116,6 +123,33 @@ def resolve_pitcher_stats(
     return pitcher_id, modified_stats
 
 
+def steal_available(
+    state: GameState, batting_team: 'Team', pitching_team: 'Team'
+) -> Optional[StealChance]:
+    """The steal that could be tried before the next pitch, with its odds.
+
+    None when nobody could go, or when one was already tried in this plate
+    appearance.
+    """
+    if state.outs >= 3 or state.steal_tried:
+        return None
+    who = candidate(state.base_state)
+    if who is None:
+        return None
+    # His real season: a pitcher's batting line may have been blended.
+    runner = (batting_team.recorded_batting or batting_team.batting_stats).get(who[0])
+    if runner is None:
+        return None
+    pitcher_id = state.current_pitcher_id or pitching_team.lineup.starting_pitcher_id
+    catcher_id = next((slot.player_id for slot in pitching_team.lineup.slots
+                       if slot.position is Position.CATCHER), None)
+    return steal_chance(
+        state.base_state, state.outs,
+        state.batting_team_score - state.fielding_team_score,
+        runner, pitcher_id, pitching_team.info.year, catcher_id,
+    )
+
+
 def transition_half_inning(state: GameState) -> GameState:
     """Transition from completed half-inning to next.
 
@@ -138,6 +172,7 @@ def transition_half_inning(state: GameState) -> GameState:
             half=InningHalf.BOTTOM,
             outs=0,
             base_state=BaseState(),  # Clear bases
+            steal_tried=False,
         )
     else:
         # Bottom complete -> Top of next inning
@@ -147,6 +182,7 @@ def transition_half_inning(state: GameState) -> GameState:
             half=InningHalf.TOP,
             outs=0,
             base_state=BaseState(),  # Clear bases
+            steal_tried=False,
         )
 
 
@@ -257,7 +293,6 @@ class GameEngine:
         Raises:
             ValueError: If substitution is illegal (re-entry, invalid player)
         """
-        from src.game.positions import Position
         from src.game.substitutions import SubstitutionRecord, SubstitutionType
 
         # Validate substitution if manager exists
@@ -444,6 +479,32 @@ class GameEngine:
             home_batting_index=new_home_idx,
             away_pitcher_fatigue=new_away_fatigue,
             home_pitcher_fatigue=new_home_fatigue,
+            steal_tried=False,
+        )
+
+    def computer_steal(
+        self, state: GameState, batting_team: 'Team', pitching_team: 'Team'
+    ) -> Optional[StealResult]:
+        """Let a computer manager send a runner, as often as his day would have.
+
+        Call it before each plate appearance of a team the computer runs. None if
+        nobody goes; otherwise pass the result to :meth:`apply_steal`. The dice
+        are touched only when somebody could go.
+        """
+        chance = steal_available(state, batting_team, pitching_team)
+        if chance is None or self.sim.rng.random() >= chance.go:
+            return None
+        return resolve_steal(chance, self.sim.rng)
+
+    @staticmethod
+    def apply_steal(state: GameState, result: StealResult) -> GameState:
+        """The state after a steal. The same man is still at bat; if the runner was
+        the third out, he leads off the next inning."""
+        return dataclass_replace(
+            state,
+            outs=state.outs if result.is_safe else state.outs + 1,
+            base_state=result.bases_after(state.base_state),
+            steal_tried=True,
         )
 
     def simulate_half_inning(
@@ -454,6 +515,8 @@ class GameEngine:
         park_factor: int = 100,
     ) -> Tuple[GameState, List[AtBatResult]]:
         """Simulate until 3 outs, return new state and play log.
+
+        A bare run of plate appearances: no managers, so no substitutions or steals.
 
         Args:
             state: Current game state (outs should typically be 0)

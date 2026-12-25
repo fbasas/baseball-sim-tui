@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from src.data.lahman import LahmanRepository  # noqa: E402
 from src.game.autoplay import play_ai_game  # noqa: E402
+from src.game.engine import steal_available  # noqa: E402
 from src.game.manager_adapter import TeamManagerContext  # noqa: E402
 from src.game.team import Team  # noqa: E402
 from src.manager.heuristics import should_pull_pitcher  # noqa: E402
@@ -28,6 +29,7 @@ from src.simulation.engine import SimulationEngine  # noqa: E402
 from src.simulation.game_state import BaseState  # noqa: E402
 from src.simulation.outcomes import AtBatOutcome  # noqa: E402
 from src.simulation.rng import SimulationRNG  # noqa: E402
+from src.simulation.steals import StealResult  # noqa: E402
 from src.web import service as web_service  # noqa: E402
 from src.web.app import MAX_BODY_BYTES, LimitBody, create_app  # noqa: E402
 from src.web.era_norms import EraNorms, Norm  # noqa: E402
@@ -693,3 +695,94 @@ def test_every_reply_carries_the_security_headers(client):
         headers = client.get(path).headers
         assert headers["X-Content-Type-Options"] == "nosniff"
         assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+
+
+# --- Stolen bases ------------------------------------------------------------
+
+
+def until_a_steal_is_possible(client, manage):
+    game = new_game(client, manage=manage)
+    while not game["steal"]:
+        assert not game["finished"]
+        game = advance(client, game)
+    return game
+
+
+def send(client, game, **changes):
+    asked = {"runner": game["steal"]["runner"], "base": game["steal"]["base"], **changes}
+    return client.post(f"/api/games/{game['id']}/steal", json=asked)
+
+
+@pytest.mark.parametrize("roll, landed", [(0.0, "Safe"), (0.999, "Caught")])
+def test_the_user_sends_a_runner(client, monkeypatch, roll, landed):
+    game = until_a_steal_is_possible(client, "home")
+    assert game["batting"] == "home"
+    option, before = game["steal"], game["outs"]
+    safe, caught = option["chart"]
+    assert (safe["low"], safe["high"], caught["low"], caught["high"]) == (0, caught["low"], safe["high"], 1000)
+    monkeypatch.setattr("src.web.game.resolve_steal", lambda chance, rng: StealResult(chance, int(roll * 1000)))
+    after = ok(send(client, game))
+    line = after["log"][0]
+    assert line["type"] == "steal" and line["facts"]["landed"] == landed
+    assert line["facts"]["chart"] == option["chart"]
+    assert after["steal"] is None  # one try to a batter
+    assert send(client, game).status_code == 409
+    row = next(b for b in after["teams"]["home"]["batters"] if b["name"] == option["name"])
+    assert (row["SB"], row["CS"]) == ((1, 0) if landed == "Safe" else (0, 1))
+    if landed == "Safe":
+        assert after["outs"] == before
+    elif before == 2:
+        assert after["half"] == "top"
+    else:
+        assert after["outs"] == before + 1
+
+
+def test_a_runner_the_user_did_not_see_is_not_sent(client):
+    game = until_a_steal_is_possible(client, "home")
+    assert send(client, game, runner="nobody01").status_code == 409
+    assert send(client, game, base="third" if game["steal"]["base"] == "second" else "second").status_code == 409
+    assert send(client, game, base="home").status_code == 422
+    same = ok(client.get(f"/api/games/{game['id']}"))
+    assert same["steal"] == game["steal"] and same["log_size"] == game["log_size"]
+
+
+def always_go(real):
+    def eager(*args):
+        chance = real(*args)
+        return chance and dataclasses.replace(chance, go=1.0)
+    return eager
+
+
+def test_nobody_sends_the_users_runners_but_the_user(client, monkeypatch):
+    monkeypatch.setattr("src.game.engine.steal_available", always_go(steal_available))
+    game = new_game(client, manage="home")
+    advance(client, game, "end")
+    game = ok(client.get(f"/api/games/{game['id']}"))
+    tried = {side: sum(b["SB"] + b["CS"] for b in game["teams"][side]["batters"]) for side in ("away", "home")}
+    assert tried["away"] > 0 and tried["home"] == 0
+
+
+def test_listeners_send_nobody(client):
+    game = new_game(client)
+    while not game["finished"]:
+        assert game["steal"] is None
+        game = advance(client, game)
+    assert client.post(f"/api/games/{game['id']}/steal",
+                       json={"runner": "x", "base": "second"}).status_code == 409
+
+
+def test_a_steal_is_a_step_of_its_own_and_the_batter_stays_up(client, monkeypatch):
+    monkeypatch.setattr("src.game.engine.steal_available", always_go(steal_available))
+    game, seen = new_game(client), 0
+    while not game["finished"]:
+        before, game = game, advance(client, game)
+        kinds = [line["type"] for line in game["log"]]
+        if "steal" not in kinds:
+            continue
+        seen += 1
+        assert "play" not in kinds
+        line = game["log"][kinds.index("steal")]
+        assert 0 < line["told"] <= len(line["text"].split())
+        batting = before["batting"]
+        assert game["teams"][batting]["up"] == before["teams"][batting]["up"] or kinds[0] == "change"
+    assert seen > 3

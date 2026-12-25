@@ -195,6 +195,8 @@ def test_finalize_restore_injects_state_without_rebuild_or_reset():
 def _wire_advance(ms: SimpleNamespace) -> SimpleNamespace:
     """Bind the collaborators _advance_one / _log_play need onto a mock self so
     a real at-bat can be simulated without a Textual App."""
+    ms._away_ctx = ms._home_ctx = None  # nobody here is run by the computer
+    ms._go_to = lambda state: GameScreen._go_to(ms, state)
     ms._run_ai_managers = lambda: None
     ms._show_game_over = lambda: setattr(ms, "_game_over_called", True)
     ms.query_one = lambda *a, **k: _FakeLog()

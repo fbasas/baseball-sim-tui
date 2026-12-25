@@ -29,6 +29,7 @@ from src.game.team import Team
 from src.manager.heuristics import select_reliever
 from src.manager.view import ManagerGameView, PitchingChange
 from src.simulation.engine import AtBatResult
+from src.simulation.steals import StealResult
 
 # Hard cap on plate appearances per game — a runaway-extra-innings backstop
 # far above anything a real game produces.
@@ -123,7 +124,20 @@ class SimulatedPlay:
     decisions: List[DecisionEvent]  # manager moves since the previous play
 
 
+@dataclass(frozen=True)
+class SimulatedSteal:
+    """One attempted steal, as passed to play_ai_game's ``on_steal``."""
+
+    before: GameState
+    after: GameState
+    steal: StealResult
+    batter_id: str  # the man at the plate meanwhile
+    pitcher_id: str
+    decisions: List[DecisionEvent]  # manager moves since the previous event
+
+
 PlayListener = Callable[[SimulatedPlay], None]
+StealListener = Callable[[SimulatedSteal], None]
 
 
 def play_ai_game(
@@ -137,6 +151,7 @@ def play_ai_game(
     away_pitcher_slot: Optional[int] = None,
     home_pitcher_slot: Optional[int] = None,
     on_play: Optional[PlayListener] = None,
+    on_steal: Optional[StealListener] = None,
 ) -> AutoGameResult:
     """Play one complete game with the manager AI running both dugouts.
 
@@ -151,6 +166,7 @@ def play_ai_game(
             and pinch-hitting for the pitcher forces a pitching change.
         home_pitcher_slot: as above, for the home team.
         on_play: called after every plate appearance.
+        on_steal: called after every attempted steal.
     """
     engine = GameEngine(substitution_manager=SubstitutionManager())
     if rng_seed is not None:
@@ -189,7 +205,7 @@ def play_ai_game(
         box_score=box,
     )
     runs_allowed: Dict[str, int] = {}
-    reported = 0  # decisions already passed to on_play
+    reported = 0  # decisions already passed to a listener
 
     def side_of(is_away: bool) -> Tuple[Team, TeamManagerContext, str]:
         if is_away:
@@ -268,6 +284,26 @@ def play_ai_game(
 
         workloads = result.home_workloads if batting_is_away else result.away_workloads
         pitcher_outs = result.home_pitcher_outs if batting_is_away else result.away_pitcher_outs
+
+        # --- A steal, if the manager sends someone, is an event of its own
+        steal = engine.computer_steal(state, batting_team, pitching_team)
+        if steal is not None:
+            box.record_steal(steal, pitcher_id, state.half)
+            new_state = engine.apply_steal(state, steal)
+            pitcher_outs[pitcher_id] = (
+                pitcher_outs.get(pitcher_id, 0) + (new_state.outs - state.outs)
+            )
+            if on_steal is not None:
+                on_steal(SimulatedSteal(
+                    state, new_state, steal, batter_slot.player_id, pitcher_id,
+                    decisions=result.decisions[reported:],
+                ))
+                reported = len(result.decisions)
+            if new_state.outs >= 3 and not check_game_complete(new_state):
+                new_state = transition_half_inning(new_state)
+            state = new_state
+            continue
+
         workloads[pitcher_id] = workloads.get(pitcher_id, 0) + 1
 
         ab = engine.sim.simulate_at_bat(

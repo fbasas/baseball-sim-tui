@@ -283,6 +283,20 @@ class TestResimulate:
         assert last.vis_score != last.home_score
         assert resimulate(game, lahman, seed=3).plays == first.plays
 
+    def test_steals_are_plays_of_their_own(self, repo, lahman):
+        game, kinds = repo.load(GID), set()
+        for seed in range(40):
+            sim = resimulate(game, lahman, seed=seed)
+            tried = [p for p in sim.plays if p.outcome in ("STOLEN_BASE", "CAUGHT_STEALING")]
+            lines = sim.result.box_score.batting_lines.values()
+            assert len(tried) == sum(line["SB"] + line["CS"] for line in lines)
+            for play in tried:
+                assert (play.runs, play.outs_after - play.outs_before) == \
+                    (0, int(play.outcome == "CAUGHT_STEALING"))
+                assert play.bases_before != play.bases_after
+            kinds |= {p.outcome for p in tried}
+        assert kinds == {"STOLEN_BASE", "CAUGHT_STEALING"}
+
     def test_replaced_pitcher_never_bats_or_pitches_again(self, repo, lahman):
         game, changed = repo.load(GID), 0
         for seed in range(25):

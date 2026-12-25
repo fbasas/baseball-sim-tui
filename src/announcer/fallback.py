@@ -69,6 +69,11 @@ def call(m: Moment, seed: str) -> str:
         return f"Good day, everyone. The {away['year']} {away['team']} meet the {home['year']} {home['team']}{where}."
     if m["kind"] == "signoff":
         return f"The final: {_score(m['teams'], m['score'])}. Good night, everyone."
+    if m["kind"] == "steal":
+        text = rng.choice(narrative.STEAL_TEMPLATES[m["safe"]]).format(runner=m["runner"], base=m["base"])
+        if m["game_over"]:
+            return f"{text} And that's the ball game. {_score(m['teams'], m['score'])}."
+        return text + (" That ends the inning." if m["half_over"] else "")
     if m["kind"] == "substitution":
         if m["sub"] == "pitching_change":
             return f"Pitching change for {m['team']}: {m['in']} comes in for {m['out']}."

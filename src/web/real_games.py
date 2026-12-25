@@ -281,6 +281,11 @@ class ReplayGame:
                 line["BB"] += outcome in _WALKS
                 line["K"] += outcome == "STRIKEOUT"
         batter["RBI"] += play.rbi
+        for key, clause in (("SB", r"\bSB([23H])"), ("CS", r"\b(?:PO)?CS([23H])")):
+            for base in re.findall(clause, play.event or ""):
+                runner = row[{"2": "r1", "3": "r2", "H": "r3"}[base]]
+                if runner:
+                    self._batting.setdefault((side, runner), Counter())[key] += 1
         pitcher["outs"] += play.outs_after - play.outs_before
         charged = dict(
             map(int, item.split(":")) for item in (row["charged"] or "").split()
@@ -347,6 +352,9 @@ class ReplayGame:
     def substitute(
         self, player_in: str, replaces: Optional[str] = None, kind: Optional[str] = None
     ) -> None:
+        raise Conflict("This game is being replayed as it happened.")
+
+    def steal(self, runner: str, base: str) -> None:
         raise Conflict("This game is being replayed as it happened.")
 
     # --- What the browser sees -------------------------------------------------
@@ -436,7 +444,7 @@ class ReplayGame:
             "slot": slot, "id": key, "name": self._who[key], "position": position,
             "active": turn == len(men) - 1, "sub": turn > 0,
             "avg": format_average(line["H"], line["AB"]),
-            **{name: line[name] for name in ("AB", "R", "H", "RBI", "BB", "K")},
+            **{name: line[name] for name in ("AB", "R", "H", "RBI", "BB", "K", "SB", "CS")},
         }
 
     def _pitcher_row(self, side: str, key: int) -> dict:

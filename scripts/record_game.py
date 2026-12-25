@@ -35,7 +35,8 @@ def record(repo: LahmanRepository, away_id, away_year, home_id, home_year, seed)
         teams.append(team)
         contexts.append(TeamManagerContext(ManagerAI(card)))
     reporter = GameReporter(*teams, background=load_background(repo.conn, *teams))
-    result = play_ai_game(*teams, *contexts, rng_seed=seed, on_play=reporter.on_play)
+    result = play_ai_game(*teams, *contexts, rng_seed=seed,
+                          on_play=reporter.on_play, on_steal=reporter.on_steal)
     reporter.finish()
     return result, reporter.moments
 
