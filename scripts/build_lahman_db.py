@@ -5,8 +5,8 @@ Build Lahman SQLite database from SABR CSV data.
 Downloads the Lahman Baseball Database CSV files and converts them to SQLite.
 The Lahman Database is maintained by SABR (Society for American Baseball Research).
 
-Official source: https://sabr.org/lahman-database
-CSV data maintained at: https://www.seanlahman.com/baseball-archive/statistics/
+Official source: https://sabr.org/lahman-database, which has no direct download
+link. By default this fetches a pinned copy of its CSV release (1871-2025).
 
 Usage:
     python scripts/build_lahman_db.py [--output-path PATH]
@@ -32,18 +32,26 @@ from typing import Dict, List, Optional, Tuple
 # Download timeout in seconds (increased for slow connections)
 DOWNLOAD_TIMEOUT = 120
 
-# Primary source: Sean Lahman's CSV archive (SABR maintained)
-# The URL pattern is: lahman_X-Y.zip where X-Y is the year range
+# Unmodified copies of SABR's 1871-2025 CSV release, pinned to a commit so every
+# build gets the same players. The second is only tried if the first is gone.
 CSV_SOURCES = [
-    "https://www.seanlahman.com/files/database/lahman_1871-2024_csv.zip",
-    "https://www.seanlahman.com/files/database/lahman_1871-2023_csv.zip",
+    "https://github.com/cbwinslow/lahman-database-csv/archive/0377e0b8d3f1b8f6710cc4faee7d842d0e81f344.zip",
+    "https://github.com/corbtastik/lahman-baseball-db/archive/b5e7327707fff91ff3bdcbe1f6892c8c5015cf1d.zip",
 ]
 
-# Fallback: Pre-built SQLite from GitHub releases (jknecht maintains this)
-# This is used if CSV sources are unavailable
-SQLITE_SOURCES = [
-    "https://github.com/jknecht/baseball-archive-sqlite/releases/download/2022/lahman_1871-2022.sqlite",
-]
+# Columns that hold words, codes or dates; every other column is a number.
+TEXT_COLUMNS = {
+    "playerID", "teamID", "lgID", "franchID", "divID", "teamIDretro",
+    "birthCountry", "birthState", "birthCity", "deathCountry", "deathState",
+    "deathCity", "nameFirst", "nameLast", "nameGiven", "bats", "throws",
+    "debut", "finalGame", "retroID", "bbrefID", "DivWin", "WCWin", "LgWin",
+    "WSWin", "name", "park",
+}
+
+# The leagues to keep. The release also has the Negro Leagues, but no park
+# factors for them and, for many clubs, only a handful of games; the simulator
+# has not been checked against that, so they are left out for now.
+LEAGUES = {"NA", "NL", "AA", "UA", "PL", "AL", "FL"}
 
 # Required tables and their column mappings
 # These must match what LahmanRepository expects
@@ -328,8 +336,9 @@ def read_csv_from_zip(zip_data: bytes, csv_path: str) -> List[Dict[str, str]]:
     """
     with zipfile.ZipFile(io.BytesIO(zip_data)) as zf:
         with zf.open(csv_path) as f:
-            # Decode bytes to string for csv module
-            text = io.TextIOWrapper(f, encoding="utf-8")
+            # "-sig" drops the byte-order mark some of the files start with,
+            # which would otherwise become part of the first column's name.
+            text = io.TextIOWrapper(f, encoding="utf-8-sig", newline="")
             reader = csv.DictReader(text)
             return list(reader)
 
@@ -352,10 +361,11 @@ def create_table(
     # Quote column names that might be reserved words or start with numbers
     quoted_cols = []
     for col in columns:
+        kind = "TEXT" if col in TEXT_COLUMNS else "NUMERIC"
         if col[0].isdigit() or col.upper() in ("GROUP", "ORDER", "INDEX", "KEY"):
-            quoted_cols.append(f'"{col}" TEXT')
+            quoted_cols.append(f'"{col}" {kind}')
         else:
-            quoted_cols.append(f"{col} TEXT")
+            quoted_cols.append(f"{col} {kind}")
 
     pk_clause = ""
     if primary_key:
@@ -437,7 +447,6 @@ def import_csv_to_table(
         if len(batch) >= batch_size:
             conn.executemany(sql, batch)
             conn.commit()
-            print(f"    Imported {count} rows...", end="\r")
             batch = []
 
     # Final batch
@@ -460,11 +469,11 @@ def build_database_from_csv(zip_data: bytes, output_path: Path) -> Dict[str, int
     Returns:
         Dictionary of table_name -> row_count
     """
-    # Remove existing database
-    if output_path.exists():
-        output_path.unlink()
+    # Build beside the old database, which stays in use until the new one is done
+    building = output_path.with_name(output_path.name + ".building")
+    building.unlink(missing_ok=True)
 
-    conn = sqlite3.connect(str(output_path))
+    conn = sqlite3.connect(str(building))
     stats = {}
 
     try:
@@ -483,7 +492,10 @@ def build_database_from_csv(zip_data: bytes, output_path: Path) -> Dict[str, int
             print(f"    Found: {csv_path}")
 
             # Read CSV data
-            rows = read_csv_from_zip(zip_data, csv_path)
+            rows = [
+                row for row in read_csv_from_zip(zip_data, csv_path)
+                if row.get("lgID", "NL") in LEAGUES
+            ]
 
             # Filter columns to only those present in CSV
             available_cols = set(rows[0].keys()) if rows else set()
@@ -514,6 +526,7 @@ def build_database_from_csv(zip_data: bytes, output_path: Path) -> Dict[str, int
     finally:
         conn.close()
 
+    os.replace(building, output_path)
     return stats
 
 
@@ -663,7 +676,6 @@ def main():
         print("\nERROR: Database verification failed")
         sys.exit(1)
 
-    # Try CSV sources first (more up-to-date)
     print("\nStep 1: Downloading CSV archive...")
 
     if args.url:
@@ -691,21 +703,6 @@ def main():
         print("\nERROR: Database verification failed")
         sys.exit(1)
 
-    # CSV sources failed, try pre-built SQLite as fallback
-    print("\nCSV sources unavailable, trying pre-built SQLite fallback...")
-
-    if try_download_sqlite(SQLITE_SOURCES, args.output_path):
-        print("\nStep 2: Verification...")
-        if verify_database(args.output_path):
-            print("\n" + "=" * 60)
-            print("SUCCESS! (using pre-built SQLite fallback)")
-            print(f"Database created: {args.output_path}")
-            print(f"Size: {args.output_path.stat().st_size / 1024 / 1024:.1f} MB")
-            print("=" * 60)
-            print("\nNote: Used pre-built SQLite (data through 2022).")
-            print("For newer data, visit https://sabr.org/lahman-database")
-            return
-
     # All sources failed
     print("\n" + "=" * 60)
     print("ERROR: Failed to download from any source")
@@ -714,7 +711,8 @@ def main():
     print("  1. Check your internet connection")
     print("  2. Visit https://sabr.org/lahman-database to manually download")
     print("  3. Use --url to specify a custom CSV archive URL")
-    print("  4. Use --sqlite-url to specify a pre-built SQLite URL")
+    print("  4. Use --sqlite-url to specify a pre-built SQLite URL, such as (through 2022)")
+    print("     https://github.com/jknecht/baseball-archive-sqlite/releases/download/2022/lahman_1871-2022.sqlite")
     sys.exit(1)
 
 

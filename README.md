@@ -82,6 +82,8 @@ python scripts/build_schedule_db.py --years 1927,1969,2016,2020
 
 `build_schedule_db.py` adds a `Schedules` table to the same `lahman.sqlite`
 file; re-running for a year is idempotent (it clears and reinserts that year).
+Running `build_lahman_db.py` again starts a new file, so load the schedules again
+afterwards.
 
 > **Note:** the Lahman `Teams` import now includes the `teamIDretro` column —
 > the key that joins Retrosheet schedule team ids to Lahman rosters/stats. A

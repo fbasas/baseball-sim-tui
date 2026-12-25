@@ -29,12 +29,10 @@ jobs:
         id: players
         with:
           path: data/lahman.sqlite
-          key: lahman-2022-${{ hashFiles('scripts/build_lahman_db.py') }}
+          key: lahman-${{ hashFiles('scripts/build_lahman_db.py') }}
       - name: Build the player database
         if: steps.players.outputs.cache-hit != 'true'
-        run: >
-          python scripts/build_lahman_db.py --sqlite-url
-          https://github.com/jknecht/baseball-archive-sqlite/releases/download/2022/lahman_1871-2022.sqlite
+        run: python scripts/build_lahman_db.py
       - run: python -m pytest -q
 
   image:
