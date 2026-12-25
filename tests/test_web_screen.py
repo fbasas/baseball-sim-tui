@@ -17,13 +17,13 @@ from tests.test_web import advance, client, data_dir, lahman, new_game, ok  # no
 RUNNER = Path(__file__).parent / "support" / "screen.js"
 
 
-def show(client, game, replies=(), press=None):  # noqa: F811
+def show(client, game, replies=(), press=None, **more):  # noqa: F811
     """Open ``game`` and press a button for each reply. Returns {opened, plays}."""
     done = subprocess.run(
         ["node", str(RUNNER)], capture_output=True, text=True, timeout=60, check=True,
         encoding="utf-8",
         input=json.dumps({"game": game, "options": ok(client.get("/api/options")),
-                          "replies": list(replies), "press": press}))
+                          "replies": list(replies), "press": press, **more}))
     return json.loads(done.stdout)
 
 
@@ -122,3 +122,28 @@ def test_the_roll_waits_for_the_end_of_the_description(client):  # noqa: F811
             assert state["lines"][at] == -1  # told in full
         # Then the next batter's table is up, with nothing rolled on it yet.
         assert (states[-1]["roll"], states[-1]["hit"]) == ("", [])
+        assert f"Roll {shown}, {play['facts']['landed'].lower()}." in rolled[0]["heard"]
+
+
+def test_a_press_ends_the_roll_early_but_not_a_double_press(client):  # noqa: F811
+    game = new_game(client)
+    replies = [advance(client, game), advance(client, game)]  # nobody is out three times yet
+    for again, plays in (100, 1), (600, 2):
+        [states] = show(client, game, replies, again=again, presses=1)["plays"]
+        first = replies[0]["log"][-1]["facts"]["roll"]
+        up = [s["clock"] for s in states if s["roll"] == f"{first:03d}"][0]
+        gone = [s["clock"] for s in states if s["clock"] > up and s["roll"] != f"{first:03d}"][0]
+        assert (gone - up >= 2400) == (plays == 1)
+        assert len({s["heard"] for s in states if "Roll " in s["heard"]}) == plays
+
+
+def test_the_table_marks_each_range(client):  # noqa: F811
+    game = new_game(client)
+    kinds = [("bigger", False, "\u25b2"), ("smaller", False, "\u25bc"), ("same", False, "="),
+             ("bigger", True, "\u25b2\u25b2"), ("smaller", True, "\u25bc\u25bc")]
+    for row, (size, extreme, _) in zip(game["at_bat"]["chart"], kinds):
+        row.update(size=size, extreme=extreme)
+    table = show(client, game)["opened"]["table"]
+    for cell, (size, extreme, mark) in zip(table, kinds):
+        assert cell["text"].split()[-1] == mark
+        assert cell["class"] == (f"extreme {size}" if extreme else "")

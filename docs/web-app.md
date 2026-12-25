@@ -110,12 +110,13 @@ before the play, and the roll when the whole description is over. It is the
 engine's own table and roll (`build_chart` and `resolve_at_bat` in
 `src/simulation/at_bat.py`), not a picture made afterwards.
 
-- Each range is marked bigger than normal, smaller, or about normal. Normal is an
-  average batter against an average pitcher of that season, in a neutral park with
-  the same runners and outs; between two seasons, it is the midpoint. A mark
+- Each range is marked bigger than normal, smaller, or about normal. Normal is the
+  average of a sample of that season's at-bats (batters from one season against
+  pitchers from the other, if they differ), in a neutral park with the same runners
+  and outs. Pitchers' own at-bats are left out. A mark
   needs a range 15% off normal and at least 3 numbers wide of it.
 - A boxed range with a double mark is extreme: wider, or narrower, than in 99% of
-  a sample of that season's at-bats (`src/web/extremes.py`). In five test games
+  the same sample (`src/web/era_norms.py`). In five test games
   that was 1.5% of ranges.
 - A dash means the result can't happen now, such as a double play with nobody on
   first, or is less likely than about one in a thousand.
