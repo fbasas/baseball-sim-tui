@@ -378,6 +378,7 @@ async function newSeason() {
 const CALL_WAIT_MS = 9000; // then the canned line will have to do
 const LINE_GAP_MS = 900; // between two lines about the same play
 const ROLL_MS = 2500; // the roll stays up, once a play has been told
+const DOUBLE_PRESS_MS = 400;
 const PLAY_GAP_MS = 1700; // between plays when listening
 const VOICE_START_MS = 4000; // for the browser's voice to say something
 
@@ -408,9 +409,10 @@ async function game(id, onLeave) {
   const chart = h("ul", {});
   const dice = h("span", { class: "dice" });
   const rolled = h("span", { class: "dim" });
-  const key = h("span", { class: "key" });
+  const key = h("span", { class: "key", "aria-hidden": "true" });
   const chartBox = h("details", { class: "chart", open: chartOpen() },
     h("summary", { onclick: () => remember("chart", chartBox.open ? "folded" : "open") }, h("span", {}, "Outcome table"), dice, rolled, key), chart);
+  const three = (n) => String(n).padStart(3, "0");
   const SIZES = { bigger: ["\u25b2", "bigger than normal"], smaller: ["\u25bc", "smaller than normal"], same: ["=", "about normal"] };
   const mark = (size, extreme) => h("span", { class: `mark ${size}`, role: "img", "aria-label": (extreme ? "extremely " : "") + SIZES[size][1] },
     SIZES[size][0].repeat(extreme ? 2 : 1));
@@ -425,7 +427,12 @@ async function game(id, onLeave) {
 
   const voice = h("input", { type: "checkbox", onchange: () => { if (!voice.checked) speechSynthesis.cancel(); } });
   const listen = h("button", { type: "button", "aria-pressed": "false", onclick: () => setPlaying(!playing) }, "Listen");
-  const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => (calling() ? skip() : advance("play"))) }, "Next play");
+  const next = h("button", { type: "button", class: "main", title: "Space", onclick: action(() => {
+    if (calling()) return skip();
+    // A second press meant for "Skip ahead" would throw the roll away unseen.
+    if (speaking && Date.now() - speaking.overAt < DOUBLE_PRESS_MS) return;
+    return advance("play");
+  }) }, "Next play");
   const half = h("button", { type: "button", onclick: action(() => advance("half")) }, "Finish half");
   const end = h("button", { type: "button", onclick: action(() => { setPlaying(false); return advance("end"); }) }, "Finish game");
   const announcer = voiceMenu(voices, view.voice, { "aria-label": "Announcer", onchange: () => chooseVoice() });
@@ -486,8 +493,8 @@ async function game(id, onLeave) {
   // --- Telling a play: the words come at the pace of speech, and the board
   // changes only when the announcer has given the result away.
 
-  // While a play is being told: {skip, entry, over, hurry}. `over` is when its
-  // description has ended and only the roll is being shown; `hurry` ends that too.
+  // While a play is being told: {skip, entry, over, overAt, hurry}. `over`
+  // is when its description has ended and only the roll is being shown; `hurry` ends that too.
   let speaking = null;
   const calling = () => speaking && !speaking.over;
   let telling = Promise.resolve();
@@ -572,7 +579,8 @@ async function game(id, onLeave) {
     sayTo(words.length);
     turn.entry = -1;
     redraw(index);
-    heard.textContent = `${entry.text} ${changeNote(entry)}`;
+    const roll = entry.type === "play" && !chartBox.hidden ? ` Roll ${three(entry.facts.roll)}, ${entry.facts.landed.toLowerCase()}.` : "";
+    heard.textContent = `${entry.text} ${changeNote(entry)}${roll}`;
     if (entry.type === "play") await showRoll(entry, turn);
     if (left) return;
     // Bring up the next batter, unless the inning or the game is over.
@@ -587,6 +595,7 @@ async function game(id, onLeave) {
     drawChart();
     if (chartBox.hidden) return;
     turn.over = true;
+    turn.overAt = Date.now();
     drawControls();
     for (const until = Date.now() + ROLL_MS; !turn.hurry && !left && Date.now() < until;) await sleep(50);
     turn.over = false;
@@ -795,7 +804,6 @@ async function game(id, onLeave) {
     const rows = matchup.at_bat?.chart; // a replay of a real game has none
     chartBox.hidden = shown.finished || !rows;
     if (chartBox.hidden) return;
-    const three = (n) => String(n).padStart(3, "0");
     const range = ({ low, high }) => (high === low ? "\u2014" : high === low + 1 ? three(low) : `${three(low)}\u2013${three(high - 1)}`);
     fill(chart, rows.map((row) => {
       const hit = landed && lastPlay.roll >= row.low && lastPlay.roll < row.high;

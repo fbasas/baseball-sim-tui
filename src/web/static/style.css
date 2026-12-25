@@ -92,9 +92,9 @@ tbody tr { border-top: 1px solid var(--rule); }
 .mark.smaller { color: #f0a184; }
 .chart li:has(.bigger) strong { color: #86cdf5; }
 .chart li:has(.smaller) strong { color: #f0a184; }
-.chart li.extreme { box-shadow: inset 0 0 0 1px currentColor; }
-.chart li.extreme.bigger { color: #86cdf5; background: #86cdf52e; }
-.chart li.extreme.smaller { color: #f0a184; background: #f0a1842e; }
+.chart li.extreme:not(.hit) { box-shadow: inset 0 0 0 1px currentColor; }
+.chart li.extreme.bigger:not(.hit) { color: #86cdf5; background: #86cdf52e; }
+.chart li.extreme.smaller:not(.hit) { color: #f0a184; background: #f0a1842e; }
 .chart .hit, .chart li.hit :is(span, strong) { background: var(--lamp); color: var(--field); }
 
 .booth { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 2.4fr) minmax(210px, 1fr); gap: 28px; margin-top: 16px; }

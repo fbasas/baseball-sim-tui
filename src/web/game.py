@@ -44,8 +44,8 @@ from src.game.substitutions import SubstitutionManager, SubstitutionType
 from src.game.team import Lineup, Team
 from src.simulation.outcomes import AtBatOutcome
 from src.web.announcer import Announcer, TemplateAnnouncer
+from src.web.era_norms import EraNorms
 from src.web.errors import Conflict, WebError
-from src.web.extremes import Extremes
 
 DOC_VERSION = 1
 SIDES = ("away", "home")
@@ -206,7 +206,7 @@ class WebGame:
         # play by play: the screen must not get ahead of the announcer.
         self.boards: Dict[int, dict] = {}
         self._following = False
-        self.extremes: Optional[Extremes] = None  # set to mark extreme ranges
+        self.era_norms: Optional[EraNorms] = None  # set to mark unusual ranges
         # Running counts for the announcer; reset as the comments below say.
         self.retired_in_a_row = 0  # by the current pitchers' side
         self.half_hits = 0  # this half-inning
@@ -462,20 +462,17 @@ class WebGame:
         """
         players, situation = self._matchup()
         _, pitcher_stats, base_state = players
-        sim = self.engine.sim
-        normal = sim.normal_chart(
-            situation["year"], pitcher_stats.year, base_state, situation["outs"])
-        limits = self.extremes.limits(
+        norms = self.era_norms.norms(
             situation["year"], pitcher_stats.year, base_state, situation["outs"]
-        ) if self.extremes else {}
+        ) if self.era_norms else {}
         rows = []
-        for row, usual in zip(sim.outcome_chart(*players, **situation), normal):
+        for row in self.engine.sim.outcome_chart(*players, **situation):
             width = row.high - row.low
-            least, most = limits.get(row.outcome, (width, width))
-            size = compare_size(width, usual.high - usual.low)
+            normal, least, most = norms.get(row.outcome, (width, width, width))
+            size = compare_size(width, normal)
             rows.append({
                 "name": _CHART_NAMES[row.outcome], "low": row.low, "high": row.high,
-                "normal": usual.high - usual.low, "size": size,
+                "normal": normal, "size": size,
                 "extreme": size != "same" and not least <= width <= most,
             })
         return rows

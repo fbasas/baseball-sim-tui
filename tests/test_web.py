@@ -26,12 +26,11 @@ from src.manager.view import PitcherView  # noqa: E402
 from src.season.rehydrate import ensure_manager  # noqa: E402
 from src.simulation.engine import SimulationEngine  # noqa: E402
 from src.simulation.game_state import BaseState  # noqa: E402
-from src.simulation.league_averages import get_league_averages  # noqa: E402
 from src.simulation.outcomes import AtBatOutcome  # noqa: E402
 from src.simulation.rng import SimulationRNG  # noqa: E402
 from src.web import service as web_service  # noqa: E402
 from src.web.app import MAX_BODY_BYTES, LimitBody, create_app  # noqa: E402
-from src.web.extremes import Extremes  # noqa: E402
+from src.web.era_norms import EraNorms, Norm  # noqa: E402
 from src.web.game import UNKNOWN_REASON, WebGame, compare_size, plain_reason  # noqa: E402
 from tests.support.web_lahman import TEAMS, YEAR, build_web_lahman  # noqa: E402
 
@@ -169,44 +168,50 @@ def test_each_play_is_the_one_its_roll_gives_on_the_outcome_table_shown_before_i
             ("Strikeout", "STRIKEOUT_SWINGING")} <= landed
 
 
-def test_the_outcome_table_says_what_is_unusual_for_the_era(client):
-    at_bat = new_game(client)["at_bat"]
-    assert at_bat["chart_era"] == str(YEAR)
-    assert sum(row["normal"] for row in at_bat["chart"]) == 1000
-    averages = get_league_averages(YEAR)
-    normal = {row["name"]: row["normal"] for row in at_bat["chart"]}
-    assert abs(normal["Home run"] - 1000 * averages["home_run"]) <= 1
-    assert abs(normal["Walk"] - 1000 * averages["walk"]) <= 1
-    for row in at_bat["chart"]:
-        assert row["size"] == compare_size(row["high"] - row["low"], row["normal"])
-
-
-def test_extreme_ranges_are_the_rarest_one_percent_at_each_end(lahman):
-    extremes, base, sim = Extremes(lahman), BaseState(first="r1"), SimulationEngine()
-    limits = extremes.limits(YEAR, YEAR, base, 0)
-    charts = [sim.chart_from(probs, YEAR, YEAR, base, 0)
-              for probs in extremes._matchups[YEAR, YEAR]]
+def test_normal_and_extreme_come_from_the_at_bats_of_the_era(lahman):
+    era, base, sim = EraNorms(lahman), BaseState(first="r1"), SimulationEngine()
+    norms = era.norms(YEAR, YEAR, base, 0)
+    charts = [sim.chart_from(probs, YEAR, YEAR, base, 0) for probs in era._sample(YEAR, YEAR)]
     assert len(charts) == 4000
     for rows in zip(*charts):
-        least, most = limits[rows[0].outcome]
+        normal, least, most = norms[rows[0].outcome]
         widths = [row.high - row.low for row in rows]
+        assert abs(normal - sum(widths) / len(widths)) <= 1
         assert sum(width < least for width in widths) <= 40
         assert sum(width > most for width in widths) <= 40
-    # A pair of outs away from a double play is a different table.
-    assert limits[AtBatOutcome.GIDP][1] > 0
-    assert extremes.limits(YEAR, YEAR, base, 2)[AtBatOutcome.GIDP] == (0, 0)
-    assert Extremes(lahman).limits(YEAR, YEAR, base, 0) == limits  # after a restart too
+    # With two out there is no double play to be had.
+    assert norms[AtBatOutcome.GIDP].normal > 0
+    assert era.norms(YEAR, YEAR, base, 2)[AtBatOutcome.GIDP] == (0, 0, 0)
+    assert EraNorms(lahman).norms(YEAR, YEAR, base, 0) == norms  # after a restart too
 
 
-def test_extreme_ranges_are_marked_on_the_screen(client, monkeypatch):
-    # But for their hands, the made-up batters are all alike, and so are the pitchers.
-    monkeypatch.setattr("src.simulation.engine.batting_side", lambda *_: None)
-    game = new_game(client)
-    assert not any(row["extreme"] for row in game["at_bat"]["chart"])  # all ordinary men
-    monkeypatch.setattr(Extremes, "limits", lambda *_: {AtBatOutcome.SINGLE: (900, 950)})
-    monkeypatch.setattr("src.web.game.compare_size", lambda *_: "smaller")
-    assert [row["name"] for row in ok(client.get(f"/api/games/{game['id']}"))["at_bat"]["chart"]
-            if row["extreme"]] == ["Single"]
+def test_what_nobody_recorded_is_not_called_unusual(lahman, tmp_path):
+    path = tmp_path / "old.sqlite"
+    path.write_bytes(lahman.read_bytes())
+    with sqlite3.connect(path) as conn:
+        conn.execute("UPDATE Batting SET HBP = NULL")
+        conn.execute("UPDATE Pitching SET HBP = NULL")
+    conn.close()
+    client = TestClient(create_app(path, tmp_path / "web"))
+    [row] = [r for r in new_game(client)["at_bat"]["chart"] if r["name"] == "Hit by pitch"]
+    assert (row["high"] - row["low"], row["normal"], row["size"]) == (0, 0, "same")
+
+
+def test_marks_reach_the_screen_the_right_way_round(client, monkeypatch):
+    monkeypatch.setattr(EraNorms, "norms", lambda *_: {
+        AtBatOutcome.SINGLE: Norm(10, 5, 20),
+        AtBatOutcome.WALK: Norm(10, 5, 900),
+        AtBatOutcome.GROUNDOUT: Norm(900, 800, 950),
+        AtBatOutcome.FLYOUT: Norm(900, 5, 950),
+    })
+    at_bat = new_game(client)["at_bat"]
+    assert at_bat["chart_era"] == str(YEAR)
+    marks = {row["name"]: (row["size"], row["extreme"]) for row in at_bat["chart"]}
+    assert marks.pop("Single") == ("bigger", True)
+    assert marks.pop("Walk") == ("bigger", False)
+    assert marks.pop("Ground out") == ("smaller", True)
+    assert marks.pop("Fly out") == ("smaller", False)
+    assert set(marks.values()) == {("same", False)}
 
 
 @pytest.mark.parametrize("size, normal, expected", [

@@ -2,6 +2,7 @@
 // Reads {game, options, replies, press} from stdin, opens the game, presses the
 // button named `press` (or the main one, "Next play") once for each reply and
 // prints {opened, plays}: the screen once open, then every state on the way.
+// With `again`, it presses once more that many milliseconds after a roll comes out.
 
 const fs = require("fs");
 const path = require("path");
@@ -57,6 +58,7 @@ const kept = {};
 context.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } };
 context.matchMedia = () => ({ matches: false });
 
+let again = input.again;
 const states = [];
 const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
 function look() {
@@ -74,8 +76,14 @@ function look() {
   const hit = chart.hidden ? null : chart.all((c) => c.className.split(" ").includes("hit")).map(text);
   const problem = notice.hidden ? "" : notice.textContent;
   const last = chart.hidden ? "" : text(chart.all((c) => c.tag === "summary")[0]);
-  const state = { problem, last, lines, roll, hit, board: text(board), situation: text(situation), cards, button: text(screen.all((c) => c.className === "main")[0]) };
-  if (JSON.stringify(state) !== JSON.stringify(states.at(-1))) states.push(state);
+  if (roll && again !== undefined) {
+    timers.push({ at: clock + again, id: nextId++, run: () => screen.all((c) => c.className === "main")[0].listeners.click() });
+    again = undefined;
+  }
+  const table = chart.all((c) => c.tag === "li").map((c) => ({ text: text(c), class: c.className }));
+  const state = { clock, table, heard: text(screen.all((c) => c.className === "unseen")[0]), problem, last, lines, roll, hit, board: text(board), situation: text(situation), cards, button: text(screen.all((c) => c.className === "main")[0]) };
+  const same = (other) => JSON.stringify({ ...other, clock: 0 }) === JSON.stringify({ ...state, clock: 0 });
+  if (!states.length || !same(states.at(-1))) states.push(state);
 }
 
 async function settle() {
@@ -96,7 +104,7 @@ async function settle() {
   await settle();
   const opened = states.at(-1) ?? { problem: notice.textContent };
   const plays = [];
-  while (input.replies.length) {
+  while (input.replies.length && plays.length < (input.presses ?? Infinity)) {
     states.length = 0;
     look();
     const button = input.press ? screen.all((c) => c.tag === "button" && text(c) === input.press)[0]

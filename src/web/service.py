@@ -34,8 +34,8 @@ from src.season.controller import SeasonController
 from src.season.rehydrate import ensure_manager, rehydrate_season_teams
 from src.season.state import LeagueTeam, SeasonState
 from src.web.booth import Booth
+from src.web.era_norms import EraNorms
 from src.web.errors import Busy, Conflict, NotFound, WebError
-from src.web.extremes import Extremes
 from src.web.game import (
     WebGame,
     format_average,
@@ -78,7 +78,7 @@ class Service:
         self._lahman_path = Path(lahman_path)
         self._retro_path = Path(retro_path)
         self._roles_dir = Path(data_dir) / "roles"
-        self._extremes = Extremes(self._lahman_path)
+        self._era_norms = EraNorms(self._lahman_path)
         self.store = Store(Path(data_dir) / "app.sqlite")
         self.booth = make_booth(self.store, Path(data_dir) / "commentary.sqlite")
         self._lock = threading.RLock()
@@ -281,7 +281,7 @@ class Service:
     def _rebuild(self, repo, doc: dict, away: Team, home: Team, *ctxs) -> WebGame:
         background = self._background(repo, away, home) if doc.get("voice") else None
         game = WebGame.from_doc(doc, away, home, *ctxs, background=background)
-        game.extremes = self._extremes
+        game.era_norms = self._era_norms
         return game
 
     def _save_game(
@@ -307,7 +307,7 @@ class Service:
         """A line has its own ``board`` when more lines followed it in the same
         play. The last line's board is the view itself."""
         if isinstance(game, WebGame):
-            game.extremes = self._extremes  # a new game has none yet
+            game.era_norms = self._era_norms  # a new game has none yet
         view = game.view(since)
         boards = {entry: {"board": board} for entry, board in game.boards.items()
                   if entry < view["log_size"] - 1}

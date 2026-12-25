@@ -211,22 +211,6 @@ class SimulationEngine:
             batter_stats, pitcher_stats, year, park_factor)
         return self.chart_from(matchup_probs, year, pitcher_stats.year, base_state, outs)
 
-    def normal_chart(
-        self,
-        batter_year: int,
-        pitcher_year: int,
-        base_state: BaseState,
-        outs: int = 0,
-    ) -> List[ChartRow]:
-        """The chart for an average batter against an average pitcher of the era.
-
-        In a neutral park, with the same runners and outs. Between two seasons the
-        average is their midpoint. It covers every pairing of hands, so what a
-        left/right matchup does shows up as a difference from normal.
-        """
-        return self.chart_from(get_matchup_baseline(batter_year, pitcher_year),
-                               batter_year, pitcher_year, base_state, outs)
-
     @staticmethod
     def chart_from(
         matchup_probs: Dict[str, float],

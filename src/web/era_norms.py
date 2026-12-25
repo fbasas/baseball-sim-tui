@@ -1,8 +1,9 @@
-"""Which ranges on an outcome table are extreme for the era.
+"""What is normal, and what is extreme, for a range on an outcome table.
 
-A range is extreme when a typical at-bat of the two seasons hardly ever gives
-that result one so wide, or so narrow. "Typical" is a sample of batters against
-pitchers, each picked as often as he really batted or pitched that season.
+Both come from a sample of the era's at-bats: batters against pitchers, each
+picked as often as he really batted or pitched that season, put through the same
+engine as the game. So a statistic nobody recorded that year is as absent from
+the norm as from the players.
 """
 
 import random
@@ -10,7 +11,7 @@ import threading
 from bisect import bisect
 from itertools import accumulate
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, NamedTuple, Tuple
 
 from src.data.lahman import LahmanRepository
 from src.simulation.engine import SimulationEngine
@@ -35,42 +36,57 @@ _PITCHERS = """
     GROUP BY playerID HAVING SUM(IPouts) > 0 ORDER BY playerID
 """
 
-Limits = Dict[AtBatOutcome, Tuple[int, int]]
+class Norm(NamedTuple):
+    """How many of the thousand rolls a result usually gets."""
+
+    normal: int  # in an average at-bat
+    least: int  # fewer than this is extreme
+    most: int  # and so is more than this
 
 
-class Extremes:
+Norms = Dict[AtBatOutcome, Norm]
+
+
+class EraNorms:
     """Worked out from the player database when first needed, then remembered."""
 
     def __init__(self, lahman_path: Path) -> None:
         self._path = lahman_path
         self._engine = SimulationEngine()
-        self._matchups: Dict[Tuple[int, int], List[dict]] = {}
-        self._limits: Dict[tuple, Limits] = {}
+        # By batter's year, pitcher's year, and what else a chart depends on:
+        # whether a double play and a sacrifice fly are possible.
+        self._norms: Dict[Tuple[int, int, bool, bool], Norms] = {}
         self._lock = threading.Lock()
 
-    def limits(
+    def norms(
         self, batter_year: int, pitcher_year: int, base_state: BaseState, outs: int
-    ) -> Limits:
-        """For each result, the least and the most rolls that are not extreme."""
-        years = batter_year, pitcher_year
-        # All of the situation that a chart depends on.
+    ) -> Norms:
         double_play = outs < 2 and base_state.first is not None
         sac_fly = outs < 2 and base_state.third is not None
-        key = (*years, double_play, sac_fly)
+        key = batter_year, pitcher_year, double_play, sac_fly
         with self._lock:
-            if key not in self._limits:
-                if years not in self._matchups:
-                    self._matchups[years] = self._sample(*years)
-                widths: Dict[AtBatOutcome, List[int]] = {}
-                for probs in self._matchups[years]:
-                    for row in self._engine.chart_from(probs, *years, base_state, outs):
-                        widths.setdefault(row.outcome, []).append(row.high - row.low)
-                cut = int(_TAIL * _SAMPLE)
-                self._limits[key] = {
-                    outcome: (sizes[cut], sizes[-1 - cut])
-                    for outcome, sizes in ((o, sorted(w)) for o, w in widths.items())
-                }
-            return self._limits[key]
+            if key not in self._norms:
+                self._work_out(batter_year, pitcher_year)
+            return self._norms[key]
+
+    def _work_out(self, *years: int) -> None:
+        """Every situation at once, so that the sample needn't be kept."""
+        sample = self._sample(*years)
+        average = {event: sum(probs[event] for probs in sample) / len(sample)
+                   for event in sample[0]}
+        cut = int(_TAIL * len(sample))
+        for double_play in (False, True):
+            for sac_fly in (False, True):
+                bases = BaseState(first="x" if double_play else None,
+                                  third="x" if sac_fly else None)
+                charts = [self._engine.chart_from(probs, *years, bases, 0)
+                          for probs in (average, *sample)]
+                norms = {}
+                for usual, *rows in zip(*charts):
+                    widths = sorted(row.high - row.low for row in rows)
+                    norms[usual.outcome] = Norm(
+                        usual.high - usual.low, widths[cut], widths[-1 - cut])
+                self._norms[(*years, double_play, sac_fly)] = norms
 
     def _sample(self, batter_year: int, pitcher_year: int) -> List[dict]:
         # Its own fixed seed: the marks stay the same after a restart, and the
