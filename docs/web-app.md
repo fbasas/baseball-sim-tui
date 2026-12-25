@@ -204,11 +204,14 @@ Games started before this feature can't turn it on.
 - If the voice can't be reached, or has reached its limit, the screen says so and
   the words go on at the usual pace.
 - Expect about $2 a game at ElevenLabs' list price of $0.08 per 1,000 characters,
-  on top of the AI announcer. That is an estimate from one game's text. Only lines
+  on top of the AI announcer. Two innings used 4,296 characters, or $0.34. The voice
+  began about a second after it was asked, once the words were written. Only lines
   you hear are paid for; one you skip is paid for in full. Your plan's credits
   may work out differently.
 - A game stops at $4, and all games together stop at `SPEECH_DAILY_CAP` a day,
   which starts at midnight UTC.
+- The summary after each half-inning is shown but not said when the AI has just
+  called the last out, because it gives the score too.
 - The sound isn't saved. Who changed a pitcher and why is shown but not said.
 
 ## The computer manager

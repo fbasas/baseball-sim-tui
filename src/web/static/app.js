@@ -548,6 +548,8 @@ async function game(id, onLeave) {
     "speechSynthesis" in window && option("browser", "Browser voice, free"));
   let talking = null; // the voice now speaking
   const hush = () => { talking?.stop(); talking = null; };
+  /** The summary of a half-inning, right after the AI has given the score itself. */
+  const summedUp = (entry, index) => entry.type === "half" && log[index - 1]?.state === "ai";
   /** Start saying a log entry, in whichever voice is chosen. */
   function say(entry, index) {
     hush();
@@ -677,13 +679,14 @@ async function game(id, onLeave) {
       showBoard(board, rolls(entry));
     };
 
-    let speech = reader.value && !turn.skip ? say(entry, index) : null;
+    const unsaid = reader.value && summedUp(entry, index); // shown at once, so nothing is heard twice
+    let speech = reader.value && !turn.skip && !unsaid ? say(entry, index) : null;
     const patience = VOICE_START_MS[reader.value];
     const begun = performance.now();
     const giveUp = begun + (patience ?? 0) + 3 * words.reduce((sum, word) => sum + wordMs(word), 0);
     let due = begun + 300;
     let quiet = 0; // since when the voice has said nothing
-    while (!turn.skip && !left && !speech?.ended && (said < words.length || speech)) {
+    while (!turn.skip && !left && !unsaid && !speech?.ended && (said < words.length || speech)) {
       const time = performance.now();
       quiet = speech?.started && !speech.speaking ? quiet || time : 0;
       if (speech && (speech.failed || speech !== talking || time > giveUp || (quiet && time - quiet > 500)
@@ -818,6 +821,7 @@ async function game(id, onLeave) {
     await called(entries);
     for (const entry of entries) {
       if (turn !== latest || left || !reader.value) return;
+      if (summedUp(entry, log.indexOf(entry))) continue;
       const speech = say(entry, log.indexOf(entry));
       const giveUp = Date.now() + VOICE_START_MS[reader.value];
       while (speech === talking && !speech.ended && !speech.failed && (speech.started ? speech.speaking : Date.now() < giveUp)) await sleep(100);
