@@ -115,6 +115,8 @@ def call(m: Moment, seed: str) -> str:
     known = checker.Known(m)
     rng.shuffle(options)
     for option in options:
+        if option.startswith("He ") and m["pitcher"] in lead_in:
+            continue  # he would be the pitcher
         # "Here's Ruth. The pitch... He singles!": the setup has just named him, and
         # nobody has been named since.
         just_named = setup and m["pitcher"] not in lead_in and len(m.get("coming_up", [])) < 2
