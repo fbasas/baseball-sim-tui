@@ -758,3 +758,20 @@ def test_a_canned_line_brings_up_a_new_batter_only():
             assert ("bottom of the 4th" in line.lower()) == first
         again = fallback.call(play(new_batter=False), seed)
         assert not re.search(r"steps in|up next|Here's|is up", again)
+
+
+def test_a_batter_may_be_introduced_by_his_own_position():
+    cast_line = ("Reese", "2. Pee Wee Reese, SS; bats right")
+    intro = {**INTRO, "cast": {**INTRO["cast"], "away": cast(cast_line)}}
+    single = play(**{**SINGLE, "batter": "Reese", "batter_last": "Reese", "what": "Reese singled to the outfield.",
+                     "bases_after": ["Reese", "Ruth", None], "fielder": "LF", "last_names": {"Reese": "Reese", "Ruth": "Ruth"}})
+    said = "Reese, the veteran {}, takes his turn. A base hit!"
+    assert checker.check(said.format("shortstop"), single, checker.Known(intro, single)) == []
+    assert checker.check(said.format("second baseman"), single, checker.Known(intro, single))
+    assert checker.check("Reese singles, and the shortstop has it.", single, checker.Known(intro, single))
+
+
+def test_what_a_hit_could_do_is_not_a_hit():
+    assert problems("Two on for Gehrig, and a base hit could tie it. He grounds out. Two down.",
+                    bases_before=["Ruth", "Combs", None], bases_after=["Ruth", "Combs", None]) == []
+    assert problems("Gehrig grounds out. A base hit, and Ruth could score. Two down.")

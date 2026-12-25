@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 # Part of every saved call's key: bump it when a rule changes, so that calls
 # accepted by older rules are not replayed.
-CHECKER_VERSION = 7
+CHECKER_VERSION = 8
 
 Moment = Dict[str, Any]
 
@@ -258,7 +258,8 @@ def _value(word: str) -> int:
 
 def _claims(pattern: str, t: str) -> List["re.Match"]:
     """Matches of ``pattern`` that state a fact rather than a wish."""
-    return [m for m in re.finditer(pattern, t) if not re.search(f"{_IF}|{_COUNTED}", t[:m.start()])]
+    return [m for m in re.finditer(pattern, t) if not re.search(f"{_IF}|{_COUNTED}", t[:m.start()])
+            and not re.match(r"(?: here| now| from \w+)? (?:could|would|might)\b", t[m.end():])]
 
 
 def _ordinal(word: str) -> int:
@@ -297,6 +298,7 @@ class Known:
         self.numbers: Set[str] = set()       # may be said about anyone
         self.owned: Dict[str, Set[str]] = {}  # number -> surnames it belongs to
         self.people: Set[str] = set()
+        self.positions: Set[Tuple[str, str]] = set()  # (surname, "SS"), of the men who started
         self.stole: Set[str] = set()   # surnames of men who have stolen a base today
         self.nabbed: Set[str] = set()  # and of men caught at it
         for m in moments:
@@ -310,6 +312,8 @@ class Known:
             for side in m["cast"].values():
                 for who, line in side["people"]:
                     owned_lines.append((who, line))
+                    if plays := re.search(r", ([A-Z0-9]{1,2});", line):
+                        self.positions.add((normalize(who), plays.group(1)))
         elif m["kind"] == "substitution":
             owned_lines.append((m["in_last"], m["about"]))
         elif m["kind"] == "steal":
@@ -652,7 +656,7 @@ def _areas(phrase: str) -> Set[str]:
     return areas
 
 
-def _check_where(t: str, m: Moment, known: Known) -> List[str]:
+def _check_where(t: str, m: Moment, known: Known, result_at: int = 0) -> List[str]:
     """Location and fielder may be named only if given, and must agree."""
     problems = []
     location, fielder = m["hit_location"], m["fielder"]
@@ -684,6 +688,10 @@ def _check_where(t: str, m: Moment, known: Known) -> List[str]:
     for hit in re.finditer(_FIELDER, t):
         if re.search(rf"\b{_NUM} hits? (?:today |now )?for (?:the|their)(?: \w+){{0,2}} $", t[:hit.start()]):
             continue  # "three hits for the big first baseman"
+        man = normalize(m["batter_last"])  # "Reese, the veteran shortstop, steps in"
+        if hit.end() <= result_at and re.search(rf"\b{re.escape(man)}, (?:the|their|a|an|his) (?:[\w-]+ ){{0,3}}$", t[:hit.start()]) and any(
+                re.fullmatch(_POSITION.get(spot, "$^"), hit.group().removeprefix("to ")) for who, spot in known.positions if who == man):
+            continue
         if not re.search(fine, hit.group()):
             given = f"The fielder was {fielder}" if fielder else "The fielder is not known"
             problems.append(f'{given}, so drop "{hit.group()}".')
@@ -1143,7 +1151,7 @@ def check(text: str, m: Moment, known: Known) -> List[str]:
     problems += _check_people(now, m, known, result_at)
     problems += _check_score(now, m["teams"], m["score_before"], m["score_after"], result_at, m["game_over"])
     problems += _check_today(now, m)
-    problems += _check_where(now, m, known)
+    problems += _check_where(now, m, known, result_at)
     problems += _check_history(t, m, known)
     problems += _check_after(t, m)
     return list(dict.fromkeys(problems))

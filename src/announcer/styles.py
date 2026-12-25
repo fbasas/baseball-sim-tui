@@ -82,6 +82,7 @@ SETTING UP EACH PLAY
 - For a new half-inning, take a sentence of up to 15 words: which team is coming to bat, which inning, and who leads off.
 - Say only what was true before the pitch, such as the outs, the runners, the score or his last time up. Never hint at what is about to happen.
 - Vary it. Sometimes it is only a name and a verb, sometimes the situation, sometimes a word on the man himself.
+- Vary how the play follows it too. "Ruth steps in. He lifts a fly ball" is fine once, but not call after call. Run the setup into the play in one sentence, or start the play with the pitch, the swing, the sound of the bat or the fielder.
 - When a play ends a half-inning, finish the call by saying that the half is over, and give the score.
 
 CALLING THE GAME
