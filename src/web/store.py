@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
+from src.announcer.delivery import split
 from src.announcer.reveal import told_after
 from src.web.errors import NotFound
 
@@ -42,7 +43,7 @@ CREATE TABLE IF NOT EXISTS calls (
     style TEXT NOT NULL,
     opening INTEGER NOT NULL, -- 1 where an announcer takes the microphone
     moment TEXT NOT NULL,     -- the facts, as JSON
-    text TEXT NOT NULL,       -- the canned line until the call is made
+    text TEXT NOT NULL,       -- the canned line until the call is made; may hold delivery marks
     state TEXT NOT NULL,      -- waiting, ai, canned, over_budget, trouble or off
     asked_at TEXT NOT NULL,
     PRIMARY KEY (game_id, entry)
@@ -176,12 +177,21 @@ class StoreSession:
             "SELECT entry, moment, text, state FROM calls WHERE game_id = ? AND entry >= ? "
             "ORDER BY entry", (game_id, since),
         )
-        return {
-            row["entry"]: {
-                "text": row["text"], "state": row["state"],
-                "told": told_after(row["text"], json.loads(row["moment"])),
-            } for row in rows
-        }
+        texts = {}
+        for row in rows:
+            text, _ = split(row["text"])
+            texts[row["entry"]] = {
+                "text": text, "state": row["state"],
+                "told": told_after(text, json.loads(row["moment"])),
+            }
+        return texts
+
+    def call_marks(self, game_id: str, entry: int) -> Dict[int, str]:
+        """How to say a call: see ``delivery``. Empty when nobody has marked it."""
+        row = self.conn.execute(
+            "SELECT text FROM calls WHERE game_id = ? AND entry = ?", (game_id, entry)
+        ).fetchone()
+        return split(row["text"])[1] if row else {}
 
     def finish_call(self, game_id: str, entry: int, text: str, state: str) -> bool:
         """Save a call, unless it is no longer wanted."""

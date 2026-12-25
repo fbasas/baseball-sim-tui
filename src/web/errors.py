@@ -21,3 +21,9 @@ class Busy(WebError):
     """The server is at its limit for this kind of work; try again shortly."""
 
     status = 429
+
+
+class NoSpeech(WebError):
+    """The announcer's voice can't say this line."""
+
+    status = 503
