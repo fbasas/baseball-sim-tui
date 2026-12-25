@@ -201,8 +201,9 @@ Games started before this feature can't turn it on.
 - `src/web/speech.py` sends the call to ElevenLabs (Eleven v4) and passes the sound
   on as it is made, with the moment each word begins. The words appear as they are
   spoken, so the scoreboard waits for the voice.
-- If the voice can't be reached, or has reached its limit, the screen says so and
-  the words go on at the usual pace.
+- If the voice can't be reached, stops partway or has reached its limit, or the
+  browser has stopped the sound, the screen says so and the words go on at the
+  usual pace. A line isn't asked for, or paid for, while the sound is stopped.
 - Expect about $2 a game at ElevenLabs' list price of $0.08 per 1,000 characters,
   on top of the AI announcer. Two innings used 4,296 characters, or $0.34. The voice
   began about a second after it was asked, once the words were written. Only lines

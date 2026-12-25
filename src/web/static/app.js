@@ -382,7 +382,7 @@ const DOUBLE_PRESS_MS = 400;
 const PLAY_GAP_MS = 1700; // between plays when listening
 const VOICE_START_MS = { browser: 4000, announcer: 12000 }; // for a voice to say something
 const VOICE_GAP_S = 6; // the longest wait for more sound in the middle of a line
-const SPEECH_COST = "about $2 for a whole game";
+const SPEECH_COST = "about $2 a game";
 
 /** How long a word takes to say, with the breath after it: about 170 words a minute. */
 function wordMs(word) {
@@ -392,7 +392,8 @@ function wordMs(word) {
 const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 // Both voices look the same to the screen: {started, failed, ended, speaking, timed,
-// word, problem, stop}. `word` is how many words have been begun, if it is `timed`.
+// word, problem, lost, stop}. `word` is how many words have been begun, if it is `timed`.
+// `problem` is why it failed; `lost` is what to say if it just goes quiet.
 
 /** The browser's own voice. */
 function browserVoice(text) {
@@ -416,8 +417,21 @@ function browserVoice(text) {
 
 let sound = null; // the AudioContext, made when a listener first asks for the voice
 function openSound() {
-  sound ??= new AudioContext();
-  sound.resume().catch(() => {});
+  if (!sound) {
+    sound = new AudioContext();
+    // A phone call or a locked screen stops it, and some browsers need a tap to go on.
+    document.addEventListener("click", wakeSound);
+  }
+  wakeSound();
+}
+function wakeSound() {
+  if (sound.state !== "running") sound.resume().catch(() => {});
+}
+/** Whether sound can be heard now, after a moment to wake it. */
+async function soundRuns() {
+  wakeSound();
+  for (const until = Date.now() + 1000; sound.state !== "running" && Date.now() < until;) await sleep(50);
+  return sound.state === "running";
 }
 
 /** The announcer's voice, played as the server sends it. */
@@ -460,11 +474,15 @@ function announcerVoice(gameId, entry, text) {
   const speech = {
     failed: false,
     problem: null,
+    get lost() {
+      return new Error(sound.state === "running" ? "The announcer's voice stopped answering."
+        : "This browser has stopped the sound. Press any button to bring the announcer back.");
+    },
     get started() { return place() >= 0; },
     get ended() { return whole && sound.currentTime >= free; },
     get timed() { return begins.length > 0 || !whole; }, // else the service gave no times
     get word() { const now = place(); return begins.filter((at) => at <= now).length; },
-    get speaking() { return sound.currentTime < free + VOICE_GAP_S; },
+    get speaking() { return sound.state === "running" && sound.currentTime < free + VOICE_GAP_S; },
     stop() {
       stopped = true;
       cut.abort();
@@ -473,6 +491,8 @@ function announcerVoice(gameId, entry, text) {
   };
   (async () => {
     try {
+      if (!await soundRuns()) throw speech.lost; // don't pay for what nobody can hear
+      if (stopped) return;
       const response = await fetch(`/api/games/${gameId}/speech`, {
         method: "POST", signal: cut.signal,
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entry, text }),
@@ -544,8 +564,8 @@ async function game(id, onLeave) {
   // Off for every game opened, because the announcer's voice costs money.
   const reader = h("select", { "aria-label": "Read aloud", onchange: () => { hush(); if (reader.value === "announcer") openSound(); } },
     option("", "Off", true),
-    canSpeak && option("announcer", `Ballpark announcer, ${SPEECH_COST}`),
-    "speechSynthesis" in window && option("browser", "Browser voice, free"));
+    "speechSynthesis" in window && option("browser", "Browser voice, free"),
+    canSpeak && option("announcer", `Computer-made announcer, ${SPEECH_COST}`));
   let talking = null; // the voice now speaking
   const hush = () => { talking?.stop(); talking = null; };
   /** The summary of a half-inning, right after the AI has given the score itself. */
@@ -691,7 +711,8 @@ async function game(id, onLeave) {
       quiet = speech?.started && !speech.speaking ? quiet || time : 0;
       if (speech && (speech.failed || speech !== talking || time > giveUp || (quiet && time - quiet > 500)
           || (!speech.started && time - begun > patience))) {
-        if (speech.problem) warn(speech.problem);
+        const why = speech.problem ?? (speech === talking && !speech.failed && speech.lost);
+        if (why) warn(why);
         if (speech === talking) hush();
         speech = null; // turned off, stuck, or no voice after all: go on in silence
         due = time;

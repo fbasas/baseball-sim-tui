@@ -9,11 +9,12 @@ canned line, gets them from ``guess``.
 import re
 from typing import Dict, List, Tuple
 
-# What the speech service is told for each mark. These wordings made the samples Fred picked.
+# What the speech service is told for each mark, chosen by listening tests. "hushed" must
+# ask for a full voice: told only "hushed, suspenseful", the voice sinks to a murmur.
 MARKS = {
     "easy": "relaxed, conversational radio announcer",
     "rising": "urgent, voice rising",
-    "hushed": "hushed, suspenseful",
+    "hushed": "tense, slow, building suspense, full voice",
     "shout": "shouting with excitement",
     "thrilled": "thrilled",
     "settle": "settling down, warm",
@@ -43,6 +44,8 @@ def split(text: str) -> Tuple[str, Dict[int, str]]:
     for found in _MARK.finditer(text):
         clean += text[at:found.start()]
         at = found.end()
+        if clean and not clean[-1].isspace() and text[at:at + 1].isalnum():
+            clean += " "  # "Deep.[shout] Gone" is two words
         name = found.group(1).strip().lower()
         if name in MARKS:
             marks[len(clean.split())] = name
