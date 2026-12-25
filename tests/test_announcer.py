@@ -741,6 +741,55 @@ def test_a_new_half_inning_may_be_set_up_by_team():
     assert problems(said.format("Dodgers"), **first)
 
 
+@pytest.mark.parametrize("setup, fine", [
+    ("Here comes Gehrig, with {} on deck.", True),
+    ("Here's Gehrig. {} is next.", True),
+    ("Gehrig is coming to bat, {} due up after him.", True),
+    ("Here's Gehrig, with {} to follow.", True),
+    ("Here comes {}.", False),
+])
+def test_only_the_man_who_is_due_is_on_deck(setup, fine):
+    def wrong(name, **changes):
+        names = {n: n for n in ("Gehrig", "Ruth", "Meusel", "Lazzeri")}
+        return problems(f"{setup.format(name)} He grounds out. Two down.", last_names=names, **{"due": "Meusel", **changes})
+
+    assert (wrong("Meusel") == []) == fine
+    assert wrong("Lazzeri")
+    assert wrong("Meusel", due=None)
+
+
+def test_a_new_half_inning_is_opened_by_the_right_man_and_team():
+    first = dict(first_of_half=True, bases_before=[None] * 3, bases_after=[None] * 3, outs_before=0, outs_after=1,
+                 due="Meusel", last_names={n: n for n in ("Gehrig", "Meusel", "Ruth")})
+    for setup, fine in [
+        ("The Yankees are coming to bat, and Gehrig leads off.", True),
+        ("Here come the Yankees, Gehrig leading off against Newcombe.", True),
+        ("The Yankees are coming to bat, with Ruth up first.", False),
+        ("The Dodgers are coming to bat, and Gehrig leads off.", False),
+        ("The Dodgers come to bat. Gehrig is up.", False),
+    ]:
+        assert (problems(f"{setup} Gehrig grounds out. One down.", **first) == []) == fine, setup
+
+
+@pytest.mark.parametrize("setup", [
+    "Ruth singled, and that brings up Gehrig.", "Ruth's single brings up Gehrig.", "Gehrig comes up looking for his first hit."])
+def test_a_setup_may_name_a_result_like_this_one(setup):
+    single = {**SINGLE, "batter_today": "1 for 3", "batter_before": [0, 2], "due": "Meusel",
+              "last_names": {n: n for n in ("Gehrig", "Meusel", "Ruth")}}
+    assert problems(f"{setup} He lines a single to the outfield.", **single) == []
+
+
+def test_an_announcer_who_joins_brings_up_the_batter_himself():
+    from src.announcer.facts import GameReporter
+    from tests.test_steals import make_team
+    from src.game.state import GameState
+
+    reporter = GameReporter(make_team("b"), make_team("h", ("q1",)))
+    reporter._up = ("away", "b1")
+    reporter.start(GameState())
+    assert reporter._up is None
+
+
 def test_the_facts_say_when_a_batter_needs_bringing_up():
     assert "SET UP FIRST: a new batter, Gehrig." in render(play(new_batter=True))
     assert "SET UP FIRST" not in render(play(new_batter=False))

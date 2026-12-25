@@ -89,8 +89,18 @@ _ALL_IN = {2: r"\b(?:both|two) (?:runs?|men|runners) (?:score|scored|in|come in|
            3: r"\bthree runs?(?: are)? (?:score|scored|in|come in)\b|\bclears the bases\b|\ball three (?:score|scored)\b"}
 
 
-def _first(pattern: str, t: str, start: int = 0) -> Optional[int]:
-    """Where the first mention of ``pattern`` as something happening ends."""
+def _last(places: List[int], t: str) -> Optional[int]:
+    """Which of several mentions of the result is the result. What is said while
+    the batter is brought up may recall another one, so it is the first after the
+    play gets under way or, when that can't be seen, the last."""
+    begun = re.search(c.under_way("he"), t)
+    after = [at for at in places if begun and at > begun.start()]
+    return after[0] if after else places[-1] if places else None
+
+
+def _news(pattern: str, t: str, start: int = 0) -> Optional[int]:
+    """Where the mention of ``pattern`` as something happening now ends."""
+    places = []
     for hit in re.finditer(pattern, t):
         lead = t[:hit.start()] + re.match(r"[,.!;:]? ?", hit.group()).group()
         if hit.start() < start or _NOT_NOW.search(lead) or _TAKEN_BACK.match(t, hit.end()):
@@ -99,8 +109,8 @@ def _first(pattern: str, t: str, start: int = 0) -> Optional[int]:
         clause = re.split(r"[,.!;:]", t[:hit.end()])[-1]
         if re.search(r"\b(?:with|after|on) (?:a|an|the)\b", clause) and "xx" in clause and not re.search(r"\bhe\b|\bhim\b", clause):
             continue
-        return hit.end()
-    return None
+        places.append(hit.end())
+    return _last(places, t)
 
 
 def _earliest(*places: Optional[int]) -> Optional[int]:
@@ -113,7 +123,9 @@ def _sentence_end(t: str, at: int) -> int:
 
 
 def _new_score(t: str, score: List[int]) -> Optional[int]:
-    for hit in re.finditer(rf"\b({c._NUM})(?: to |-)({c._NUM})\b|\b({c._NUM}),? (?:and )?(?:[a-z]+ ){{1,3}}({c._NUM})\b", t):
+    # Not "one for four", "one on and one out", or a pitcher who is "6 and 5".
+    word = r"(?:(?!(?:for|on|outs?|away|down|men|aboard|and) )[a-z]+ )"
+    for hit in re.finditer(rf"\b({c._NUM})(?: to |-)({c._NUM})\b|\b({c._NUM}),? (?:and )?{word}{{1,3}}({c._NUM})\b", t):
         said = [c._value(n) for n in hit.groups() if n]
         if sorted(said) == sorted(score):
             return hit.end()
@@ -128,9 +140,9 @@ def _result_told(t: str, m: Dict[str, Any]) -> Optional[int]:
         start = contact.start() if contact else 0
     count = None
     if m.get("outs_before") != m["outs_after"]:
-        count = next((hit.end() for hit in re.finditer(_COUNT, t)
-                      if hit.start() >= start and c._UNITS[hit.group(1)] == m["outs_after"]), None)
-    return _earliest(_first(_SETTLED.get(outcome, "$^"), t, start), count)
+        count = _last([hit.end() for hit in re.finditer(_COUNT, t)
+                       if hit.start() >= start and c._UNITS[hit.group(1)] == m["outs_after"]], t)
+    return _earliest(_news(_SETTLED.get(outcome, "$^"), t, start), count)
 
 
 def _runs_told(t: str, m: Dict[str, Any], names: Dict[str, List[int]], result: int) -> Optional[int]:
@@ -140,7 +152,7 @@ def _runs_told(t: str, m: Dict[str, Any], names: Dict[str, List[int]], result: i
         if not _NOT_NOW.search(t[:hit.start()]):
             home.append(hit.end())
     counted = home[runs - 1] if len(home) >= runs else None
-    if runs in _ALL_IN and (at := _first(_ALL_IN[runs], t)):
+    if runs in _ALL_IN and (at := _news(_ALL_IN[runs], t)):
         return at
     if counted is not None and runs > 1:  # each man's own story has to be over
         for who in m["scored"]:
@@ -207,7 +219,7 @@ def told_after(text: str, m: Optional[Dict[str, Any]]) -> int:
         t, ends, _ = _read(words, {**m, "batter_last": m["runner_last"]})
         t = _without_past(t, m["inning"])
         off = [hit.end() for hit in re.finditer(_GOES, t)]
-        news = _first(_STOLE if m["safe"] else _NAILED, t, off[-1] if off else 0)
+        news = _news(_STOLE if m["safe"] else _NAILED, t, off[-1] if off else 0)
     else:
         t, ends, names = _read(words, m)
         t = _without_past(t, m["inning"])

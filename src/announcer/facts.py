@@ -362,6 +362,7 @@ class GameReporter:
                 "record": self.background["teams"].get(side, ""),
                 "lineup": order, "starter": starting, "people": people,
             }
+        self._up = None  # a voice that joins mid-turn has to bring the batter up itself
         moment = {
             "kind": "intro", "weight": "notable", "cast": cast,
             "park": self.background["teams"].get("park", ""),

@@ -268,6 +268,22 @@ def moment(safe=True, base="second", ends_half=False, **changes):
     return {**reporter.steal(before, steal, GameEngine.apply_steal(before, steal), "b1", "q1"), **changes}
 
 
+@pytest.mark.parametrize("setup", ["That brings up {}.", "Here comes {}.", "{} is up next.", "Two away, and {} comes to the plate."])
+def test_a_steal_may_first_bring_the_batter_up(setup):
+    ends = moment(False, "third", ends_half=True)
+    steal = " Brock goes for third, and he's caught stealing. That's the inning."
+    assert problems(setup.format("Flood") + steal, ends) == []
+    assert problems(setup.format("Brock") + steal, ends)
+
+
+def test_a_canned_steal_brings_up_a_new_batter():
+    for safe, ends in ((True, False), (False, False), (False, True)):
+        m = moment(safe, ends_half=ends)
+        for seed in range(12):
+            line = fallback.call({**m, "new_batter": True}, str(seed))
+            assert "Flood" in line.split(" Brock")[0] and problems(line, m) == [], line
+
+
 def test_a_batter_is_brought_up_once():
     """Not again after a steal in his turn, even if the game was saved between."""
     away, home = make_team("b"), make_team("h", ("q1",))
@@ -334,6 +350,7 @@ def test_calls_in_the_announcers_own_words_pass(safe, text):
     (True, "Drysdale throws over, and {r} is safe. Now he goes, and he steals second!| Look at that."),
     (True, "{r} is back in there. He breaks for second, the throw, and he's safe!| Quite a jump."),
     (True, "{r}, a stolen base threat, is running, and he's in there!| Still one out."),
+    (True, "{r} is safe at first on an error. Flood steps in. {r} steals second!| Look at that."),
     (False, "{r} is caught leaning, but he goes anyway, and he's thrown out!| Two down."),
     (False, "{r} leads. He goes, the throw comes down, and he's out!| Two away."),
 ])
