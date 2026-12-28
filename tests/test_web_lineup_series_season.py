@@ -4,6 +4,8 @@ import io
 import json
 import shutil
 import sqlite3
+import threading
+import time
 import urllib.error
 import zipfile
 
@@ -14,6 +16,7 @@ pytest.importorskip("httpx")
 
 from src.data import schedule_ingest  # noqa: E402
 from src.season.state import LeagueTeam, SeasonState  # noqa: E402
+from src.web import game as web_game  # noqa: E402
 from src.web import service as web_service  # noqa: E402
 from tests.support.web_lahman import TEAMS, YEAR  # noqa: E402
 from tests.test_web import (  # noqa: E402,F401
@@ -101,6 +104,42 @@ def test_a_game_saved_before_lineups_could_be_set_carries_on(client, data_dir): 
     advance(client, game)
 
 
+def test_a_pitcher_the_computer_would_not_use_can_still_start(client, data_dir):  # noqa: F811
+    game = waiting_game(client)
+    [card] = (data_dir / "roles").glob("BBB*.json")
+    cards = json.loads(card.read_text())
+    starter = game["pregame"]["pitchers"][3]["id"]
+    del cards["pitchers"][starter]
+    card.write_text(json.dumps(cards))
+    game = ok(client.get(f"/api/games/{game['id']}"))
+    assert all(p["rested"] for p in game["pregame"]["pitchers"])
+    game = play_ball(client, game, starter=starter)
+    assert game["at_bat"]["pitcher"]["id"] == starter
+    advance(client, game, "end")
+
+    # In a series he needs days off like anyone else.
+    url = f"/api/seasons/{new_series(client, manage='home')['id']}"
+    advance(client, play_ball(client, ok(client.post(f"{url}/play")), starter=starter), "end")
+    game = ok(client.post(f"{url}/play"))
+    assert starter in {p["id"] for p in game["pregame"]["pitchers"] if not p["rested"]}
+
+
+def test_the_computer_answers_the_users_starter(client, monkeypatch):  # noqa: F811
+    game = waiting_game(client)
+    real, seen = web_game.ai_pregame, {}
+
+    def spy(team, ctx, opposing_throws=None):
+        seen[team.info.team_id] = opposing_throws
+        return real(team, ctx, opposing_throws=opposing_throws)
+
+    monkeypatch.setattr(web_game, "ai_pregame", spy)
+    hands = set()
+    for number in (0, 1):  # a right-hander and a left-hander
+        play_ball(client, waiting_game(client), starter=f"bbbp0{number}")
+        hands.add(seen["AAA"])
+    assert hands == {"L", "R"}
+
+
 # --- Series ----------------------------------------------------------------------
 
 
@@ -143,6 +182,30 @@ def test_the_user_plays_a_series_and_tired_pitchers_cannot_start(client):  # noq
     assert first in {p["id"] for p in game["pregame"]["pitchers"] if not p["rested"]}
     refused = client.post(f"/api/games/{game['id']}/play-ball", json={"starter": first})
     assert refused.status_code == 400
+
+
+def test_rest_is_counted_to_the_day_of_the_game(client, retrosheet):  # noqa: F811
+    season = ok(new_real_season(client, manage="AAA"), 201)
+    url = f"/api/seasons/{season['id']}"
+    for _ in range(8):
+        ok(client.post(f"{url}/sim", json={"through": "day"}))
+    game = ok(client.post(f"{url}/play"))
+    with client.app.state.service.store.session() as db:
+        ledger = db.get_season(season["id"])["doc"]["ledgers"][f"AAA-{YEAR}"]
+    started = {pid for pid, days in ledger["outings"].items() if max(days.values()) > 15}
+    rested = {p["id"] for p in game["pregame"]["pitchers"] if p["rested"]}
+    assert started & rested and started - rested
+
+
+def test_a_long_simulation_lets_others_have_a_turn(client):  # noqa: F811
+    season = new_season(client)
+    service = client.app.state.service
+    with service._simulating():
+        waiting = threading.Thread(target=client.post, args=(f"/api/seasons/{season['id']}/play",))
+        waiting.start()
+        time.sleep(0.2)
+    waiting.join(10)
+    assert ok(client.get(f"/api/seasons/{season['id']}"))["open_game"]
 
 
 def test_a_listener_hears_each_game_of_a_computer_series(client):  # noqa: F811

@@ -64,7 +64,8 @@ that you manage start with their real lineups instead.
 - Anyone who batted for the team that season can play any position. The list says
   where he really played, and playing out of position costs nothing yet.
 - In a league or series, a pitcher who needs rest can't start, by the same rule the
-  computer follows. If nobody is rested, anyone can.
+  computer follows. A man who hardly pitched that season needs four days off. If none
+  of the regular pitchers is rested, anyone can start.
 - The computer sees your starter, and sets its own lineup against him.
 
 ## Series
@@ -77,11 +78,13 @@ A series is saved like a league, with its own standings and leaders.
 ## Real seasons
 
 "New league", then "A real season", starts a whole year: every major-league team
-and the games it really played, from 1877 to 2025. You can also play the same games
+on its real schedule, from 1877 to 2025. You can also play the same games
 in a new order. Manage one team, or let the computer run them all.
 
 - The first league of a year fetches its schedule from Retrosheet, about 15 KB, and
   keeps it. Nothing has to be installed.
+- A few makeup games are missing, where Retrosheet lists more than one date. Some
+  teams of 1884, 1890 and 1891 aren't in its schedules, so they can't be managed.
 - Standings are by league and division. There are no playoffs.
 - Every game uses a designated hitter, whatever the real rule was.
 - "Sim the rest" of a 30-team season takes about a minute on a laptop, and longer on
@@ -300,7 +303,8 @@ your game" stops before your next game so that you can play it.
 
 - 200 single games and 50 leagues and series can be saved. After that the app asks you to
   delete some; it never deletes a save by itself.
-- One league is simulated at a time. A second request is told to try again.
+- One league is simulated at a time. Others wait their turn, and after a while are
+  told to try again.
 - Requests over 16 KB are refused.
 
 ## Not in this version

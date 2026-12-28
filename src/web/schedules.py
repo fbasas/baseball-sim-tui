@@ -68,10 +68,12 @@ class Schedules:
 
     def _keep(self, path: Path, data: bytes) -> None:
         """Save it whole or not at all. Without it, the next league fetches again."""
+        part = None
         try:
             self._folder.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=self._folder, delete=False) as part:
                 part.write(data)
             os.replace(part.name, path)
         except OSError:
-            pass
+            if part:
+                Path(part.name).unlink(missing_ok=True)

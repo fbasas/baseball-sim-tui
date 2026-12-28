@@ -186,5 +186,5 @@ legend { font: 700 17px var(--voice); padding: 0 10px 0 0; }
 @media (max-width: 600px) {
   .lineup .move { display: block; margin: 0 0 2px; }
   .lineup td { padding-right: 6px; }
-  .lineup td select { max-width: 52vw; padding-inline: 6px; }
+  .lineup td select { max-width: 48vw; padding-inline: 6px; }
 }

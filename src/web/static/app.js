@@ -380,7 +380,7 @@ async function newSeason() {
     }),
   },
   h("div", { class: "pickers" }, field("Season", realYear), field("Your team", realTeam), field("Schedule", order)),
-  h("p", { class: "dim" }, "Every major-league team of that year, with the games it really played. There are no playoffs yet."),
+  h("p", { class: "dim" }, "Every major-league team of that year, on its real schedule. There are no playoffs yet."),
   h("p", {}, h("button", { class: "main" }, "Start the season")));
   const kind = (form, title, detail) => h("label", { class: "seat" },
     h("input", { type: "radio", name: "kind", checked: form === custom, onchange: () => { real.hidden = form !== real; custom.hidden = form !== custom; } }),
@@ -1262,6 +1262,18 @@ async function season(id, onLeave) {
   let left = false;
   onLeave(() => { left = true; });
 
+  /** Ask for something the server does one at a time, and wait our turn. */
+  async function inTurn(what, body) {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await api(`seasons/${id}/${what}`, "POST", body);
+      } catch (error) {
+        if (error.status !== 429 || tries === 5 || left) throw error;
+        await sleep(1000);
+      }
+    }
+  }
+
   function draw(s, simulating = false) {
     // The server works a few seconds at a time, so that a long season can be watched and stopped.
     const sim = (through) => action(async () => {
@@ -1271,13 +1283,13 @@ async function season(id, onLeave) {
       try {
         do {
           draw(now, true);
-          now = await api(`seasons/${id}/sim`, "POST", { through });
+          now = await inTurn("sim", { through });
         } while (now.more && !halt && !left);
       } finally {
         draw(now);
       }
     });
-    const play = action(async () => go(`#/game/${(await api(`seasons/${id}/play`, "POST")).id}`));
+    const play = action(async () => go(`#/game/${(await inTurn("play")).id}`));
     const buttons = simulating
       ? [h("button", { onclick: (event) => { halt = true; event.currentTarget.disabled = true; } }, "Stop"),
         h("span", { role: "status" }, "Simulating...")]

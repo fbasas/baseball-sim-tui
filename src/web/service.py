@@ -85,6 +85,9 @@ REAL_GAMES_PAGE = 50
 
 # How long one request may simulate before it saves and reports back.
 SIM_SECONDS = 5.0
+# How long one waits for its turn to simulate. Longer than a turn, so that a long
+# season, which asks again at once for the next one, can't shut everyone else out.
+TURN_SECONDS = 8.0
 
 _LEAGUES = {
     "AL": "American League", "NL": "National League", "AA": "American Association",
@@ -784,8 +787,8 @@ class Service:
 
     @contextmanager
     def _simulating(self) -> Iterator[None]:
-        """Hold the one simulation slot, or refuse at once rather than queue."""
-        if not self._sim_slot.acquire(blocking=False):
+        """Hold the one simulation slot, or refuse if it stays taken."""
+        if not self._sim_slot.acquire(timeout=TURN_SECONDS):
             raise Busy("Another league is being simulated. Try again in a few seconds.")
         try:
             yield

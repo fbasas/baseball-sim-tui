@@ -62,6 +62,9 @@ _MAX_PLATE_APPEARANCES = 1500
 # 0.3 batters get about 15% more hits off him than when fresh, at 0.55 about 27%.
 _TIRING, _TIRED = 0.3, 0.55
 
+# Days off before a man starts again, if nothing says how often he really did.
+_USUAL_REST_DAYS = 4
+
 
 def other(side: str) -> str:
     return "home" if side == "away" else "away"
@@ -326,11 +329,26 @@ class WebGame:
             # does both jobs, as he does when the season code sims the game.
             team.lineup.starting_pitcher_id = starters[side]
 
+    def _rested_pitchers(self) -> set:
+        """Who may start for the user today.
+
+        The computer picks from the men on its role card. The user may also start
+        one who isn't on it, usually because he hardly pitched that season.
+        """
+        team, ctx = self.teams[self.user_side], self.ctxs[self.user_side]
+        rested = set(available_starters(team, ctx))
+        for pid in team.pitching_stats:
+            if pid not in ctx.card.pitchers:
+                days = ctx.ledger.days_rest(pid, ctx.day)
+                if days is None or days >= _USUAL_REST_DAYS:
+                    rested.add(pid)
+        return rested
+
     def lineup_choices(self) -> dict:
         """What the user can choose from before the first pitch."""
         side = self.user_side
         team, ctx = self.teams[side], self.ctxs[side]
-        rested = set(available_starters(team, ctx))
+        rested = self._rested_pitchers()
         pitchers = [
             {"id": pid, "name": full_name(team, pid), "rested": pid in rested,
              **season_pitching(stats)}
@@ -380,7 +398,7 @@ class WebGame:
             raise Conflict("This game has already started.")
         team = self.teams[self.user_side]
         if starter:
-            if starter not in available_starters(team, self.ctxs[self.user_side]):
+            if starter not in self._rested_pitchers():
                 raise WebError("That pitcher can't start this game.")
             self._set_lineups(starter)
         if order:

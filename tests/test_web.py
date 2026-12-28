@@ -544,7 +544,8 @@ def test_sim_up_to_my_game_leaves_it_to_play(client):
     assert season["next_game"]["day"] == 1
 
 
-def test_one_season_is_simulated_at_a_time_and_games_go_on(client):
+def test_one_season_is_simulated_at_a_time_and_games_go_on(client, monkeypatch):
+    monkeypatch.setattr(web_service, "TURN_SECONDS", 0.05)
     season, game = new_season(client), new_game(client)
     url = f"/api/seasons/{season['id']}"
     service = client.app.state.service
