@@ -20,7 +20,15 @@ export default defineRailway(() => {
     },
     volumeMounts: { "/data": saves },
     // Set in the dashboard, never here. Without the key there is no AI announcer.
-    env: { APP_PASSWORD: preserve(), ANNOUNCER_API_KEY: preserve(), ANNOUNCER_DAILY_CAP: preserve() },
+    // Without the ElevenLabs key there is no ballpark voice.
+    env: {
+      APP_PASSWORD: preserve(),
+      ANNOUNCER_API_KEY: preserve(),
+      ANNOUNCER_DAILY_CAP: preserve(),
+      ELEVENLABS_API_KEY: preserve(),
+      ELEVENLABS_VOICE_ID: preserve(),
+      SPEECH_DAILY_CAP: preserve(),
+    },
   });
 
   return project("baseball-radio", { resources: [web, saves] });

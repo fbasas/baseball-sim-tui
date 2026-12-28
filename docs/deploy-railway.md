@@ -66,8 +66,10 @@ spending limit on the key itself, in the Claude Console, is a hard stop.
    on Railway with no password. Wrong guesses are not limited, so use a long
    random one, for example from `openssl rand -base64 24`.
    For the AI announcer, also set `ANNOUNCER_API_KEY` there. Leave it out and
-   the app uses its canned lines. `ANNOUNCER_DAILY_CAP` goes there too. (Whether
-   `railway config apply` accepts these two before they are set is untested.)
+   the app uses its canned lines. `ANNOUNCER_DAILY_CAP` goes there too, and so do
+   `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` and `SPEECH_DAILY_CAP` for the
+   ballpark voice. Any other variable you add there must also be listed in
+   `railway.ts`, or an apply could remove it.
 5. In **Settings > Networking**, generate a domain. Open it, sign in with any
    user name and the password, and play a game.
 6. In **Settings > Source**, turn on **Wait for CI**, so a push to `main`
