@@ -30,10 +30,19 @@ from src.game.historical import (
     real_sides,
 )
 from src.game.manager_adapter import TeamManagerContext, ai_pregame
-from src.game.persistence import MissingTeamError, SeasonSnapshot
+from src.game.persistence import SeasonSnapshot
 from src.game.team import Team
+from src.manager.batter_rest import BatterUsageLedger
+from src.manager.rest import RestLedger
 from src.season.controller import SeasonController
+from src.season.historical import (
+    DegenerateHistoricalSeasonError,
+    HistoricalSeasonError,
+    build_generated_historical_season,
+    build_historical_season,
+)
 from src.season.rehydrate import ensure_manager, rehydrate_season_teams
+from src.season.schedule import ScheduledGame
 from src.season.state import LeagueTeam, SeasonState
 from src.web.booth import Booth
 from src.web.era_norms import EraNorms
@@ -57,6 +66,7 @@ from src.web.real_games import (
     long_date,
     occasion,
 )
+from src.web.schedules import Schedules
 from src.web.speech import Speech
 from src.web.store import Store, StoreSession, new_id
 
@@ -64,13 +74,64 @@ TeamPick = Tuple[str, int]  # (team_id, year)
 AnyGame = Union[WebGame, ReplayGame]
 _LEADERS = 10
 
-# With every slot used and every play called by the AI, saves come to roughly
-# 600 MB: a game is about 45 KB plus 250 KB of calls, and the largest season about
-# 150 KB plus up to 70 games of the user's own.
+# A game is about 45 KB, plus 250 KB if the AI calls every play. A season is up to
+# 1.5 MB, plus the games the user played in it: 162 of them called by the AI would
+# add 48 MB. So the volume holds these caps many times over in ordinary use.
 MAX_GAMES = 200
 MAX_SEASONS = 50
 
 REAL_GAMES_PAGE = 50
+
+
+# How long one request may simulate before it saves and reports back.
+SIM_SECONDS = 5.0
+
+_LEAGUES = {
+    "AL": "American League", "NL": "National League", "AA": "American Association",
+    "UA": "Union Association", "PL": "Players' League", "FL": "Federal League",
+}
+_DIVISIONS = {"E": "East", "C": "Central", "W": "West"}
+
+
+def group_name(league: str, division: Optional[str]) -> str:
+    """What a table of standings is called: "American League East"."""
+    return " ".join(filter(None, (
+        _LEAGUES.get(league, league), _DIVISIONS.get(division, division))))
+
+
+def series_standing(state: SeasonState) -> str:
+    """Who is ahead in an undecided best-of-N series."""
+    if not state.results:
+        return f"Best of {state.best_of}, not started"
+    first, second = state.standings
+    if first.wins == second.wins:
+        return f"Tied {first.wins}-{second.wins}"
+    leader = next(team.display_name for team in state.teams if team.key == first.key)
+    return f"{leader} lead {first.wins}-{second.wins}"
+
+
+def season_status(state: SeasonState) -> str:
+    if state.is_complete:
+        return "Finished"
+    if state.best_of:
+        return series_standing(state)
+    return f"Day {state.current_day + 1} of {len(state.schedule)}"
+
+
+def season_outcome(state: SeasonState, names: Dict[str, str]) -> str:
+    """How a finished league, series or real season came out; "" until then."""
+    if not state.is_complete:
+        return ""
+    if state.best_of:
+        first, second = state.standings
+        return f"The {names[first.key]} win the series, {first.wins}-{second.wins}."
+    if not state.is_grouped:
+        return f"The {names[state.champion]} win the league."
+    best = "; ".join(
+        f"{group_name(league, None)}, {names[key]}"
+        for league, key in sorted(state.pennant_winners().items())
+    )
+    return f"The season is over. Best records: {best}."
 
 
 class Service:
@@ -82,6 +143,7 @@ class Service:
         self._lahman_path = Path(lahman_path)
         self._retro_path = Path(retro_path)
         self._roles_dir = Path(data_dir) / "roles"
+        self._schedules = Schedules(Path(data_dir) / "schedules")
         self._era_norms = EraNorms(self._lahman_path)
         self.store = Store(Path(data_dir) / "app.sqlite")
         self.booth = make_booth(self.store, Path(data_dir) / "commentary.sqlite")
@@ -113,19 +175,6 @@ class Service:
                 for team_id, name in repo.get_teams_for_year(year)
             ]
 
-    def starters(self, team_id: str, year: int) -> List[dict]:
-        """A team's pitchers, most starts first."""
-        with self._repo() as repo:
-            team, _ = self._load(repo, team_id, year)
-        pitchers = sorted(
-            team.pitching_stats.items(),
-            key=lambda item: (-item[1].games_started, -item[1].ip_outs, item[0]),
-        )
-        return [
-            {"id": pid, "name": full_name(team, pid), **season_pitching(stats)}
-            for pid, stats in pitchers
-        ]
-
     def _load(
         self, repo: LahmanRepository, team_id: str, year: int
     ) -> Tuple[Team, TeamManagerContext]:
@@ -150,9 +199,9 @@ class Service:
         away: TeamPick,
         home: TeamPick,
         manage: Optional[str],
-        starter_id: Optional[str] = None,
         voice: Optional[str] = None,
     ) -> dict:
+        """Start a game, or with ``manage`` one that waits for the user's lineup."""
         if away == home:
             raise WebError("Pick two different teams.")
         self._require_booth(voice)
@@ -161,7 +210,7 @@ class Service:
             home_team, home_ctx = self._load(repo, *home)
             game = WebGame.start(
                 away_team, home_team, away_ctx, home_ctx,
-                user_side=manage, user_starter=starter_id, voice=voice,
+                user_side=manage, pregame=manage is not None, voice=voice,
                 background=self._background(repo, away_team, home_team) if voice else None,
             )
         return self._keep_new_game(game)
@@ -188,6 +237,11 @@ class Service:
         """After a jump the AI announcer calls only the last play, not the rest."""
         return self._change_game(
             game_id, lambda game: game.advance(until), jumped=until != "play")
+
+    def play_ball(
+        self, game_id: str, starter: Optional[str], order: Optional[List[Tuple[str, str]]]
+    ) -> dict:
+        return self._change_game(game_id, lambda game: game.play_ball(starter, order))
 
     def set_voice(self, game_id: str, voice: Optional[str]) -> dict:
         self._require_booth(voice)
@@ -298,10 +352,10 @@ class Service:
         if link:
             # Who is rested comes from the season, which stands still while
             # this game is open (see _require_no_open_game).
-            snapshot = SeasonSnapshot.from_dict(db.get_season(link["id"])["doc"])
+            season = db.get_season(link["id"])["doc"]
             for ctx, key in ((away_ctx, link["away_key"]), (home_ctx, link["home_key"])):
-                ctx.ledger = snapshot.ledgers[key]
-                ctx.batter_ledger = snapshot.batter_ledgers[key]
+                ctx.ledger = RestLedger.from_dict(season["ledgers"][key])
+                ctx.batter_ledger = BatterUsageLedger.from_dict(season["batter_ledgers"][key])
                 ctx.day = link["day"]
         return self._rebuild(repo, doc, away, home, away_ctx, home_ctx)
 
@@ -319,7 +373,7 @@ class Service:
         if link:
             doc["season"] = link
         db.put_game(
-            game_id, doc, label=game.label, finished=game.finished,
+            game_id, doc, label=self._game_label(game, link), finished=game.finished,
             season_id=link["id"] if link else None,
         )
         for i, (entry, moment) in enumerate(game.new_calls, 1):
@@ -327,6 +381,11 @@ class Service:
             state = "off" if not self.booth.open else "canned" if passed_over else "waiting"
             db.add_call(game_id, entry, game.voice, moment, game.log[entry]["text"], state)
         game.new_calls = []
+
+    @staticmethod
+    def _game_label(game: AnyGame, link: Optional[dict]) -> str:
+        number = link and link.get("series_game")
+        return f"Game {number}: {game.label}" if number else game.label
 
     def _game_view(
         self, game_id: str, game: AnyGame, link: Optional[dict] = None, since: int = 0
@@ -345,6 +404,7 @@ class Service:
             for entry, line in enumerate(view["log"], since)
         ]
         view["id"] = game_id
+        view["label"] = self._game_label(game, link)
         view["season_id"] = link["id"] if link else None
         return view
 
@@ -533,18 +593,60 @@ class Service:
                 )
             except ValueError as exc:
                 raise WebError(str(exc)) from exc
-            self._check_league(teams, contexts)
-            controller = SeasonController(state, teams, contexts)
-            season_id = new_id()
             label = name.strip() or f"{len(league)}-team league"
-            with self._lock, self.store.session() as db:
-                if db.count_seasons() >= MAX_SEASONS:
-                    raise Conflict(
-                        f"There are {MAX_SEASONS} saved leagues already, which is "
-                        "the most this app keeps. Delete some first."
-                    )
-                self._save_season(db, season_id, label, controller)
-                return self._season_view(db, season_id, label, controller)
+            return self._keep_new_season(label, SeasonController(state, teams, contexts))
+
+    def create_series(
+        self, away: TeamPick, home: TeamPick, best_of: int, manage: Optional[str]
+    ) -> dict:
+        """Start a best-of-N series. ``home`` has home-field advantage."""
+        if away == home:
+            raise WebError("Pick two different teams.")
+        with self._repo() as repo:
+            loaded = {side: self._load(repo, *pick)
+                      for side, pick in (("away", away), ("home", home))}
+        sides = {
+            side: LeagueTeam(team.info.team_id, team.info.year, team_label(team))
+            for side, (team, _) in loaded.items()
+        }
+        state = SeasonState.series(
+            sides["away"], sides["home"], best_of, manage and sides[manage].key)
+        label = f"{sides['away'].display_name} vs {sides['home'].display_name}, best of {best_of}"
+        return self._keep_new_season(label, SeasonController(
+            state,
+            {sides[side].key: team for side, (team, _) in loaded.items()},
+            {sides[side].key: ctx for side, (_, ctx) in loaded.items()},
+        ))
+
+    def create_real_season(self, year: int, manage: Optional[str], shuffled: bool) -> dict:
+        """Start a real season: every major-league team of ``year``, on its schedule.
+
+        ``shuffled`` keeps who plays whom, where and how often, in a new order.
+        """
+        build = build_generated_historical_season if shuffled else build_historical_season
+        with self._repo() as repo:
+            self._schedules.lend(repo, year)
+            try:
+                state = build(repo, year, user_team_key=manage and f"{manage}-{year}")
+            except (HistoricalSeasonError, DegenerateHistoricalSeasonError) as exc:
+                raise WebError(f"The {year} season can't be played here: {exc}") from exc
+            except ValueError as exc:
+                raise WebError(f"That team wasn't in the {year} schedule.") from exc
+            teams, contexts = self._load_league(repo, state)
+        label = f"{year} season" + (", shuffled schedule" if shuffled else "")
+        return self._keep_new_season(label, SeasonController(state, teams, contexts))
+
+    def _keep_new_season(self, label: str, controller: SeasonController) -> dict:
+        self._check_league(controller.teams, controller.contexts)
+        season_id = new_id()
+        with self._lock, self.store.session() as db:
+            if db.count_seasons() >= MAX_SEASONS:
+                raise Conflict(
+                    f"There are {MAX_SEASONS} saved leagues and series already, which "
+                    "is the most this app keeps. Delete some first."
+                )
+            self._save_season(db, season_id, label, controller)
+            return self._season_view(db, season_id, label, controller)
 
     @staticmethod
     def _check_league(
@@ -564,7 +666,11 @@ class Service:
             return self._season_view(db, season_id, label, controller)
 
     def sim_season(self, season_id: str, through: str) -> dict:
-        """Sim one day, up to the user's next game, or the rest of the season."""
+        """Sim one day, up to the user's next game, or the rest of the season.
+
+        A full season takes minutes, too long for one request, so this stops
+        after a few seconds. ``more`` then says to ask again for the rest.
+        """
         with self._simulating(), self._repo() as repo:
             with self.store.session() as db:
                 self._require_no_open_game(db, season_id)
@@ -572,17 +678,21 @@ class Service:
                 label, controller = self._load_season(db, repo, season_id)
             if controller.is_complete:
                 raise Conflict("This season is over.")
-            if through == "day":
-                controller.sim_day()
-            else:
-                self._simulate_ahead(controller, to_user_game=through == "my_game")
+            more = self._simulate(
+                controller.simulate_ahead(
+                    stop_before_user_game=through == "my_game",
+                    through_day=controller.current_day if through == "day" else None,
+                ),
+                seconds=None if through == "day" else SIM_SECONDS,
+            )
             with self._lock, self.store.session() as db:
                 self._require_unchanged(db, season_id, before)
                 self._save_season(db, season_id, label, controller)
-                return self._season_view(db, season_id, label, controller)
+                return {**self._season_view(db, season_id, label, controller),
+                        "more": more and not controller.is_complete}
 
     def play_season_game(self, season_id: str) -> dict:
-        """Open the user's next game, or return to the one already open."""
+        """Open the next game to play, or return to the one already open."""
         with self.store.session() as db:
             open_id = db.open_season_game(season_id)
         if open_id is not None:
@@ -591,11 +701,12 @@ class Service:
             with self.store.session() as db:
                 before = db.season_text(season_id)
                 label, controller = self._load_season(db, repo, season_id)
-            game = controller.next_user_game()
+            game = self._next_game(controller)
             if game is None:
-                raise Conflict("Your team has no games left to play.")
-            # Everyone else catches up first, so both staffs' rest is right.
-            self._simulate_ahead(controller, to_user_game=True)
+                raise Conflict("There are no games left to play here.")
+            if controller.state.user_team_key:
+                # Everyone else catches up first, so both staffs' rest is right.
+                self._simulate(controller.simulate_ahead(stop_before_user_game=True))
 
             loaded = {}
             for side, key in (("away", game.away_key), ("home", game.home_key)):
@@ -604,13 +715,12 @@ class Service:
                 ctx.batter_ledger = controller.batter_ledgers[key]
                 ctx.day = game.day
                 loaded[side] = (controller.teams[key], ctx)
-            user_side = (
-                "away" if controller.state.user_team_key == game.away_key else "home"
-            )
+            user_side = {game.away_key: "away", game.home_key: "home"}.get(
+                controller.state.user_team_key)
             played = WebGame.start(
                 loaded["away"][0], loaded["home"][0],
                 loaded["away"][1], loaded["home"][1],
-                user_side=user_side,
+                user_side=user_side, pregame=user_side is not None,
             )
             link = {
                 "id": season_id,
@@ -618,6 +728,7 @@ class Service:
                 "day": game.day,
                 "away_key": game.away_key,
                 "home_key": game.home_key,
+                "series_game": game.day + 1 if controller.state.best_of else None,
             }
             game_id = new_id()
             with self._lock, self.store.session() as db:
@@ -625,6 +736,14 @@ class Service:
                 self._save_season(db, season_id, label, controller)
                 self._save_game(db, game_id, played, link)
         return self._game_view(game_id, played, link)
+
+    @staticmethod
+    def _next_game(controller: SeasonController) -> Optional[ScheduledGame]:
+        """The next game to open: the user's, or in a series they only watch, any."""
+        state = controller.state
+        if state.best_of and not state.user_team_key and not state.is_complete:
+            return controller.unplayed_games_for_day(state.current_day)[0]
+        return controller.next_user_game()
 
     def season_team(self, season_id: str, key: str) -> dict:
         """One team's season-to-date batting and pitching lines."""
@@ -674,15 +793,21 @@ class Service:
             self._sim_slot.release()
 
     @staticmethod
-    def _simulate_ahead(controller: SeasonController, *, to_user_game: bool) -> None:
+    def _simulate(games: Iterator, seconds: Optional[float] = None) -> bool:
         """Sim games in turn, letting other requests in after each one.
 
+        Returns whether it stopped because ``seconds`` had passed.
+
         The pause is a real one because Python runs one thread at a time and
-        ``sleep(0)`` hands over too rarely; it adds under a second to the
+        ``sleep(0)`` hands over too rarely; it adds about five seconds to the
         longest season.
         """
-        for _ in controller.simulate_ahead(stop_before_user_game=to_user_game):
+        started = time.monotonic()
+        for _ in games:
+            if seconds is not None and time.monotonic() - started >= seconds:
+                return True
             time.sleep(0.002)
+        return False
 
     def _require_unchanged(self, db: StoreSession, season_id: str, before: str) -> None:
         """Refuse to save over a season that moved on (or a game now open)."""
@@ -699,26 +824,23 @@ class Service:
     ) -> Tuple[str, SeasonController]:
         row = db.get_season(season_id)
         snapshot = SeasonSnapshot.from_dict(row["doc"])
+        return row["label"], snapshot.to_controller(*self._load_league(repo, snapshot.state))
+
+    def _load_league(self, repo: LahmanRepository, state: SeasonState):
+        """Every team in the league, and its manager, by key."""
         try:
-            teams, contexts = rehydrate_season_teams(
-                snapshot.state, repo, self._roles_dir
-            )
-        except MissingTeamError as exc:
+            return rehydrate_season_teams(state, repo, self._roles_dir)
+        except ValueError as exc:
             raise WebError(str(exc)) from exc
-        return row["label"], snapshot.to_controller(teams, contexts)
 
     @staticmethod
     def _save_season(
         db: StoreSession, season_id: str, label: str, controller: SeasonController
     ) -> None:
         state = controller.state
-        status = (
-            "Finished" if state.is_complete
-            else f"Day {state.current_day + 1} of {len(state.schedule)}"
-        )
         db.put_season(
             season_id, SeasonSnapshot.from_controller(controller).to_dict(),
-            label=label, status=status,
+            label=label, status=season_status(state),
         )
 
     def _record_season_game(
@@ -737,7 +859,7 @@ class Service:
     ) -> dict:
         state, stats = controller.state, controller.stats
         names = {team.key: team.display_name for team in state.teams}
-        next_game = controller.next_user_game()
+        next_game = self._next_game(controller)
 
         def leaders(rows, show) -> List[dict]:
             return [
@@ -749,13 +871,26 @@ class Service:
         def average(value: float) -> str:
             return f"{value:.3f}".lstrip("0") if value < 1 else f"{value:.3f}"
 
+        def table(rows) -> List[dict]:
+            return [
+                {"key": row.key, "team": names[row.key], "W": row.wins,
+                 "L": row.losses, "PCT": average(row.pct),
+                 "GB": "-" if row.games_behind == 0 else f"{row.games_behind:g}",
+                 "RS": row.runs_scored, "RA": row.runs_allowed,
+                 "mine": row.key == state.user_team_key}
+                for row in rows
+            ]
+
         return {
             "id": season_id,
             "label": label,
+            "status": season_status(state),
             "day": state.current_day,
             "days": len(state.schedule),
             "finished": state.is_complete,
             "champion": names.get(state.champion),
+            "best_of": state.best_of,
+            "outcome": season_outcome(state, names),
             "user_team": names.get(state.user_team_key),
             "open_game": db.open_season_game(season_id),
             "my_games": [g for g in db.season_games(season_id) if g["finished"]],
@@ -764,14 +899,13 @@ class Service:
                 "away": names[next_game.away_key],
                 "home": names[next_game.home_key],
             },
-            "standings": [
-                {"key": row.key, "team": names[row.key], "W": row.wins,
-                 "L": row.losses, "PCT": average(row.pct),
-                 "GB": "-" if row.games_behind == 0 else f"{row.games_behind:g}",
-                 "RS": row.runs_scored, "RA": row.runs_allowed,
-                 "mine": row.key == state.user_team_key}
-                for row in state.standings
-            ],
+            "standings": table(state.standings),
+            "groups": [
+                {"name": group_name(group.league, group.division), "rows": table(group.rows)}
+                for group in sorted(
+                    state.standings_by_group(),
+                    key=lambda g: (g.league, "ECW".find(g.division or "E")))
+            ] if state.is_grouped else [],
             "leaders": {
                 "AVG": leaders(stats.batting_average_leaders(_LEADERS), average),
                 "HR": leaders(stats.home_run_leaders(_LEADERS), str),

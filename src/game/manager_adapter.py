@@ -85,7 +85,7 @@ def _slot_abbrev(slot_position) -> str:
     return "DH"
 
 
-def _available_starters(team: Team, ctx: TeamManagerContext) -> list:
+def available_starters(team: Team, ctx: TeamManagerContext) -> list:
     """Pitcher ids this side may start today: rested arms that have stats.
 
     Falls back to the whole staff when nobody is rested (a deep-series edge
@@ -106,7 +106,7 @@ def resolve_ai_starter(team: Team, ctx: TeamManagerContext) -> str:
     Deterministic and side-effect free; ``ai_pregame`` re-selects the same
     starter when it builds the plan.
     """
-    return ctx.manager.select_starter(_available_starters(team, ctx)).player_id
+    return ctx.manager.select_starter(available_starters(team, ctx)).player_id
 
 
 def ai_pregame(
@@ -135,7 +135,7 @@ def ai_pregame(
     so the feasibility check matches the lineup actually built), which starts
     the platoon-advantaged, available bat at each platooned position.
     """
-    available_pitchers = _available_starters(team, ctx)
+    available_pitchers = available_starters(team, ctx)
 
     unavailable_batters = [
         pid for pid in ctx.card.batters if pid not in team.batting_stats

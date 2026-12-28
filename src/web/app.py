@@ -34,7 +34,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field
 
 from src.announcer import STYLES
+from src.data.schedule_ingest import schedule_available_for
 from src.season.schedule import VALID_GAMES_PER_OPPONENT, VALID_LEAGUE_SIZES
+from src.series.state import VALID_SERIES_LENGTHS
 from src.web.booth import Booth
 from src.web.errors import WebError
 from src.web.service import Service
@@ -84,8 +86,26 @@ class NewGame(BaseModel):
     away: TeamPick
     home: TeamPick
     manage: Optional[Literal["away", "home"]] = None
-    starter_id: Optional[Text] = Field(default=None, max_length=20)
     voice: Optional[Voice] = None
+
+
+class NewSeries(BaseModel):
+    away: TeamPick
+    home: TeamPick
+    best_of: Literal[VALID_SERIES_LENGTHS]
+    manage: Optional[Literal["away", "home"]] = None
+
+
+class Batter(BaseModel):
+    id: Text = Field(max_length=20)
+    position: Literal["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"]
+
+
+class StartingLineup(BaseModel):
+    """What the user changed before the first pitch; nothing keeps it all."""
+
+    starter: Optional[Text] = Field(default=None, max_length=20)
+    order: Optional[List[Batter]] = Field(default=None, min_length=9, max_length=9)
 
 
 class Advance(BaseModel):
@@ -117,6 +137,12 @@ class NewSeason(BaseModel):
     teams: List[TeamPick] = Field(min_length=2, max_length=max(VALID_LEAGUE_SIZES))
     games_per_opponent: int
     manage: Optional[int] = None
+
+
+class RealSeason(BaseModel):
+    year: int = Field(ge=1800, le=2200)
+    manage: Optional[Text] = Field(default=None, min_length=1, max_length=8)
+    shuffled: bool = False
 
 
 class RealGame(BaseModel):
@@ -256,15 +282,13 @@ def create_app(
             "speech": service.speech.open,
             "league_sizes": VALID_LEAGUE_SIZES,
             "games_per_opponent": VALID_GAMES_PER_OPPONENT,
+            "series_lengths": VALID_SERIES_LENGTHS,
+            "real_seasons": [y for y in service.years() if schedule_available_for(y)],
         }
 
     @app.get("/api/teams/{year}")
     def teams(year: Year):
         return service.teams(year)
-
-    @app.get("/api/teams/{year}/{team_id}/starters")
-    def starters(year: Year, team_id: str):
-        return service.starters(team_id, year)
 
     @app.get("/api/games")
     def games():
@@ -273,12 +297,16 @@ def create_app(
     @app.post("/api/games", status_code=201)
     def new_game(body: NewGame):
         return service.create_game(
-            body.away.pair, body.home.pair, body.manage, body.starter_id, body.voice
-        )
+            body.away.pair, body.home.pair, body.manage, body.voice)
 
     @app.get("/api/games/{game_id}")
     def game(game_id: str):
         return service.get_game(game_id)
+
+    @app.post("/api/games/{game_id}/play-ball")
+    def play_ball(game_id: str, body: StartingLineup):
+        order = body.order and [(batter.id, batter.position) for batter in body.order]
+        return service.play_ball(game_id, body.starter, order)
 
     @app.post("/api/games/{game_id}/advance")
     def advance(game_id: str, body: Advance):
@@ -348,6 +376,15 @@ def create_app(
             body.name, [t.pair for t in body.teams],
             body.games_per_opponent, body.manage,
         )
+
+    @app.post("/api/series", status_code=201)
+    def new_series(body: NewSeries):
+        return service.create_series(
+            body.away.pair, body.home.pair, body.best_of, body.manage)
+
+    @app.post("/api/real-seasons", status_code=201)
+    def new_real_season(body: RealSeason):
+        return service.create_real_season(body.year, body.manage, body.shuffled)
 
     @app.get("/api/seasons/{season_id}")
     def season(season_id: str):

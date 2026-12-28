@@ -120,7 +120,7 @@ async function home() {
       h("button", { class: "main", onclick: () => go("#/new-game") }, "Start a game"),
       h("button", { onclick: () => go("#/new-season") }, "Start a league"),
       h("button", { onclick: () => go("#/real") }, "Find a real game")),
-    seasons.length > 0 && [h("h2", {}, "Leagues"),
+    seasons.length > 0 && [h("h2", {}, "Leagues and series"),
       list("seasons", seasons, "season", (s) => s.status, "Delete with its games?")],
     games.length > 0 && [h("h2", {}, "Games"),
       list("games", games, "game", (g) => (g.finished ? "Final" : "In progress"), "Really delete?")],
@@ -159,54 +159,54 @@ const voiceMenu = (voices, current, props = {}) => h("select", props,
   option("", CANNED, !current), voices.map((v) => option(v.key, `AI: ${v.name}`, v.key === current)));
 
 async function newGame() {
-  const { years, voices } = await api("options");
+  const { years, voices, series_lengths: lengths } = await api("options");
   const announcer = voiceMenu(voices);
-  const starter = h("select", {});
-  const starterField = field("Your starting pitcher", starter);
+  const announcerBox = h("div", {}, field("Announcer", announcer), h("p", { class: "dim" }, AI_COST));
+  const seriesNote = h("p", { class: "dim" }, "The home team has the extra home game. A pitcher who worked lately may have to rest. You can choose an announcer in each game.");
+  const length = h("select", { onchange: () => layout() },
+    option("", "One game"), lengths.map((n) => option(n, `Best of ${n}`)));
+  const start = h("button", { class: "main" });
+  function layout() {
+    announcerBox.hidden = !voices.length || length.value !== "";
+    seriesNote.hidden = length.value === "";
+    start.textContent = length.value ? "Start the series" : manage.value ? "Set your lineup" : "Play ball";
+  }
   // "" is computer vs computer; otherwise the side the user manages.
   const manage = { value: "home" };
   const seat = (value, title, detail) => h("label", { class: "seat" },
     h("input", {
       type: "radio", name: "seat", checked: value === manage.value,
-      onchange: () => { manage.value = value; refresh().catch(warn); },
+      onchange: () => { manage.value = value; layout(); },
     }), h("span", {}, h("strong", {}, title), h("span", { class: "dim" }, detail)));
-  let latest = 0;
-  async function refresh() {
-    const turn = ++latest;
-    starterField.hidden = !manage.value;
-    if (!manage.value) return;
-    const pick = (manage.value === "home" ? homeTeam : away).value();
-    if (!pick.team_id) return;
-    const pitchers = await api(`teams/${pick.year}/${encodeURIComponent(pick.team_id)}/starters`);
-    if (turn !== latest) return;
-    fill(starter, option("", "Let the manager decide"),
-      ...pitchers.map((p) => option(p.id, `${p.name}, ${p.record}, ${p.era} ERA`)));
-  }
-  const away = teamPicker("Visitors", years, 1927, "NYA", refresh);
-  const homeTeam = teamPicker("Home", years, 1975, "CIN", refresh);
+  const away = teamPicker("Visitors", years, 1927, "NYA");
+  const homeTeam = teamPicker("Home", years, 1975, "CIN");
   await Promise.all([away.load(), homeTeam.load()]);
+  layout();
 
   return [
     h("h1", {}, "New game"),
     h("form", {
       onsubmit: action(async () => {
+        const matchup = { away: away.value(), home: homeTeam.value(), manage: manage.value || null };
+        if (length.value) {
+          const series = await api("series", "POST", { ...matchup, best_of: Number(length.value) });
+          return go(`#/season/${series.id}`);
+        }
         const game = await api("games", "POST", {
-          away: away.value(), home: homeTeam.value(),
-          manage: manage.value || null,
-          starter_id: (manage.value && starter.value) || null,
+          ...matchup,
           voice: announcer.value || null,
         });
         go(`#/game/${game.id}`);
       }),
     },
     h("fieldset", { class: "seats" }, h("legend", {}, "Who manages?"),
-      seat("home", "You manage the home team", "You choose the pitchers and pinch hitters, and send your runners. The computer runs the visitors."),
-      seat("away", "You manage the visitors", "You choose the pitchers and pinch hitters, and send your runners. The computer runs the home team."),
+      seat("home", "You manage the home team", "You set the lineup, choose the pitchers and pinch hitters, and send your runners. The computer runs the visitors."),
+      seat("away", "You manage the visitors", "You set the lineup, choose the pitchers and pinch hitters, and send your runners. The computer runs the home team."),
       seat("", "Computer vs computer", "The computer runs both teams and pulls pitchers as they tire. Sit back and listen.")),
     h("div", { class: "pickers" }, away.el, homeTeam.el),
-    starterField,
-    voices.length > 0 && [field("Announcer", announcer), h("p", { class: "dim" }, AI_COST)],
-    h("p", {}, h("button", { class: "main" }, "Play ball"))),
+    h("div", { class: "pickers" }, field("How many games?", length)),
+    seriesNote, announcerBox,
+    h("p", {}, start)),
   ];
 }
 
@@ -332,7 +332,7 @@ async function realGame(gid) {
 const FAMOUS = [["NYA", 1927], ["CIN", 1975], ["BRO", 1955], ["SLN", 1942], ["OAK", 1973], ["NYN", 1986], ["BOS", 2004], ["HOU", 2017]];
 
 async function newSeason() {
-  const { years, league_sizes: sizes, games_per_opponent: lengths } = await api("options");
+  const { years, league_sizes: sizes, games_per_opponent: lengths, real_seasons: realYears } = await api("options");
   const name = h("input", { maxLength: 60, placeholder: "All-time league" });
   const size = h("select", { onchange: () => layout() }, sizes.map((n) => option(n, `${n} teams`)));
   const length = h("select", {});
@@ -355,9 +355,38 @@ async function newSeason() {
   layout();
   manage.value = "0";
 
-  return [
-    h("h1", {}, "New league"),
-    h("form", {
+  // A real season: every team of one year, on its own schedule.
+  const realYear = h("select", { onchange: () => loadYear().catch(warn) }, realYears.map((y) => option(y, y, y === 1927)));
+  const realTeam = h("select", {});
+  const order = h("select", {}, option("", "As it was played"), option("shuffled", "Same games in a new order"));
+  let latest = 0;
+  async function loadYear() {
+    const turn = ++latest;
+    const teams = await api(`teams/${realYear.value}`);
+    if (turn !== latest) return;
+    const wanted = realTeam.value;
+    fill(realTeam, option("", "None: the computer runs every team"),
+      ...teams.map((t) => option(t.team_id, t.name, t.team_id === wanted)));
+  }
+  if (realYears.length) await loadYear();
+  realTeam.value = "NYA";
+  const real = h("form", {
+    hidden: true,
+    onsubmit: action(async () => {
+      const season = await api("real-seasons", "POST", {
+        year: Number(realYear.value), manage: realTeam.value || null, shuffled: order.value !== "",
+      });
+      go(`#/season/${season.id}`);
+    }),
+  },
+  h("div", { class: "pickers" }, field("Season", realYear), field("Your team", realTeam), field("Schedule", order)),
+  h("p", { class: "dim" }, "Every major-league team of that year, with the games it really played. There are no playoffs yet."),
+  h("p", {}, h("button", { class: "main" }, "Start the season")));
+  const kind = (form, title, detail) => h("label", { class: "seat" },
+    h("input", { type: "radio", name: "kind", checked: form === custom, onchange: () => { real.hidden = form !== real; custom.hidden = form !== custom; } }),
+    h("span", {}, h("strong", {}, title), h("span", { class: "dim" }, detail)));
+
+  const custom = h("form", {
       onsubmit: action(async () => {
         const season = await api("seasons", "POST", {
           name: name.value,
@@ -371,9 +400,101 @@ async function newSeason() {
     h("div", { class: "pickers" }, field("League name", name), field("Size", size),
       field("Games", length), field("Your team", manage)),
     h("div", { class: "pickers" }, pickers.map((p) => p.el)),
-    h("p", {}, h("button", { class: "main" }, "Start the season"))),
+    h("p", {}, h("button", { class: "main" }, "Start the season")));
+
+  return [
+    h("h1", {}, "New league"),
+    realYears.length > 0 && h("fieldset", { class: "seats" }, h("legend", {}, "What kind?"),
+      kind(custom, "Your own league", "Four to eight teams from any years."),
+      kind(real, "A real season", "A whole year's teams and schedule, from 1877 on.")),
+    custom, real,
   ];
 }
+
+// --- Before a game ----------------------------------------------------------
+
+/** The user's lineup, changed here and sent only with "Play ball". */
+function setLineup(id, { pregame, label }) {
+  const { pitchers, batters, facing } = pregame;
+  const men = new Map(batters.map((b) => [b.id, b]));
+  let order = pregame.order.map((slot) => ({ ...slot }));
+  const rows = h("tbody", {});
+  const doubled = h("p", { role: "status" });
+  const starter = h("select", { onchange: () => note() }, pitchers.map((p) =>
+    h("option", { value: p.id, selected: p.id === pregame.starter, disabled: !p.rested },
+      `${p.name}, ${p.record}, ${p.era} ERA${p.rested ? "" : " (needs rest)"}`)));
+
+  /** Someone may pitch and bat, but should not also have to catch the ball. */
+  function note() {
+    const slot = order.find((s) => s.id === starter.value && s.position !== "DH");
+    doubled.hidden = !slot;
+    doubled.textContent = slot ? `${men.get(slot.id).name} is pitching and also listed at ${slot.position}. Replace him there, or make him the DH.` : "";
+  }
+  const about = (b) => `${b.name}, ${b.avg}, ${b.hr} HR${b.played.length ? ` (${b.played.join(", ")})` : ""}`;
+  const HOW = { up: ["\u25b2", -1], down: ["\u25bc", 1] };
+  function draw(focus) {
+    const used = new Set(order.map((s) => s.id));
+    const places = order.map((s) => s.position).sort((a, b) => PLACES.indexOf(a) - PLACES.indexOf(b));
+    fill(rows, order.map((slot, i) => {
+      const spot = ordinal(i + 1);
+      const move = (way) => {
+        const [sign, step] = HOW[way];
+        const to = i + step;
+        return h("button", {
+          type: "button", class: "move", disabled: !order[to], "data-key": `${way}${i}`,
+          "aria-label": `Move ${men.get(slot.id).name} ${way}`,
+          onclick: () => {
+            [order[i], order[to]] = [order[to], order[i]];
+            draw(`${way}${to}`);
+          },
+        }, sign);
+      };
+      const man = h("select", { "aria-label": `Batting ${spot}`, "data-key": `man${i}`, onchange: () => { slot.id = man.value; draw(`man${i}`); } },
+        batters.filter((b) => b.id === slot.id || !used.has(b.id)).map((b) => option(b.id, about(b), b.id === slot.id)));
+      const place = h("select", {
+        "aria-label": `Position of ${men.get(slot.id).name}`, "data-key": `place${i}`,
+        onchange: () => {
+          order.find((s) => s.position === place.value).position = slot.position; // they trade
+          slot.position = place.value;
+          draw(`place${i}`);
+        },
+      }, places.map((p) => option(p, p, p === slot.position)));
+      return h("tr", {}, h("td", { class: "num" }, i + 1), h("td", {}, move("up"), move("down")), h("td", {}, man), h("td", {}, place));
+    }));
+    note();
+    if (!focus) return;
+    // Keep the keyboard's place; at the top or bottom only the other arrow is left.
+    const other = focus.startsWith("up") ? focus.replace("up", "down") : focus.replace("down", "up");
+    const at = (key) => rows.querySelector(`[data-key="${key}"]`);
+    (at(focus).disabled ? at(other) : at(focus)).focus();
+  }
+  draw();
+
+  document.title = label;
+  const hand = { L: "left-hander ", R: "right-hander " }[facing.throws] ?? "";
+  return h("form", {
+    class: "lineup",
+    onsubmit: action(async () => {
+      try {
+        await api(`games/${id}/play-ball`, "POST", { starter: starter.value, order });
+      } catch (error) {
+        if (error.status !== 409) throw error; // else another tab has started it: go there
+      }
+      await render();
+    }),
+  },
+  h("h1", {}, label),
+  h("p", {}, `You manage the ${pregame.team}. The ${facing.team} send out ${hand}${facing.name}.`),
+  h("div", { class: "pickers" }, field("Your starting pitcher", starter)),
+  h("div", { class: "scroll" }, h("table", {},
+    h("thead", {}, h("tr", {}, h("th", { class: "num", scope: "col" }, "#"), h("th", { scope: "col" }, "Order"),
+      h("th", { scope: "col" }, "Batter"), h("th", { scope: "col" }, "Pos"))), rows)),
+  doubled,
+  h("p", { class: "dim" }, "Your manager suggested this one. After each batter are his average, his home runs and where he played that season. A new position trades places with the man who had it."),
+  h("div", { class: "controls" }, h("button", { class: "main" }, "Play ball"),
+    h("button", { type: "button", onclick: () => { order = pregame.order.map((slot) => ({ ...slot })); starter.value = pregame.starter; draw(); } }, "Undo changes")));
+}
+const PLACES = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
 
 // --- A game ----------------------------------------------------------------
 
@@ -528,6 +649,7 @@ function announcerVoice(gameId, entry, text) {
 
 async function game(id, onLeave) {
   let [view, { voices, speech: canSpeak }] = await Promise.all([api(`games/${id}`), api("options")]);
+  if (view.pregame) return [setLineup(id, view)];
   // The server is always a play ahead. `shown` is the board as the announcer has
   // told it so far, and `matchup` is the board at the start of the present play:
   // its batter and pitcher stay up until the call is over.
@@ -1085,7 +1207,7 @@ async function game(id, onLeave) {
     controls.hidden = view.finished;
     if (view.finished) {
       crowd?.leave(5, 12); // time to enjoy it, and then home
-      const [href, text] = view.season_id ? [`#/season/${view.season_id}`, "Back to the league"]
+      const [href, text] = view.season_id ? [`#/season/${view.season_id}`, "Back to the standings"]
         : view.real ? ["#/real", "Find another real game"] : ["#/new-game", "Play another game"];
       // The other controls go, so the way to turn the crowd off comes along here.
       fill(after, crowd && h("div", { class: "controls" }, crowdLabel), view.real?.result && h("p", {}, view.real.result), h("p", {}, h("a", { href }, text)));
@@ -1120,11 +1242,12 @@ async function game(id, onLeave) {
   ];
 }
 
-// --- A league --------------------------------------------------------------
+// --- A league, a series or a real season -------------------------------------
 
-async function season(id) {
+async function season(id, onLeave) {
   const page = h("div", { class: "league" });
   const teamPage = h("section", { "aria-live": "polite" });
+  let halt = false; // the user has pressed Stop
 
   const showTeam = (key) => action(async () => {
     const team = await api(`seasons/${id}/teams/${encodeURIComponent(key)}`);
@@ -1136,34 +1259,50 @@ async function season(id) {
     teamPage.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
-  function draw(s) {
+  let left = false;
+  onLeave(() => { left = true; });
+
+  function draw(s, simulating = false) {
+    // The server works a few seconds at a time, so that a long season can be watched and stopped.
     const sim = (through) => action(async () => {
       fill(teamPage);
-      draw(await api(`seasons/${id}/sim`, "POST", { through }));
+      halt = false;
+      let now = s;
+      try {
+        do {
+          draw(now, true);
+          now = await api(`seasons/${id}/sim`, "POST", { through });
+        } while (now.more && !halt && !left);
+      } finally {
+        draw(now);
+      }
     });
     const play = action(async () => go(`#/game/${(await api(`seasons/${id}/play`, "POST")).id}`));
-    const buttons = s.open_game
-      ? [h("button", { class: "main", onclick: play }, "Return to your game")]
+    const buttons = simulating
+      ? [h("button", { onclick: (event) => { halt = true; event.currentTarget.disabled = true; } }, "Stop"),
+        h("span", { role: "status" }, "Simulating...")]
+      : s.open_game ? [h("button", { class: "main", onclick: play }, "Return to your game")]
       : [
-        s.next_game && h("button", { class: "main", onclick: play }, "Play your next game"),
-        h("button", { onclick: sim("day") }, "Sim one day"),
-        s.next_game && h("button", { onclick: sim("my_game") }, "Sim up to your game"),
+        s.next_game && h("button", { class: "main", onclick: play }, s.user_team ? "Play your next game" : "Listen to the next game"),
+        h("button", { onclick: sim("day") }, s.best_of ? "Sim one game" : "Sim one day"),
+        s.next_game && !s.best_of && h("button", { onclick: sim("my_game") }, "Sim up to your game"),
         h("button", { onclick: sim("end") }, "Sim the rest"),
       ];
     const leaderTitles = { AVG: "Batting average", HR: "Home runs", RBI: "Runs batted in", SB: "Stolen bases", ERA: "Earned run average", SO: "Strikeouts" };
     fill(page,
       h("h1", {}, s.label),
       s.finished
-        ? h("p", {}, `The ${s.champion} win the league.`)
-        : h("p", {}, `Day ${s.day + 1} of ${s.days}. `,
-          s.next_game && h("span", { class: "dim" }, `Your next game: ${s.next_game.away} at ${s.next_game.home}, day ${s.next_game.day + 1}.`)),
+        ? h("p", {}, s.outcome)
+        : s.best_of ? h("p", {}, `${s.status}. `,
+          h("span", { class: "dim" }, `Game ${s.day + 1}: ${s.next_game.away} at ${s.next_game.home}.`))
+          : h("p", {}, `Day ${s.day + 1} of ${s.days}. `,
+            s.next_game && h("span", { class: "dim" }, `Your next game: ${s.next_game.away} at ${s.next_game.home}, day ${s.next_game.day + 1}.`)),
       !s.finished && h("div", { class: "controls" }, buttons),
-      s.next_game && h("p", { class: "dim" }, "If you simulate one of your team's games, the computer manages your team in it, pitchers included. "
-        + "\"Sim up to your game\" leaves the next one for you."),
-      h("h2", {}, "Standings"),
-      table([["Team", (r) => h("button", { class: "plain", onclick: showTeam(r.key) }, r.team)],
+      s.next_game && s.user_team && h("p", { class: "dim" }, "If you simulate one of your team's games, the computer manages your team in it, pitchers included.",
+        !s.best_of && " \"Sim up to your game\" leaves the next one for you."),
+      (s.groups.length ? s.groups : [{ name: s.best_of ? "The series" : "Standings", rows: s.standings }]).map((group) => [h("h2", {}, group.name), table([["Team", (r) => h("button", { class: "plain", onclick: showTeam(r.key) }, r.team)],
         ...["W", "L", "PCT", "GB", "RS", "RA"].map((k) => [k, k, 1])],
-      s.standings, (r) => ({ class: r.mine ? "mine" : null })),
+      group.rows, (r) => ({ class: r.mine ? "mine" : null }))]),
       teamPage,
       s.results.length > 0 && [
         h("h2", {}, "Leaders"),
@@ -1171,10 +1310,10 @@ async function season(id) {
           h("div", {}, table([[title, (r) => h("span", {}, r.name, h("span", { class: "dim" }, ` ${r.team}`))],
             ["", "value", 1]], s.leaders[key].slice(0, 5))))),
         h("h2", {}, "Latest results"),
-        table([["Day", (r) => String(r.day + 1)], ["Visitors", "away"], ["", "away_score", 1], ["Home", "home"], ["", "home_score", 1],
+        table([[s.best_of ? "Game" : "Day", (r) => String(r.day + 1)], ["Visitors", "away"], ["", "away_score", 1], ["Home", "home"], ["", "home_score", 1],
           ["Innings", "innings", 1]], s.results)],
       s.my_games.length > 0 && [
-        h("h2", {}, "Games you played"),
+        h("h2", {}, s.user_team ? "Games you played" : "Games you heard"),
         h("ul", { class: "list" }, s.my_games.map((g) => h("li", {}, h("a", { href: `#/game/${g.id}` }, g.label))))]);
   }
   draw(await api(`seasons/${id}`));

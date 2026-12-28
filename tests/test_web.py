@@ -65,9 +65,15 @@ def ok(response, status=200):
 
 
 def new_game(client, manage=None, **extra):
-    return ok(client.post("/api/games", json={
+    """A game at its first pitch, with the manager's own lineups."""
+    game = ok(client.post("/api/games", json={
         "away": pick(0), "home": pick(1), "manage": manage, **extra,
     }), 201)
+    return play_ball(client, game) if manage else game
+
+
+def play_ball(client, game, **changes):
+    return ok(client.post(f"/api/games/{game['id']}/play-ball", json=changes))
 
 
 def advance(client, game, until="play"):
@@ -362,12 +368,6 @@ def test_a_damaged_role_card_is_rebuilt(client, data_dir):
     assert [p.suffix for p in card.parent.iterdir()] == [".json", ".json"]
 
 
-def test_the_user_picks_a_starter(client):
-    starters = ok(client.get(f"/api/teams/{YEAR}/BBB/starters"))
-    game = new_game(client, manage="home", starter_id=starters[3]["id"])
-    assert game["at_bat"]["pitcher"]["id"] == starters[3]["id"]
-
-
 def test_the_user_changes_pitchers_and_pinch_hits(client):
     game = new_game(client, manage="home")
     assert game["options"]["kind"] == "pitcher"
@@ -490,7 +490,6 @@ def test_listeners_cannot_substitute(client):
     ({"away": pick(0), "home": pick(0)}, 400),
     ({"away": {"team_id": "ZZZ", "year": YEAR}, "home": pick(0)}, 404),
     ({"away": pick(0), "home": pick(1), "manage": "umpire"}, 422),
-    ({"away": pick(0), "home": pick(1), "manage": "home", "starter_id": "nobody"}, 400),
 ])
 def test_bad_matchups_are_refused(client, body, status):
     assert client.post("/api/games", json=body).status_code == status
@@ -566,13 +565,13 @@ def test_a_simulation_never_overwrites_a_newer_season(
 ):
     season = new_season(client)
     service = client.app.state.service
-    real = web_service.SeasonController.sim_day
+    real = web_service.SeasonController.simulate_ahead
 
-    def slow_day(controller):
+    def slowly(controller, **limits):
         meanwhile(service, season["id"])
-        return real(controller)
+        return real(controller, **limits)
 
-    monkeypatch.setattr(web_service.SeasonController, "sim_day", slow_day)
+    monkeypatch.setattr(web_service.SeasonController, "simulate_ahead", slowly)
     url = f"/api/seasons/{season['id']}"
     assert client.post(f"{url}/sim", json={"through": "day"}).status_code == status
 

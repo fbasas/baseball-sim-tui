@@ -415,5 +415,5 @@ class TestSerialization:
         data = season.to_dict()
         assert set(data) == {
             "teams", "games_per_opponent", "user_team_key",
-            "schedule", "results",
+            "schedule", "results", "best_of",
         }
