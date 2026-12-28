@@ -4,7 +4,8 @@
 import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
 
 export default defineRailway(() => {
-  const saves = volume("saves", { sizeMB: 3072 });
+  // Without the region, apply would clear it on the live volume, a destructive change.
+  const saves = volume("saves", { sizeMB: 3072, region: "us-west2" });
 
   const web = service("web", {
     source: github("fbasas/baseball-sim-tui", { branch: "main" }),
