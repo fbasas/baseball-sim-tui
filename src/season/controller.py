@@ -108,10 +108,10 @@ class SeasonController:
         """The user's earliest unplayed game, or ``None``.
 
         ``None`` when there is no user team (a watch-only/commissioner season)
-        or when the user has no games left.
+        or when the user has no games left (a decided series included).
         """
         key = self.state.user_team_key
-        if key is None:
+        if key is None or self.is_complete:
             return None
         played = self._played_game_ids()
         for day in self.state.schedule:
@@ -150,8 +150,9 @@ class SeasonController:
         home_key = scheduled_game.home_key
         self.ledgers[away_key].record(day, away_workloads)
         self.ledgers[home_key].record(day, home_workloads)
-        self.batter_ledgers[away_key].record(day, away_batter_starts)
-        self.batter_ledgers[home_key].record(day, home_batter_starts)
+        if not self.state.best_of:  # nobody rests his regulars in a short series
+            self.batter_ledgers[away_key].record(day, away_batter_starts)
+            self.batter_ledgers[home_key].record(day, home_batter_starts)
         self.stats.ingest(box_score, home_key=home_key, away_key=away_key)
         record = SeasonGameRecord(
             game_id=scheduled_game.game_id,

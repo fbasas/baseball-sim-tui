@@ -22,7 +22,7 @@ leagues are kept.
 | --- | --- | --- |
 | `LAHMAN_DB` | `data/lahman.sqlite` | Player database, only ever read |
 | `RETRO_DB` | `data/retrosheet.sqlite` | Real games, optional and only ever read. In the container, `/data/retrosheet.sqlite` |
-| `APP_DATA_DIR` | `data/web` | Folder for `app.sqlite` (games and leagues), `commentary.sqlite` (AI calls and what they cost) and `speech.sqlite` (what the voice cost) |
+| `APP_DATA_DIR` | `data/web` | Folder for `app.sqlite` (games and leagues), `commentary.sqlite` (AI calls and what they cost) and `speech.sqlite` (what the voice cost), `roles` (how each team used its players) and `schedules` (real seasons' schedules) |
 | `APP_PASSWORD` | none | If set, the browser asks for it (any user name works) |
 | `ALLOW_NO_PASSWORD` | none | On Railway the app won't start without a password unless this is `1` |
 | `ANNOUNCER_API_KEY` | none | A Claude API key. With one, listeners can turn on the AI announcer |
@@ -44,6 +44,7 @@ docker run -p 8000:8000 -v baseball-saves:/data baseball-radio
 - `src/web/service.py` holds the operations on teams, games and leagues.
 - `src/web/app.py` turns them into HTTP endpoints.
 - `src/web/real_games.py` plays a real game back through the same screen.
+- `src/web/schedules.py` fetches a real season's schedule.
 - `src/web/store.py` saves each game and league as a JSON document in SQLite.
 - `src/web/announcer.py` writes the canned line for each play.
 - `src/web/booth.py` has the AI announcer (`src/announcer`) call plays, in the
@@ -52,6 +53,43 @@ docker run -p 8000:8000 -v baseball-saves:/data baseball-radio
 
 Run one server process only. A lock inside the process stops two requests from
 changing the same game at once.
+
+## Your lineup
+
+A game you manage opens on your lineup and waits there. Change your starting
+pitcher, the batting order, who plays and where, or leave your manager's choices
+as they are, then press "Play ball". Changes aren't saved before that. Real games
+that you manage start with their real lineups instead.
+
+- Anyone who batted for the team that season can play any position. The list says
+  where he really played, and playing out of position costs nothing yet.
+- In a league or series, a pitcher who needs rest can't start, by the same rule the
+  computer follows. A man who hardly pitched that season needs four days off. If none
+  of the regular pitchers is rested, anyone can start.
+- The computer sees your starter, and sets its own lineup against him.
+
+## Series
+
+Under "How many games?", choose best of 3, 5 or 7. You can manage one team, or
+listen to the computer play both. The home team gets the extra home game: the
+parks go 1-1-1, 2-2-1 and 2-3-2. There are no days off, so pitchers' rest matters.
+A series is saved like a league, with its own standings and leaders.
+
+## Real seasons
+
+"New league", then "A real season", starts a whole year: every major-league team
+on its real schedule, from 1877 to 2025. You can also play the same games
+in a new order. Manage one team, or let the computer run them all.
+
+- The first league of a year fetches its schedule from Retrosheet, about 15 KB, and
+  keeps it. Nothing has to be installed.
+- A few makeup games are missing, where Retrosheet lists more than one date. Some
+  teams of 1884, 1890 and 1891 aren't in its schedules, so they can't be managed.
+- Standings are by league and division. There are no playoffs.
+- Every game uses a designated hitter, whatever the real rule was.
+- "Sim the rest" of a 30-team season takes about a minute on a laptop, and longer on
+  a small server. It saves every five seconds or so and can be stopped.
+- A finished 30-team season takes about 1.2 MB, plus the games you played in it.
 
 ## Real games
 
@@ -263,15 +301,15 @@ your game" stops before your next game so that you can play it.
 
 ## Limits
 
-- 200 single games and 50 leagues can be saved. After that the app asks you to
+- 200 single games and 50 leagues and series can be saved. After that the app asks you to
   delete some; it never deletes a save by itself.
-- One league is simulated at a time. A second request is told to try again.
+- One league is simulated at a time. Others wait their turn, and after a while are
+  told to try again.
 - Requests over 16 KB are refused.
 
 ## Not in this version
 
-- Editing the lineup before a game, best-of series, historical-schedule
-  seasons and playoffs. The terminal app still has the first three.
+- Playoffs after a season.
 - Full separation of one player on two teams. The 1927 and 1928 Yankees can
   meet and each Ruth has his own line, but once one of them leaves the game the
   other can't come in as a substitute.

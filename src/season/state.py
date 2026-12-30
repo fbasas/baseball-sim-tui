@@ -19,6 +19,12 @@ from src.season.schedule import (
     SeasonDay,
     generate_schedule,
 )
+from src.series.state import VALID_SERIES_LENGTHS
+
+
+# Whose park each game of a best-of-N series is in: "H" is the team with
+# home-field advantage.
+_SERIES_PARKS = {3: "HAH", 5: "HHAAH", 7: "HHAAAHH"}
 
 
 @dataclass(frozen=True)
@@ -188,7 +194,9 @@ class SeasonState:
     + ``games_per_opponent`` (:meth:`create` does exactly that). A
     **historical** season carries a prebuilt, non-round-robin schedule and
     ``games_per_opponent = None`` (:meth:`from_schedule`); the field is
-    round-robin-only. Either way the schedule is stored (explicit beats
+    round-robin-only. A **best-of-N series** (:meth:`series`) is a two-team
+    season with ``best_of`` set: one game a day, over as soon as one team has
+    won most of them, so its last games may never be played. Either way the schedule is stored (explicit beats
     re-derived), and standings, the current day, completion, and the champion
     are all derived from ``results``.
     """
@@ -198,6 +206,7 @@ class SeasonState:
     schedule: List[SeasonDay]
     user_team_key: Optional[str] = None
     results: List[SeasonGameRecord] = field(default_factory=list)
+    best_of: Optional[int] = None
 
     def __post_init__(self) -> None:
         _reject_duplicate_teams(self.teams)
@@ -257,6 +266,38 @@ class SeasonState:
             user_team_key=user_team_key,
         )
 
+    @classmethod
+    def series(
+        cls,
+        away: LeagueTeam,
+        home: LeagueTeam,
+        best_of: int,
+        user_team_key: Optional[str] = None,
+    ) -> "SeasonState":
+        """Build a best-of-``best_of`` series; ``home`` has home-field advantage."""
+        if best_of not in _SERIES_PARKS:
+            raise ValueError(
+                f"Series must be best-of {VALID_SERIES_LENGTHS}, got {best_of}"
+            )
+        schedule = [
+            [
+                ScheduledGame(
+                    game_id=day,
+                    day=day,
+                    home_key=home.key if park == "H" else away.key,
+                    away_key=away.key if park == "H" else home.key,
+                )
+            ]
+            for day, park in enumerate(_SERIES_PARKS[best_of])
+        ]
+        return cls(
+            teams=[away, home],
+            games_per_opponent=None,
+            schedule=schedule,
+            user_team_key=user_team_key,
+            best_of=best_of,
+        )
+
     # --- Simple views -------------------------------------------------------
 
     @property
@@ -272,8 +313,11 @@ class SeasonState:
         """First day with an unplayed game; ``len(schedule)`` if all played.
 
         A day only advances once *all* of its games are in ``results`` — a
-        half-finished day is still the current day.
+        half-finished day is still the current day. A decided series has no
+        current day, whatever is left on its schedule.
         """
+        if self.best_of and self.is_complete:
+            return len(self.schedule)
         played = {record.game_id for record in self.results}
         for day_index, day in enumerate(self.schedule):
             if any(game.game_id not in played for game in day):
@@ -284,6 +328,9 @@ class SeasonState:
     def is_complete(self) -> bool:
         if not self.schedule:
             return False
+        if self.best_of:
+            most = max(tally.wins for tally in self._tallies().values())
+            return most > self.best_of // 2
         played = {record.game_id for record in self.results}
         return all(
             game.game_id in played for day in self.schedule for game in day
@@ -487,6 +534,7 @@ class SeasonState:
                 [game.to_dict() for game in day] for day in self.schedule
             ],
             "results": [record.to_dict() for record in self.results],
+            "best_of": self.best_of,
         }
 
     @classmethod
@@ -503,4 +551,5 @@ class SeasonState:
             results=[
                 SeasonGameRecord.from_dict(record) for record in data["results"]
             ],
+            best_of=data.get("best_of"),
         )

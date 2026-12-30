@@ -354,6 +354,9 @@ class ReplayGame:
     ) -> None:
         raise Conflict("This game is being replayed as it happened.")
 
+    def play_ball(self, starter=None, order=None) -> None:
+        raise Conflict("This game is being replayed as it happened.")
+
     def steal(self, runner: str, base: str) -> None:
         raise Conflict("This game is being replayed as it happened.")
 

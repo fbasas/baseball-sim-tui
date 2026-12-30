@@ -227,6 +227,7 @@ def test_a_replay_cannot_be_changed(client):
     url = f"/api/games/{game['id']}"
     assert client.post(f"{url}/substitute", json={"player_in": "x"}).status_code == 409
     assert client.post(f"{url}/steal", json={"runner": "x", "base": "second"}).status_code == 409
+    assert client.post(f"{url}/play-ball", json={}).status_code == 409
     assert ok(client.post(f"{url}/voice", json={"voice": None}))["voice"] is None
 
 
