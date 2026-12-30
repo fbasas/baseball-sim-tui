@@ -22,7 +22,6 @@ export default defineRailway(() => {
     // Set in the dashboard, never here. Without the key there is no AI announcer.
     // Without the ElevenLabs key there is no ballpark voice.
     env: {
-      APP_PASSWORD: preserve(),
       ANNOUNCER_API_KEY: preserve(),
       ANNOUNCER_DAILY_CAP: preserve(),
       ELEVENLABS_API_KEY: preserve(),

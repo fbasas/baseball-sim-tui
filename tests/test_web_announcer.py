@@ -55,9 +55,8 @@ def model(monkeypatch):
 
 
 @pytest.fixture
-def serve(lahman, data_dir, monkeypatch):  # noqa: F811
+def serve(lahman, data_dir):  # noqa: F811
     """Start a server on the same saved data; earlier ones are closed at the end."""
-    monkeypatch.delenv("APP_PASSWORD", raising=False)
     running = []
 
     def start(model, **caps):
@@ -125,13 +124,12 @@ def test_a_server_without_a_key_offers_no_voices(serve):
     ({}, False),
     ({"ANTHROPIC_API_KEY": "x"}, False),
     ({"ANNOUNCER_API_KEY": "x"}, True),
-    ({"ANNOUNCER_API_KEY": "x", "RAILWAY_SERVICE_ID": "s"}, False),
-    ({"ANNOUNCER_API_KEY": "x", "RAILWAY_SERVICE_ID": "s", "APP_PASSWORD": "p"}, True),
+    ({"ANNOUNCER_API_KEY": "x", "RAILWAY_SERVICE_ID": "s"}, True),
 ])
-def test_only_its_own_key_turns_it_on_and_never_on_an_open_server(monkeypatch, env, expected):
+def test_only_its_own_key_turns_it_on(monkeypatch, env, expected):
     for name in list(web_booth.os.environ):
         if name.startswith("RAILWAY_") or name in (
-                "ANTHROPIC_API_KEY", "ANNOUNCER_API_KEY", "APP_PASSWORD"):
+                "ANTHROPIC_API_KEY", "ANNOUNCER_API_KEY"):
             monkeypatch.delenv(name)
     for name, value in env.items():
         monkeypatch.setenv(name, value)

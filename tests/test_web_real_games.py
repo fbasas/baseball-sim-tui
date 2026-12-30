@@ -39,8 +39,7 @@ NO_PLAYS = "HHH197504020"  # a game with a score and nothing else
 
 
 @pytest.fixture
-def client(db, lahman, tmp_path, monkeypatch):  # noqa: F811
-    monkeypatch.delenv("APP_PASSWORD", raising=False)
+def client(db, lahman, tmp_path):  # noqa: F811
     return TestClient(create_app(tmp_path / "lahman.sqlite", tmp_path / "web", retro_path=db))
 
 
@@ -126,8 +125,7 @@ def test_the_app_runs_without_real_games(client, tmp_path, content):
     assert content is not None or not path.exists()
 
 
-def test_a_season_added_later_needs_no_restart(lahman, tmp_path, monkeypatch):  # noqa: F811
-    monkeypatch.delenv("APP_PASSWORD", raising=False)
+def test_a_season_added_later_needs_no_restart(lahman, tmp_path):  # noqa: F811
     path = tmp_path / "later.sqlite"
     client = TestClient(create_app(tmp_path / "lahman.sqlite", tmp_path / "web", retro_path=path))
     assert ok(client.get("/api/real-games/seasons"))["problem"]

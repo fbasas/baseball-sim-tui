@@ -23,8 +23,6 @@ leagues are kept.
 | `LAHMAN_DB` | `data/lahman.sqlite` | Player database, only ever read |
 | `RETRO_DB` | `data/retrosheet.sqlite` | Real games, optional and only ever read. In the container, `/data/retrosheet.sqlite` |
 | `APP_DATA_DIR` | `data/web` | Folder for `app.sqlite` (games and leagues), `commentary.sqlite` (AI calls and what they cost) and `speech.sqlite` (what the voice cost), `roles` (how each team used its players) and `schedules` (real seasons' schedules) |
-| `APP_PASSWORD` | none | If set, the browser asks for it (any user name works) |
-| `ALLOW_NO_PASSWORD` | none | On Railway the app won't start without a password unless this is `1` |
 | `ANNOUNCER_API_KEY` | none | A Claude API key. With one, listeners can turn on the AI announcer |
 | `ANNOUNCER_DAILY_CAP` | `5` | The most the AI announcer may spend in a day over all games, in dollars |
 | `ELEVENLABS_API_KEY` | none | An ElevenLabs key. With one, listeners can hear the announcer's voice |
@@ -193,9 +191,9 @@ the rolls on which he is safe and what is normal for the season. "Finish half" a
 
 It is off until a listener picks an AI voice, in the new-game form or during a
 game. The choice belongs to the game, so everyone who opens that game hears it.
-The menu appears only if `ANNOUNCER_API_KEY` is set. On Railway it also needs
-`APP_PASSWORD`, so that strangers can't spend your money. `ANTHROPIC_API_KEY` is
-ignored, because it may be there for another tool.
+The menu appears only if `ANNOUNCER_API_KEY` is set. Anyone who can open
+the site can then use it, up to the caps below. `ANTHROPIC_API_KEY` is ignored,
+because it may be there for another tool.
 
 The screen waits up to nine seconds for the model's words, which usually take two,
 and then makes do with a canned line. The words are saved with the game. If you
@@ -235,8 +233,8 @@ Games started before this feature can't turn it on.
 ## The announcer's voice
 
 "Read aloud" offers the browser's own voice, which is free, and, if
-`ELEVENLABS_API_KEY` is set, the ballpark announcer. On Railway that also needs
-`APP_PASSWORD`. It is off each time a game is opened, because it costs money.
+`ELEVENLABS_API_KEY` is set, the ballpark announcer. It is off each time a
+game is opened, because it costs money.
 
 - When the server has this key, the AI announcer marks how each part of a call
   should be said, such as `[rising]` or `[hushed]`. `src/announcer/delivery.py`
@@ -315,4 +313,5 @@ your game" stops before your next game so that you can play it.
   other can't come in as a substitute.
 - Choosing whether to use a designated hitter. Every game has one, except real
   games in which the pitchers batted.
-- Separate accounts. Everyone with the password sees the same games.
+- A login or separate accounts. Anyone who can open the site sees the same games
+  and can play or delete them.

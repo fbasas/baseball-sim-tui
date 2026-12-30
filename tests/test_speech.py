@@ -232,11 +232,10 @@ def test_a_line_break_in_the_key_does_not_put_it_in_the_log(monkeypatch):
 @pytest.mark.parametrize("env,expected", [
     ({}, False),
     ({"ELEVENLABS_API_KEY": "x"}, True),
-    ({"ELEVENLABS_API_KEY": "x", "RAILWAY_SERVICE_ID": "s"}, False),
-    ({"ELEVENLABS_API_KEY": "x", "RAILWAY_SERVICE_ID": "s", "APP_PASSWORD": "p"}, True),
+    ({"ELEVENLABS_API_KEY": "x", "RAILWAY_SERVICE_ID": "s"}, True),
 ])
-def test_the_voice_needs_its_key_and_on_railway_a_password(monkeypatch, env, expected):
-    for name in ("ELEVENLABS_API_KEY", "RAILWAY_SERVICE_ID", "APP_PASSWORD"):
+def test_the_voice_needs_its_key(monkeypatch, env, expected):
+    for name in ("ELEVENLABS_API_KEY", "RAILWAY_SERVICE_ID"):
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
@@ -247,8 +246,7 @@ def test_the_voice_needs_its_key_and_on_railway_a_password(monkeypatch, env, exp
 
 
 @pytest.fixture
-def serve(lahman, data_dir, monkeypatch):  # noqa: F811
-    monkeypatch.delenv("APP_PASSWORD", raising=False)
+def serve(lahman, data_dir):  # noqa: F811
     running = []
 
     def start(service, model=None):
