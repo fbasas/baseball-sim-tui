@@ -57,6 +57,9 @@ SIDES = ("away", "home")
 
 # Runaway-extra-innings backstop, far above any real game (as in autoplay).
 _MAX_PLATE_APPEARANCES = 1500
+# Each change of announcer saves another opening, so without a limit one game
+# could fill the disk.
+MAX_OPENINGS = 20
 
 # Engine fatigue (0 to 1) from which a pitcher is called tiring, then tired. At
 # 0.3 batters get about 15% more hits off him than when fresh, at 0.55 about 27%.
@@ -445,6 +448,9 @@ class WebGame:
             return
         if voice and self.reporter is None:
             raise Conflict("This game was started before there was an AI announcer.")
+        openings = sum(line["type"] == "opening" for line in self.log)
+        if voice and openings >= MAX_OPENINGS:
+            raise Conflict("The announcer has been changed too many times in this game.")
         self.voice = voice
         if voice:
             self.reporter.background = background or self.reporter.background

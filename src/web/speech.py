@@ -19,7 +19,7 @@ from typing import Callable, Dict, Iterator, List, Optional
 
 from src.announcer import CommentaryStore
 from src.announcer.delivery import script
-from src.web.booth import dollars_a_day, safe_to_spend
+from src.web.booth import dollars_a_day
 from src.web.errors import NoSpeech
 
 _log = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ def _key() -> str:
 
 
 def configured() -> bool:
-    return safe_to_spend() and bool(_key())
+    return bool(_key())
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

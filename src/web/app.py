@@ -7,27 +7,24 @@ Settings come from the environment:
 * ``LAHMAN_DB``     player database (default ``data/lahman.sqlite``)
 * ``RETRO_DB``      real games (default ``data/retrosheet.sqlite``); optional
 * ``APP_DATA_DIR``  where games and seasons are kept (default ``data/web``)
-* ``APP_PASSWORD``  if set, the browser asks for it before showing anything
 * ``ANNOUNCER_API_KEY``    a Claude API key; lets listeners turn on an AI announcer
 * ``ANNOUNCER_DAILY_CAP``  the most it may spend in a day, in dollars (default 5)
 * ``ELEVENLABS_API_KEY``   an ElevenLabs key; lets listeners hear the announcer's voice
 * ``ELEVENLABS_VOICE_ID``  another voice; the default exists only in Fred's account
 * ``SPEECH_DAILY_CAP``     the most the voice may spend in a day, in dollars (default 6)
-* ``ALLOW_NO_PASSWORD``  set to ``1`` to run on Railway without a password;
-  otherwise the app refuses to start there without one
+
+There is no login: anyone who can reach the server can use everything on it.
 """
 
-import base64
-import binascii
 import datetime
 import json
 import os
-import secrets
 from contextlib import asynccontextmanager
+from itertools import chain
 from pathlib import Path
 from typing import Annotated, List, Literal, Optional
 
-from fastapi import FastAPI, Path as UrlPath, Query, Request, Response
+from fastapi import FastAPI, Path as UrlPath, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -155,6 +152,20 @@ class SimSeason(BaseModel):
     through: Literal["day", "my_game", "end"] = "day"
 
 
+class SpokenLine(StreamingResponse):
+    """Closes ``source`` when the listener leaves, which nothing else does soon."""
+
+    def __init__(self, source, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._source = source
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._source.close()
+
+
 class LimitBody:
     """Refuse a large request body before any of the app reads it."""
 
@@ -191,38 +202,13 @@ class LimitBody:
         await self.app(scope, replay, send)
 
 
-def _check_password_set(password: Optional[str]) -> None:
-    """On Railway a forgotten password would open the app to everyone."""
-    on_railway = any(name.startswith("RAILWAY_") for name in os.environ)
-    if on_railway and not password and os.environ.get("ALLOW_NO_PASSWORD") != "1":
-        raise RuntimeError(
-            "APP_PASSWORD is not set, so anyone could use and delete everything "
-            "here. Set it in the service's variables, or set ALLOW_NO_PASSWORD=1 "
-            "if that is what you want."
-        )
-
-
-def _password_ok(header: str, password: str) -> bool:
-    scheme, _, encoded = header.partition(" ")
-    if scheme.lower() != "basic":
-        return False
-    try:
-        given = base64.b64decode(encoded, validate=True).partition(b":")[2]
-    except (binascii.Error, ValueError):
-        return False
-    return secrets.compare_digest(given, password.encode())
-
-
 def create_app(
     lahman_path: Optional[Path] = None,
     data_dir: Optional[Path] = None,
-    password: Optional[str] = None,
     make_booth=Booth.from_environment,
     retro_path: Optional[Path] = None,
     make_speech=Speech.from_environment,
 ) -> FastAPI:
-    password = (password or os.environ.get("APP_PASSWORD") or "").strip() or None
-    _check_password_set(password)
     service = Service(
         lahman_path or Path(os.environ.get("LAHMAN_DB", _ROOT / "data/lahman.sqlite")),
         retro_path or Path(os.environ.get("RETRO_DB", _ROOT / "data/retrosheet.sqlite")),
@@ -240,18 +226,8 @@ def create_app(
     app = FastAPI(title="Baseball radio", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.service = service
 
-    # The last one added runs first: headers, then the password, then the body.
+    # The last one added runs first: headers, then the body.
     app.add_middleware(LimitBody)
-
-    @app.middleware("http")
-    async def require_password(request: Request, call_next):
-        if password and request.url.path != "/api/health":
-            if not _password_ok(request.headers.get("authorization", ""), password):
-                return Response(
-                    "Password required.", status_code=401,
-                    headers={"WWW-Authenticate": 'Basic realm="Baseball radio"'},
-                )
-        return await call_next(request)
 
     @app.middleware("http")
     async def add_headers(request: Request, call_next):
@@ -331,9 +307,9 @@ def create_app(
     @app.post("/api/games/{game_id}/speech")
     def speech(game_id: str, body: Line):
         """One JSON object a line: sound as it is made, and when each word begins."""
-        chunks = service.speak(game_id, body.entry, body.text)
-        return StreamingResponse(
-            (json.dumps(chunk) + "\n" for chunk in chunks),
+        first, rest = service.speak(game_id, body.entry, body.text)
+        return SpokenLine(
+            rest, (json.dumps(chunk) + "\n" for chunk in chain([first], rest)),
             media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
 
     @app.delete("/api/games/{game_id}", status_code=204)

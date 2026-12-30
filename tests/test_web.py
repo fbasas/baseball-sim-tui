@@ -1,7 +1,6 @@
 """The web app end to end over HTTP, on a small invented database."""
 
 import asyncio
-import base64
 import dataclasses
 import itertools
 import json
@@ -50,8 +49,7 @@ def data_dir(tmp_path):
 
 
 @pytest.fixture
-def client(lahman, data_dir, monkeypatch):
-    monkeypatch.delenv("APP_PASSWORD", raising=False)
+def client(lahman, data_dir):
     return TestClient(create_app(lahman, data_dir))
 
 
@@ -583,6 +581,38 @@ def _touch(service, season_id):
         db.put_season(season_id, {**row["doc"], "touched": 1}, label="x", status="x")
 
 
+def test_a_crowd_on_the_league_pages_leaves_the_rest_working(client):
+    season, game = new_season(client), new_game(client)
+    url = f"/api/seasons/{season['id']}"
+    service = client.app.state.service
+    held = [service._slow_slot() for _ in range(web_service.SLOW_REQUESTS)]
+    for slot in held:
+        slot.__enter__()
+    league = {"teams": [pick(i) for i in range(4)], "games_per_opponent": 2}
+    assert client.get(url).status_code == 429
+    assert client.get(f"{url}/teams/{season['standings'][0]['key']}").status_code == 429
+    assert client.post(f"{url}/sim", json={"through": "day"}).status_code == 429
+    assert client.post(f"{url}/play").status_code == 429
+    assert client.post("/api/seasons", json=league).status_code == 429
+    ok(client.get("/api/health"))
+    ok(client.get("/api/seasons"))
+    advance(client, game)
+    for slot in held:
+        slot.__exit__(None, None, None)
+    for _ in range(web_service.SLOW_REQUESTS + 1):  # each gives its slot back
+        ok(client.get(url))
+        assert client.get("/api/seasons/nope").status_code == 404
+
+
+def test_a_full_house_is_refused_before_a_league_is_built(client, monkeypatch):
+    monkeypatch.setattr(web_service, "MAX_SEASONS", 0)
+    monkeypatch.setattr(web_service.Service, "_load", lambda *_: pytest.fail("built a league"))
+    league = {"teams": [pick(i) for i in range(4)], "games_per_opponent": 2}
+    assert client.post("/api/seasons", json=league).status_code == 409
+    series = {"away": pick(0), "home": pick(1), "best_of": 3}
+    assert client.post("/api/series", json=series).status_code == 409
+
+
 def test_saves_are_capped_and_all_listed(client, monkeypatch):
     monkeypatch.setattr(web_service, "MAX_GAMES", 2)
     monkeypatch.setattr(web_service, "MAX_SEASONS", 1)
@@ -627,25 +657,14 @@ def test_health_needs_the_player_database(client, tmp_path):
     assert broken.get("/api/health").status_code == 503
 
 
-def test_a_password_covers_everything_but_the_health_check(lahman, data_dir):
-    client = TestClient(create_app(lahman, data_dir, password="nohitter"))
-    assert client.get("/api/health").status_code == 200
-    for path in ("/", "/app.js", "/api/games"):
-        assert client.get(path).status_code == 401
-    wrong = base64.b64encode(b"me:guess").decode()
-    assert client.get("/", headers={"Authorization": f"Basic {wrong}"}).status_code == 401
-    assert client.get("/", auth=("me", "nohitter")).status_code == 200
-
-
-def test_railway_needs_a_password_or_an_explicit_choice(lahman, data_dir, monkeypatch):
+def test_there_is_no_login_even_with_an_old_password_set(lahman, data_dir, monkeypatch):
     monkeypatch.setenv("RAILWAY_PROJECT_ID", "x")
-    for blank in (None, "", "  "):
-        monkeypatch.setenv("APP_PASSWORD", blank or "")
-        with pytest.raises(RuntimeError, match="APP_PASSWORD"):
-            create_app(lahman, data_dir, password=blank)
-    create_app(lahman, data_dir, password="nohitter")
-    monkeypatch.setenv("ALLOW_NO_PASSWORD", "1")
-    create_app(lahman, data_dir)
+    for old in (None, "nohitter"):
+        if old:
+            monkeypatch.setenv("APP_PASSWORD", old)
+        client = TestClient(create_app(lahman, data_dir))
+        for path in ("/", "/app.js", "/api/games"):
+            assert client.get(path).status_code == 200
 
 
 def test_large_requests_are_refused(client):

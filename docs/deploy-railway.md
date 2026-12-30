@@ -16,7 +16,8 @@ The site has been live since 2026-12-28, in a Railway project called
 Before any `railway config apply`, check with `railway status` that this folder
 is linked to that project, and read `railway config plan`. Apply deletes whatever
 the file leaves out. For the live site the plan should be empty; stop if it lists
-anything destructive. The volume's region is named in the file for that reason:
+anything destructive. One exception: until it is removed, the plan should offer to
+delete `APP_PASSWORD`, left from when the site had a login. That one is safe. The volume's region is named in the file for that reason:
 without it, the plan wanted to clear the region.
 
 ## Cost
@@ -61,17 +62,16 @@ spending limit on the key itself, in the Claude Console, is a hard stop.
    railway config apply    # creates the service and the volume
    ```
 
-4. In the service's **Variables**, set `APP_PASSWORD` and deploy the change.
-   The first deployment fails without it, on purpose: the app refuses to start
-   on Railway with no password. Wrong guesses are not limited, so use a long
-   random one, for example from `openssl rand -base64 24`.
-   For the AI announcer, also set `ANNOUNCER_API_KEY` there. Leave it out and
-   the app uses its canned lines. `ANNOUNCER_DAILY_CAP` goes there too, and so do
+4. For the AI announcer, set `ANNOUNCER_API_KEY` in the service's **Variables**
+   and deploy the change. The site has no login, so anyone with the address can
+   spend on that key, up to $5 a day. The ballpark voice has its own limit, $6 a
+   day, so with both keys strangers could spend $11 a day. Leave it out and the app uses its
+   canned lines. `ANNOUNCER_DAILY_CAP` goes there too, and so do
    `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` and `SPEECH_DAILY_CAP` for the
    ballpark voice. Any other variable you add there must also be listed in
    `railway.ts`, or an apply could remove it.
-5. In **Settings > Networking**, generate a domain. Open it, sign in with any
-   user name and the password, and play a game.
+5. In **Settings > Networking**, generate a domain. Open it and play a game.
+   Anyone with the address can also play or delete every saved game.
 6. In **Settings > Source**, turn on **Wait for CI**, so a push to `main`
    deploys only after the tests pass.
 

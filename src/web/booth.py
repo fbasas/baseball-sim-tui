@@ -35,19 +35,13 @@ _WORKERS = 4      # games that can be called at the same moment
 _SLOW_SECONDS = 240
 
 
-def safe_to_spend() -> bool:
-    """Not on a Railway server that anyone can open."""
-    on_railway = any(name.startswith("RAILWAY_") for name in os.environ)
-    return not on_railway or bool(os.environ.get("APP_PASSWORD", "").strip())
-
-
 def configured() -> bool:
     """Whether this server has what the AI announcer needs.
 
-    Only ANNOUNCER_API_KEY counts, never a key meant for another tool, and never
-    on a Railway server that anyone can open.
+    Only ANNOUNCER_API_KEY counts, never a key meant for another tool. Anyone who
+    can open the site can then spend, up to the caps.
     """
-    return safe_to_spend() and bool(os.environ.get("ANNOUNCER_API_KEY")) and \
+    return bool(os.environ.get("ANNOUNCER_API_KEY")) and \
         importlib.util.find_spec("anthropic") is not None
 
 
@@ -91,7 +85,7 @@ class Booth:
         on = configured()
         if os.environ.get("ANNOUNCER_API_KEY") and not on:
             _log.warning("ANNOUNCER_API_KEY is set, but the AI announcer is off: it needs the "
-                         "anthropic package and, on Railway, APP_PASSWORD.")
+                         "anthropic package.")
         # One of each kind for all games, so that its connection stays open.
         make_model = functools.lru_cache(lambda slow: ClaudeModel(slow_game=slow)) \
             if on else None

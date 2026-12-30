@@ -9,13 +9,13 @@ Simulating a season takes seconds, so it happens outside that lock, one season
 at a time; the result is saved only if the season hasn't changed meanwhile.
 """
 
+import functools
 import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from itertools import chain
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Tuple, Union
+from typing import Dict, Generator, Iterator, List, Optional, Tuple, Union
 
 from src.announcer.delivery import guess
 from src.announcer.facts import load_background
@@ -88,6 +88,10 @@ SIM_SECONDS = 5.0
 # How long one waits for its turn to simulate. Longer than a turn, so that a long
 # season, which asks again at once for the next one, can't shut everyone else out.
 TURN_SECONDS = 8.0
+# How many slow requests may run at once. The web framework has 40 threads for
+# everything, so without this a crowd on the league pages would hold them all, and
+# even the home page and the health check would wait.
+SLOW_REQUESTS = 8
 
 _LEAGUES = {
     "AL": "American League", "NL": "National League", "AA": "American Association",
@@ -137,6 +141,15 @@ def season_outcome(state: SeasonState, names: Dict[str, str]) -> str:
     return f"The season is over. Best records: {best}."
 
 
+def slow(method):
+    """For work that can take a second or more: refuse it when there is a crowd."""
+    @functools.wraps(method)
+    def limited(self, *args, **kwargs):
+        with self._slow_slot():
+            return method(self, *args, **kwargs)
+    return limited
+
+
 class Service:
     def __init__(
         self, lahman_path: Path, retro_path: Path, data_dir: Path,
@@ -154,6 +167,7 @@ class Service:
         self.booth.spoken = self.speech.open
         self._lock = threading.RLock()
         self._sim_slot = threading.Lock()
+        self._slow_slots = threading.BoundedSemaphore(SLOW_REQUESTS)
 
     def _repo(self) -> LahmanRepository:
         return LahmanRepository(str(self._lahman_path))
@@ -269,8 +283,11 @@ class Service:
             self.booth.wake(game_id)  # in case the server restarted
         return {"calls": [{"entry": entry, **call} for entry, call in calls.items()]}
 
-    def speak(self, game_id: str, entry: int, text: str) -> Iterator[dict]:
+    def speak(self, game_id: str, entry: int, text: str) -> Tuple[dict, Generator[dict, None, None]]:
         """Say one line of the log aloud: see ``Speech.speak``.
+
+        Returns the first chunk and the rest. Close the rest if the listener
+        leaves, because it holds one of the slots for slow work.
 
         ``text`` is the line on the listener's screen. If the AI's words have
         replaced it since, saying them would not match, so nothing is said.
@@ -282,10 +299,15 @@ class Service:
         with self.store.session() as db:
             marks = db.call_marks(game_id, entry)
         lively = line["tone"] in ("homer", "run") or line["type"] == "steal"
-        chunks = self.speech.speak(
+        chunks = self._speak_in_turn(
             game_id, text, marks or guess(text, line["told"], lively))
         first = next(chunks)  # trouble at the start is an error, not an empty reply
-        return chain([first], chunks)
+        return first, chunks
+
+    def _speak_in_turn(self, *line) -> Generator[dict, None, None]:
+        """Holds its slot until the last sound is sent or this is closed."""
+        with self._slow_slot():
+            yield from self.speech.speak(*line)
 
     def _require_booth(self, voice: Optional[str]) -> None:
         if voice and not self.booth.open:
@@ -570,6 +592,7 @@ class Service:
         with self.store.session() as db:
             return db.list_seasons()
 
+    @slow
     def create_season(
         self,
         name: str,
@@ -578,6 +601,7 @@ class Service:
         manage: Optional[int],
     ) -> dict:
         """Start a round-robin league; ``manage`` indexes ``picks``."""
+        self._require_room_for_a_season()
         with self._repo() as repo:
             teams: Dict[str, Team] = {}
             contexts: Dict[str, TeamManagerContext] = {}
@@ -599,12 +623,14 @@ class Service:
             label = name.strip() or f"{len(league)}-team league"
             return self._keep_new_season(label, SeasonController(state, teams, contexts))
 
+    @slow
     def create_series(
         self, away: TeamPick, home: TeamPick, best_of: int, manage: Optional[str]
     ) -> dict:
         """Start a best-of-N series. ``home`` has home-field advantage."""
         if away == home:
             raise WebError("Pick two different teams.")
+        self._require_room_for_a_season()
         with self._repo() as repo:
             loaded = {side: self._load(repo, *pick)
                       for side, pick in (("away", away), ("home", home))}
@@ -621,11 +647,13 @@ class Service:
             {sides[side].key: ctx for side, (_, ctx) in loaded.items()},
         ))
 
+    @slow
     def create_real_season(self, year: int, manage: Optional[str], shuffled: bool) -> dict:
         """Start a real season: every major-league team of ``year``, on its schedule.
 
         ``shuffled`` keeps who plays whom, where and how often, in a new order.
         """
+        self._require_room_for_a_season()
         build = build_generated_historical_season if shuffled else build_historical_season
         with self._repo() as repo:
             self._schedules.lend(repo, year)
@@ -643,13 +671,22 @@ class Service:
         self._check_league(controller.teams, controller.contexts)
         season_id = new_id()
         with self._lock, self.store.session() as db:
-            if db.count_seasons() >= MAX_SEASONS:
-                raise Conflict(
-                    f"There are {MAX_SEASONS} saved leagues and series already, which "
-                    "is the most this app keeps. Delete some first."
-                )
+            self._check_room(db)  # again, because others may have been saved meanwhile
             self._save_season(db, season_id, label, controller)
             return self._season_view(db, season_id, label, controller)
+
+    def _require_room_for_a_season(self) -> None:
+        """Before the slow work of building one."""
+        with self.store.session() as db:
+            self._check_room(db)
+
+    @staticmethod
+    def _check_room(db: StoreSession) -> None:
+        if db.count_seasons() >= MAX_SEASONS:
+            raise Conflict(
+                f"There are {MAX_SEASONS} saved leagues and series already, which "
+                "is the most this app keeps. Delete some first."
+            )
 
     @staticmethod
     def _check_league(
@@ -663,11 +700,13 @@ class Service:
                     f"The {team_label(team)} can't field a lineup: {exc}"
                 ) from exc
 
+    @slow
     def get_season(self, season_id: str) -> dict:
         with self.store.session() as db, self._repo() as repo:
             label, controller = self._load_season(db, repo, season_id)
             return self._season_view(db, season_id, label, controller)
 
+    @slow
     def sim_season(self, season_id: str, through: str) -> dict:
         """Sim one day, up to the user's next game, or the rest of the season.
 
@@ -694,6 +733,7 @@ class Service:
                 return {**self._season_view(db, season_id, label, controller),
                         "more": more and not controller.is_complete}
 
+    @slow
     def play_season_game(self, season_id: str) -> dict:
         """Open the next game to play, or return to the one already open."""
         with self.store.session() as db:
@@ -748,6 +788,7 @@ class Service:
             return controller.unplayed_games_for_day(state.current_day)[0]
         return controller.next_user_game()
 
+    @slow
     def season_team(self, season_id: str, key: str) -> dict:
         """One team's season-to-date batting and pitching lines."""
         with self.store.session() as db, self._repo() as repo:
@@ -784,6 +825,16 @@ class Service:
     def delete_season(self, season_id: str) -> None:
         with self._lock, self.store.session() as db:
             db.delete_season(season_id)
+
+    @contextmanager
+    def _slow_slot(self) -> Iterator[None]:
+        """Refuses at once, because a request that waits holds a thread too."""
+        if not self._slow_slots.acquire(blocking=False):
+            raise Busy("The server is busy. Try again in a few seconds.")
+        try:
+            yield
+        finally:
+            self._slow_slots.release()
 
     @contextmanager
     def _simulating(self) -> Iterator[None]:

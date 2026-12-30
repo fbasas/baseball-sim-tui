@@ -18,7 +18,7 @@ from src.data.lahman import LahmanRepository  # noqa: E402
 from src.web import booth as web_booth  # noqa: E402
 from src.web.app import create_app  # noqa: E402
 from src.web.booth import Booth, configured, daily_cap  # noqa: E402
-from src.web.game import WebGame  # noqa: E402
+from src.web.game import MAX_OPENINGS, WebGame  # noqa: E402
 from tests.test_web import (  # noqa: E402,F401
     advance, data_dir, lahman, load_two, new_game, new_season, ok, pick,
 )
@@ -55,9 +55,8 @@ def model(monkeypatch):
 
 
 @pytest.fixture
-def serve(lahman, data_dir, monkeypatch):  # noqa: F811
+def serve(lahman, data_dir):  # noqa: F811
     """Start a server on the same saved data; earlier ones are closed at the end."""
-    monkeypatch.delenv("APP_PASSWORD", raising=False)
     running = []
 
     def start(model, **caps):
@@ -125,13 +124,12 @@ def test_a_server_without_a_key_offers_no_voices(serve):
     ({}, False),
     ({"ANTHROPIC_API_KEY": "x"}, False),
     ({"ANNOUNCER_API_KEY": "x"}, True),
-    ({"ANNOUNCER_API_KEY": "x", "RAILWAY_SERVICE_ID": "s"}, False),
-    ({"ANNOUNCER_API_KEY": "x", "RAILWAY_SERVICE_ID": "s", "APP_PASSWORD": "p"}, True),
+    ({"ANNOUNCER_API_KEY": "x", "RAILWAY_SERVICE_ID": "s"}, True),
 ])
-def test_only_its_own_key_turns_it_on_and_never_on_an_open_server(monkeypatch, env, expected):
+def test_only_its_own_key_turns_it_on(monkeypatch, env, expected):
     for name in list(web_booth.os.environ):
         if name.startswith("RAILWAY_") or name in (
-                "ANTHROPIC_API_KEY", "ANNOUNCER_API_KEY", "APP_PASSWORD"):
+                "ANTHROPIC_API_KEY", "ANNOUNCER_API_KEY"):
             monkeypatch.delenv(name)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
@@ -238,6 +236,23 @@ def test_turning_a_voice_on_changing_it_and_turning_it_off(serve, model):
     advance(client, game)
     settled(client, game)
     assert len(model.asked) == 2
+
+
+def test_the_announcer_can_be_changed_only_so_often(serve, model):
+    client = serve(model)
+    game = new_game(client)
+    other = {"storyteller": "bleachers", "bleachers": "storyteller"}
+    voice = "bleachers"
+    for _ in range(MAX_OPENINGS - 1):  # the game's own opening is the first
+        voice = other[voice]
+        choose(client, game, voice)
+    url = f"/api/games/{game['id']}/voice"
+    assert client.post(url, json={"voice": other[voice]}).status_code == 409
+    after = ok(client.get(f"/api/games/{game['id']}"))
+    assert after["voice"] == voice and after["log_size"] == MAX_OPENINGS
+    assert choose(client, game, None)["voice"] is None  # off always works
+    assert client.post(url, json={"voice": voice}).status_code == 409
+    assert advance(client, game)["log"]
 
 
 def test_turning_it_off_leaves_the_canned_line_on_calls_in_progress(serve, model):
