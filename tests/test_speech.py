@@ -1,6 +1,8 @@
 """The announcer's voice, with a stand-in for the speech service. Nothing here is paid for."""
 
+import asyncio
 import base64
+import gc
 import http.client
 import io
 import json
@@ -12,6 +14,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient  # noqa: E402
+from starlette.requests import ClientDisconnect  # noqa: E402
 
 from src.announcer import Announcer, CommentaryStore, checker  # noqa: E402
 from src.announcer.delivery import MARKS, guess, script, split  # noqa: E402
@@ -282,23 +285,64 @@ def test_a_line_is_said_as_it_stands_on_the_screen(serve):
     assert len(service.said) == 1
 
 
-def test_a_listener_holds_a_slot_only_while_the_line_is_said(serve):
+def test_a_crowd_of_listeners_is_refused_before_it_costs_anything(serve):
     voice = Service()
     client = serve(voice)
     game = new_game(client)
     app = client.app.state.service
     text = game["log"][0]["text"]
-    streams = []
-    for _ in range(web_service.SLOW_REQUESTS):
-        streams.append(app.speak(game["id"], 0, text))
-        next(streams[-1])
+    streams = [app.speak(game["id"], 0, text)[1] for _ in range(web_service.SLOW_REQUESTS)]
     assert say(client, game, 0, text).status_code == 429
-    assert len(voice.said) == web_service.SLOW_REQUESTS  # refused before it cost anything
-    streams.pop()  # one listener leaves in the middle
+    assert len(voice.said) == web_service.SLOW_REQUESTS
+    streams[0].close()
     assert say(client, game, 0, text).status_code == 200
     voice.error = OSError("down")
     for _ in range(web_service.SLOW_REQUESTS):
         assert say(client, game, 0, text).status_code == 503
+
+
+@pytest.mark.parametrize("spec", ["2.3", "2.4"])  # the two ways a server reports it
+def test_a_listener_who_leaves_gives_the_slot_back_at_once(serve, spec):
+    voice = Service(size=1)
+    client = serve(voice)
+    game = new_game(client)
+    slots = client.app.state.service._slow_slots
+    body = json.dumps({"entry": 0, "text": game["log"][0]["text"]}).encode()
+
+    async def leave_after_the_first_sound():
+        heard = asyncio.Event()
+        messages = [{"type": "http.request", "body": body}]
+
+        async def receive():
+            if messages:
+                return messages.pop()
+            await heard.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if message.get("body"):
+                heard.set()
+                if spec == "2.4":
+                    raise OSError("gone")
+
+        scope = {
+            "type": "http", "asgi": {"version": "3.0", "spec_version": spec},
+            "http_version": "1.1", "method": "POST", "scheme": "http", "query_string": b"",
+            "path": f"/api/games/{game['id']}/speech", "raw_path": b"", "root_path": "",
+            "headers": [(b"content-type", b"application/json")],
+        }
+        try:
+            await client.app(scope, receive, send)
+        except (OSError, ClientDisconnect):
+            pass
+        assert heard.is_set()
+
+    gc.disable()  # or it might tidy up what the app forgot
+    try:
+        asyncio.run(leave_after_the_first_sound())
+        assert slots._value == web_service.SLOW_REQUESTS
+    finally:
+        gc.enable()
 
 
 def test_the_ai_announcers_marks_reach_the_voice_but_not_the_screen(serve, monkeypatch):

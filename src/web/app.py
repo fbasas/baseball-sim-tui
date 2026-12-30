@@ -20,6 +20,7 @@ import datetime
 import json
 import os
 from contextlib import asynccontextmanager
+from itertools import chain
 from pathlib import Path
 from typing import Annotated, List, Literal, Optional
 
@@ -149,6 +150,20 @@ class RealGame(BaseModel):
 
 class SimSeason(BaseModel):
     through: Literal["day", "my_game", "end"] = "day"
+
+
+class SpokenLine(StreamingResponse):
+    """Closes ``source`` when the listener leaves, which nothing else does soon."""
+
+    def __init__(self, source, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._source = source
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._source.close()
 
 
 class LimitBody:
@@ -292,9 +307,9 @@ def create_app(
     @app.post("/api/games/{game_id}/speech")
     def speech(game_id: str, body: Line):
         """One JSON object a line: sound as it is made, and when each word begins."""
-        chunks = service.speak(game_id, body.entry, body.text)
-        return StreamingResponse(
-            (json.dumps(chunk) + "\n" for chunk in chunks),
+        first, rest = service.speak(game_id, body.entry, body.text)
+        return SpokenLine(
+            rest, (json.dumps(chunk) + "\n" for chunk in chain([first], rest)),
             media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
 
     @app.delete("/api/games/{game_id}", status_code=204)

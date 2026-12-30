@@ -14,9 +14,8 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from itertools import chain
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Tuple, Union
+from typing import Dict, Generator, Iterator, List, Optional, Tuple, Union
 
 from src.announcer.delivery import guess
 from src.announcer.facts import load_background
@@ -284,8 +283,11 @@ class Service:
             self.booth.wake(game_id)  # in case the server restarted
         return {"calls": [{"entry": entry, **call} for entry, call in calls.items()]}
 
-    def speak(self, game_id: str, entry: int, text: str) -> Iterator[dict]:
+    def speak(self, game_id: str, entry: int, text: str) -> Tuple[dict, Generator[dict, None, None]]:
         """Say one line of the log aloud: see ``Speech.speak``.
+
+        Returns the first chunk and the rest. Close the rest if the listener
+        leaves, because it holds one of the slots for slow work.
 
         ``text`` is the line on the listener's screen. If the AI's words have
         replaced it since, saying them would not match, so nothing is said.
@@ -300,10 +302,10 @@ class Service:
         chunks = self._speak_in_turn(
             game_id, text, marks or guess(text, line["told"], lively))
         first = next(chunks)  # trouble at the start is an error, not an empty reply
-        return chain([first], chunks)
+        return first, chunks
 
-    def _speak_in_turn(self, *line) -> Iterator[dict]:
-        """Holds its slot until the last sound is sent or the listener leaves."""
+    def _speak_in_turn(self, *line) -> Generator[dict, None, None]:
+        """Holds its slot until the last sound is sent or this is closed."""
         with self._slow_slot():
             yield from self.speech.speak(*line)
 
