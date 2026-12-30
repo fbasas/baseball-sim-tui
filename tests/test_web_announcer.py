@@ -18,7 +18,7 @@ from src.data.lahman import LahmanRepository  # noqa: E402
 from src.web import booth as web_booth  # noqa: E402
 from src.web.app import create_app  # noqa: E402
 from src.web.booth import Booth, configured, daily_cap  # noqa: E402
-from src.web.game import WebGame  # noqa: E402
+from src.web.game import MAX_OPENINGS, WebGame  # noqa: E402
 from tests.test_web import (  # noqa: E402,F401
     advance, data_dir, lahman, load_two, new_game, new_season, ok, pick,
 )
@@ -236,6 +236,23 @@ def test_turning_a_voice_on_changing_it_and_turning_it_off(serve, model):
     advance(client, game)
     settled(client, game)
     assert len(model.asked) == 2
+
+
+def test_the_announcer_can_be_changed_only_so_often(serve, model):
+    client = serve(model)
+    game = new_game(client)
+    other = {"storyteller": "bleachers", "bleachers": "storyteller"}
+    voice = "bleachers"
+    for _ in range(MAX_OPENINGS - 1):  # the game's own opening is the first
+        voice = other[voice]
+        choose(client, game, voice)
+    url = f"/api/games/{game['id']}/voice"
+    assert client.post(url, json={"voice": other[voice]}).status_code == 409
+    after = ok(client.get(f"/api/games/{game['id']}"))
+    assert after["voice"] == voice and after["log_size"] == MAX_OPENINGS
+    assert choose(client, game, None)["voice"] is None  # off always works
+    assert client.post(url, json={"voice": voice}).status_code == 409
+    assert advance(client, game)["log"]
 
 
 def test_turning_it_off_leaves_the_canned_line_on_calls_in_progress(serve, model):

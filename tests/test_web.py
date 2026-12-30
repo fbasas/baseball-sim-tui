@@ -581,6 +581,38 @@ def _touch(service, season_id):
         db.put_season(season_id, {**row["doc"], "touched": 1}, label="x", status="x")
 
 
+def test_a_crowd_on_the_league_pages_leaves_the_rest_working(client):
+    season, game = new_season(client), new_game(client)
+    url = f"/api/seasons/{season['id']}"
+    service = client.app.state.service
+    held = [service._slow_slot() for _ in range(web_service.SLOW_REQUESTS)]
+    for slot in held:
+        slot.__enter__()
+    league = {"teams": [pick(i) for i in range(4)], "games_per_opponent": 2}
+    assert client.get(url).status_code == 429
+    assert client.get(f"{url}/teams/{season['standings'][0]['key']}").status_code == 429
+    assert client.post(f"{url}/sim", json={"through": "day"}).status_code == 429
+    assert client.post(f"{url}/play").status_code == 429
+    assert client.post("/api/seasons", json=league).status_code == 429
+    ok(client.get("/api/health"))
+    ok(client.get("/api/seasons"))
+    advance(client, game)
+    for slot in held:
+        slot.__exit__(None, None, None)
+    for _ in range(web_service.SLOW_REQUESTS + 1):  # each gives its slot back
+        ok(client.get(url))
+        assert client.get("/api/seasons/nope").status_code == 404
+
+
+def test_a_full_house_is_refused_before_a_league_is_built(client, monkeypatch):
+    monkeypatch.setattr(web_service, "MAX_SEASONS", 0)
+    monkeypatch.setattr(web_service.Service, "_load", lambda *_: pytest.fail("built a league"))
+    league = {"teams": [pick(i) for i in range(4)], "games_per_opponent": 2}
+    assert client.post("/api/seasons", json=league).status_code == 409
+    series = {"away": pick(0), "home": pick(1), "best_of": 3}
+    assert client.post("/api/series", json=series).status_code == 409
+
+
 def test_saves_are_capped_and_all_listed(client, monkeypatch):
     monkeypatch.setattr(web_service, "MAX_GAMES", 2)
     monkeypatch.setattr(web_service, "MAX_SEASONS", 1)

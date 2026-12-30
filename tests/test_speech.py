@@ -17,7 +17,7 @@ from src.announcer import Announcer, CommentaryStore, checker  # noqa: E402
 from src.announcer.delivery import MARKS, guess, script, split  # noqa: E402
 from src.announcer.model import Reply  # noqa: E402
 from src.announcer.styles import STYLES, system_prompt  # noqa: E402
-from src.web import speech as web_speech  # noqa: E402
+from src.web import service as web_service, speech as web_speech  # noqa: E402
 from src.web.app import create_app  # noqa: E402
 from src.web.booth import Booth  # noqa: E402
 from src.web.errors import NoSpeech  # noqa: E402
@@ -280,6 +280,25 @@ def test_a_line_is_said_as_it_stands_on_the_screen(serve):
     assert say(client, game, 1, text).status_code == 409
     assert client.post("/api/games/nope/speech", json={"entry": 0, "text": "x"}).status_code == 404
     assert len(service.said) == 1
+
+
+def test_a_listener_holds_a_slot_only_while_the_line_is_said(serve):
+    voice = Service()
+    client = serve(voice)
+    game = new_game(client)
+    app = client.app.state.service
+    text = game["log"][0]["text"]
+    streams = []
+    for _ in range(web_service.SLOW_REQUESTS):
+        streams.append(app.speak(game["id"], 0, text))
+        next(streams[-1])
+    assert say(client, game, 0, text).status_code == 429
+    assert len(voice.said) == web_service.SLOW_REQUESTS  # refused before it cost anything
+    streams.pop()  # one listener leaves in the middle
+    assert say(client, game, 0, text).status_code == 200
+    voice.error = OSError("down")
+    for _ in range(web_service.SLOW_REQUESTS):
+        assert say(client, game, 0, text).status_code == 503
 
 
 def test_the_ai_announcers_marks_reach_the_voice_but_not_the_screen(serve, monkeypatch):
